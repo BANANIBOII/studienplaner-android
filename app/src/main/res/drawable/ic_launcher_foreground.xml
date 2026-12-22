@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Kalender-Rahmen -->
+    <path
+        android:pathData="M36,35H72A9,9 0 0 1 81,44V72A9,9 0 0 1 72,81H36A9,9 0 0 1 27,72V44A9,9 0 0 1 36,35Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineJoin="round" />
+
+    <!-- Trennlinie unter der Woche -->
+    <path
+        android:pathData="M27,51H81"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+
+    <!-- Aufhänger -->
+    <path
+        android:pathData="M42,28V40M66,28V40"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+
+    <!-- Haken -->
+    <path
+        android:pathData="M43,65L51,73L66,56"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

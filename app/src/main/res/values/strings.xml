@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Studienplaner</string>
+    <string name="start_kicker">Studienplaner</string>
+    <string name="start_headline">Dein Studium,\nauf einen Blick.</string>
+    <string name="start_text">Die Android-App ist im Aufbau. Anmeldung, Fächer, Termine und Noten folgen Schritt für Schritt.</string>
+    <string name="theme_card_title">Darstellung</string>
+    <string name="theme_card_text">Automatisch wie das System, immer hell oder immer dunkel.</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Hell</string>
+    <string name="theme_dark">Dunkel</string>
+    <string name="start_version">Version %1$s</string>
+</resources>

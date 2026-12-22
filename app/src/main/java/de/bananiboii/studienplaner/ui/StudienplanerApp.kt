@@ -74,14 +74,18 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.AppFont
 import de.bananiboii.studienplaner.data.AppLook
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.BackupJson
 import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.DeviceStand
+import de.bananiboii.studienplaner.data.DaySlotSetting
+import de.bananiboii.studienplaner.data.DayTimeDesign
 import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DesignPreferenceStore
+import de.bananiboii.studienplaner.data.DeviceSettingsStore
 import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.FontScale
@@ -128,6 +132,7 @@ import de.bananiboii.studienplaner.ui.mensa.MensaUiState
 import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
 import de.bananiboii.studienplaner.ui.modules.ModuleEditScreen
 import de.bananiboii.studienplaner.ui.modules.ModulesScreen
+import de.bananiboii.studienplaner.ui.theme.LocalCheckRight
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
 import de.bananiboii.studienplaner.ui.today.DashCardSpec
 import de.bananiboii.studienplaner.ui.today.TodayLogic
@@ -136,6 +141,7 @@ import de.bananiboii.studienplaner.ui.todos.TodoEditScreen
 import de.bananiboii.studienplaner.ui.trash.TrashScreen
 import de.bananiboii.studienplaner.ui.week.WeekLogic
 import de.bananiboii.studienplaner.ui.week.WeekScreen
+import java.util.Calendar
 import java.util.TimeZone
 
 /** Untere Leiste wie in der Web-App: dieselben Wörter und dieselbe Reihenfolge. */
@@ -148,6 +154,32 @@ private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon, val k
     companion object {
         fun fromKey(key: String?): AppTab? = entries.firstOrNull { it.key == key }
     }
+}
+
+private fun tabForStart(value: String?): AppTab = when (value) {
+    DeviceStand.START_STUNDENPLAN -> AppTab.STUNDENPLAN
+    DeviceStand.START_KALENDER -> AppTab.KALENDER
+    DeviceStand.START_PROTOKOLLE, "lerncoach" -> AppTab.LERNCOACH
+    else -> AppTab.DASHBOARD
+}
+
+private fun displayNameFor(context: android.content.Context, uri: android.net.Uri): String? {
+    var name: String? = null
+    runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = cursor.getString(index)
+            }
+        }
+    }
+    return name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/')
 }
 
 private fun tabTitleRes(tab: AppTab?): Int = when (tab) {
@@ -164,16 +196,24 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val designStore = remember { DesignPreferenceStore(context) }
     val zoomStore = remember { PlanZoomPreferenceStore(context) }
     val fontStore = remember { FontScalePreferenceStore(context) }
+    val settingsStore = remember { DeviceSettingsStore(context) }
+    val initialStartTab = remember { settingsStore.loadStartTab() }
     var localZoom by remember { mutableStateOf(zoomStore.load()) }
     var localFontScale by remember { mutableStateOf(fontStore.load()) }
+    var localFont by remember { mutableStateOf(settingsStore.loadFont()) }
+    var localDynDay by remember { mutableStateOf(settingsStore.loadDynDay()) }
+    var localDaySlots by remember { mutableStateOf(settingsStore.loadDaySlots()) }
+    var localStartTab by remember { mutableStateOf(initialStartTab) }
+    var localCheckSide by remember { mutableStateOf(settingsStore.loadCheckSide()) }
+    var startTabApplied by remember { mutableStateOf(false) }
     var themeMode by remember { mutableStateOf(designStore.loadThemeMode()) }
     var design by remember { mutableStateOf(designStore.loadDesign()) }
-    var selectedTabName by rememberSaveable { mutableStateOf(AppTab.STUNDENPLAN.name) }
+    var selectedTabName by rememberSaveable { mutableStateOf(tabForStart(initialStartTab).name) }
     var planSubtitle by rememberSaveable { mutableStateOf("") }
     var calendarSubtitle by rememberSaveable { mutableStateOf("") }
     var showProfileMenu by rememberSaveable { mutableStateOf(false) }
     var signOutConfirm by rememberSaveable { mutableStateOf(false) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(initialStartTab == DeviceStand.START_EINSTELLUNGEN) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
     var showLoginSettings by rememberSaveable { mutableStateOf(false) }
     var modulesOpen by rememberSaveable { mutableStateOf(false) }
@@ -209,7 +249,14 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val keyState by appViewModel.keyState.collectAsState()
     val devicesState by appViewModel.devicesState.collectAsState()
     val localStandCount by appViewModel.localStandCount.collectAsState()
-    val selectedTab = runCatching { AppTab.valueOf(selectedTabName) }.getOrDefault(AppTab.STUNDENPLAN)
+    val localStands by appViewModel.localStands.collectAsState()
+    val appMessage by appViewModel.message.collectAsState()
+    val selectedTab = runCatching { AppTab.valueOf(selectedTabName) }.getOrDefault(AppTab.DASHBOARD)
+    LaunchedEffect(appMessage) {
+        val msg = appMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        appViewModel.clearMessage()
+    }
     LaunchedEffect(uiState.session?.userId) {
         if (uiState.session != null) showLoginSettings = false
     }
@@ -247,11 +294,121 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     }
     val planHeadValue = if (uiState.data.doc?.settings?.planHead == "kompakt") "kompakt" else "normal"
 
-    val darkTheme = when (themeMode) {
+    // Geräteeinstellungen wie im Web: `geraetStand.*` im Dokument, lokaler Zwischenspeicher als Rückfall.
+    val currentDoc = uiState.data.doc
+    val docFont = currentDoc?.takeIf { DeviceStand.has(it, DeviceStand.FIELD_FONT) }
+        ?.let { AppFont.fromKey(DeviceStand.font(it)) }
+    LaunchedEffect(docFont) {
+        if (docFont != null && docFont != localFont) {
+            localFont = docFont
+            settingsStore.saveFont(docFont)
+        }
+    }
+    val font = docFont ?: localFont
+    val onFontChange: (AppFont) -> Unit = { next ->
+        localFont = next
+        settingsStore.saveFont(next)
+        appViewModel.setFont(next)
+    }
+
+    val docDynDay = currentDoc?.takeIf { DeviceStand.has(it, DeviceStand.FIELD_DYN_DAY) }
+        ?.let { DeviceStand.dynDay(it) }
+    LaunchedEffect(docDynDay) {
+        if (docDynDay != null && docDynDay != localDynDay) {
+            localDynDay = docDynDay
+            settingsStore.saveDynDay(docDynDay)
+        }
+    }
+    val dynDay = docDynDay ?: localDynDay
+    val onDynDayChange: (Boolean) -> Unit = { enabled ->
+        localDynDay = enabled
+        settingsStore.saveDynDay(enabled)
+        appViewModel.setDynDay(enabled)
+    }
+
+    val docDaySlots = currentDoc?.takeIf { DeviceStand.has(it, DeviceStand.FIELD_DAY_SLOTS) }
+        ?.let { DeviceStand.daySlots(it) }
+    LaunchedEffect(docDaySlots) {
+        if (docDaySlots != null && docDaySlots != localDaySlots) {
+            localDaySlots = docDaySlots
+            settingsStore.saveDaySlots(docDaySlots)
+        }
+    }
+    val daySlots = docDaySlots ?: localDaySlots
+    val onDaySlotsChange: (List<DaySlotSetting?>) -> Unit = { slots ->
+        localDaySlots = slots
+        settingsStore.saveDaySlots(slots)
+        appViewModel.setDaySlots(slots)
+    }
+    val onPresetApplied: () -> Unit = {
+        if (dynDay) {
+            localDynDay = false
+            settingsStore.saveDynDay(false)
+            appViewModel.setDynDay(false)
+        }
+    }
+
+    val docStartTab = currentDoc?.takeIf { DeviceStand.has(it, DeviceStand.FIELD_START_TAB) }
+        ?.let { DeviceStand.startTab(it) }
+    LaunchedEffect(currentDoc != null, docStartTab) {
+        if (currentDoc == null) return@LaunchedEffect
+        if (docStartTab != null && docStartTab != localStartTab) {
+            localStartTab = docStartTab
+            settingsStore.saveStartTab(docStartTab)
+        }
+        if (!startTabApplied) {
+            startTabApplied = true
+            val effective = docStartTab ?: localStartTab
+            if (effective == DeviceStand.START_EINSTELLUNGEN) {
+                showSettings = true
+            } else {
+                selectedTabName = tabForStart(effective).name
+            }
+        }
+    }
+    val onStartTabChange: (String) -> Unit = { value ->
+        val normalized = DeviceStand.normalizeStartTab(value)
+        localStartTab = normalized
+        settingsStore.saveStartTab(normalized)
+        appViewModel.setStartTab(normalized)
+    }
+
+    val docCheckSide = currentDoc?.takeIf { DeviceStand.has(it, DeviceStand.FIELD_CHECK_SIDE) }
+        ?.let { DeviceStand.checkSide(it) }
+    LaunchedEffect(docCheckSide) {
+        if (docCheckSide != null && docCheckSide != localCheckSide) {
+            localCheckSide = docCheckSide
+            settingsStore.saveCheckSide(docCheckSide)
+        }
+    }
+    val checkSide = docCheckSide ?: localCheckSide
+    val checkRight = checkSide == DeviceStand.CHECK_RIGHT
+    val onCheckSideChange: (String) -> Unit = { value ->
+        val normalized = if (value == DeviceStand.CHECK_RIGHT) DeviceStand.CHECK_RIGHT else DeviceStand.CHECK_LEFT
+        localCheckSide = normalized
+        settingsStore.saveCheckSide(normalized)
+        appViewModel.setCheckSide(normalized)
+    }
+    val navSideValue = currentDoc?.let { DeviceStand.navSide(it) }.orEmpty()
+
+    val customPresets = currentDoc?.settings?.presets.orEmpty()
+    var hourNow by remember { mutableStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
+    LaunchedEffect(dynDay) {
+        hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        while (dynDay) {
+            kotlinx.coroutines.delay(5 * 60 * 1000L)
+            hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        }
+    }
+    val activeDaySlot = DayTimeDesign.slotAt(hourNow, daySlots).second
+    val dynColors = if (dynDay) DayTimeDesign.presetColors(activeDaySlot.preset, customPresets) else null
+    val effectiveDesign = if (dynColors != null) design.copy(colors = dynColors) else design
+    val baseDarkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+    val darkTheme = if (dynDay) activeDaySlot.dark else baseDarkTheme
 
     val onThemeModeChange: (ThemeMode) -> Unit = { mode ->
         themeMode = mode
@@ -321,6 +478,37 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
             icsCreateLauncher.launch(IcsExport.fileName(System.currentTimeMillis()))
         }
     }
+    val icsImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            }.getOrNull()
+            if (text == null) {
+                Toast.makeText(context, R.string.backup_read_failed, Toast.LENGTH_SHORT).show()
+            } else {
+                appViewModel.importIcsReplace(text)
+            }
+        }
+    }
+    val icsSyncLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            }.getOrNull()
+            if (text == null) {
+                Toast.makeText(context, R.string.backup_read_failed, Toast.LENGTH_SHORT).show()
+            } else {
+                appViewModel.syncIcs(text, displayNameFor(context, uri) ?: "Kalender")
+            }
+        }
+    }
+    val icsMimeTypes = arrayOf("text/calendar", "text/*", "application/ics", "application/octet-stream")
+    val onImportIcsReplace: () -> Unit = { icsImportLauncher.launch(icsMimeTypes) }
+    val onSyncIcs: () -> Unit = { icsSyncLauncher.launch(icsMimeTypes) }
     val onReloadApp: () -> Unit = { (context as? Activity)?.recreate() }
 
     // Status- und Navigationsleiste passend zum gewählten Theme einfärben (helle/dunkle Symbole).
@@ -341,8 +529,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
         fontScale = baseDensity.fontScale * densityScale,
     )
 
-    StudienplanerTheme(darkTheme = darkTheme, design = design) {
-      CompositionLocalProvider(LocalDensity provides scaledDensity) {
+    StudienplanerTheme(darkTheme = darkTheme, design = effectiveDesign, font = font) {
+      CompositionLocalProvider(LocalDensity provides scaledDensity, LocalCheckRight provides checkRight) {
         val state = uiState
         val session = state.session
         when {
@@ -371,6 +559,30 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         onColorsChange = onColorsChange,
                         fontScale = fontScale,
                         onFontScaleChange = onFontScaleChange,
+                        font = font,
+                        onFontChange = onFontChange,
+                        dynDay = dynDay,
+                        daySlots = daySlots,
+                        onDynDayChange = onDynDayChange,
+                        onDaySlotsChange = onDaySlotsChange,
+                        onPresetApplied = onPresetApplied,
+                        onSemesterChange = appViewModel::setSemester,
+                        onAddBreak = appViewModel::addBreak,
+                        onRemoveBreak = appViewModel::removeBreak,
+                        onRenameKind = appViewModel::renameKind,
+                        onDeleteKind = appViewModel::deleteKind,
+                        onAddKind = appViewModel::addKind,
+                        onApplySemesterSwitch = appViewModel::applySemesterSwitch,
+                        startTab = localStartTab,
+                        navSide = navSideValue,
+                        checkSide = checkSide,
+                        onStartTabChange = onStartTabChange,
+                        onNavSideChange = appViewModel::setNavSide,
+                        onCheckSideChange = onCheckSideChange,
+                        localStands = localStands,
+                        onRestoreLocalStand = appViewModel::restoreLocalStand,
+                        onImportIcsReplace = onImportIcsReplace,
+                        onSyncIcs = onSyncIcs,
                         onCategoryColorChange = appViewModel::setCategoryColor,
                         planHead = planHeadValue,
                         onPlanHeadChange = appViewModel::setPlanHead,
@@ -696,6 +908,30 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             onImportBackup = onImportBackup,
                                             fontScale = fontScale,
                                             onFontScaleChange = onFontScaleChange,
+                        font = font,
+                        onFontChange = onFontChange,
+                        dynDay = dynDay,
+                        daySlots = daySlots,
+                        onDynDayChange = onDynDayChange,
+                        onDaySlotsChange = onDaySlotsChange,
+                        onPresetApplied = onPresetApplied,
+                        onSemesterChange = appViewModel::setSemester,
+                        onAddBreak = appViewModel::addBreak,
+                        onRemoveBreak = appViewModel::removeBreak,
+                        onRenameKind = appViewModel::renameKind,
+                        onDeleteKind = appViewModel::deleteKind,
+                        onAddKind = appViewModel::addKind,
+                        onApplySemesterSwitch = appViewModel::applySemesterSwitch,
+                        startTab = localStartTab,
+                        navSide = navSideValue,
+                        checkSide = checkSide,
+                        onStartTabChange = onStartTabChange,
+                        onNavSideChange = appViewModel::setNavSide,
+                        onCheckSideChange = onCheckSideChange,
+                        localStands = localStands,
+                        onRestoreLocalStand = appViewModel::restoreLocalStand,
+                        onImportIcsReplace = onImportIcsReplace,
+                        onSyncIcs = onSyncIcs,
                                             onCategoryColorChange = appViewModel::setCategoryColor,
                                             planHead = planHeadValue,
                                             onPlanHeadChange = appViewModel::setPlanHead,
@@ -1474,6 +1710,8 @@ private fun DataContent(
                     existing = editingModule,
                     isNew = editingModuleName == null,
                     modules = doc.modules,
+                    settings = doc.settings,
+                    events = doc.events,
                     onSave = onSaveModule,
                     onDelete = onDeleteModule,
                     onBack = onCloseModuleEditor,

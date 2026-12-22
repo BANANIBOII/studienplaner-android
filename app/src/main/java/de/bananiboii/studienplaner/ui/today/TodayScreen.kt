@@ -2190,17 +2190,20 @@ private fun TaskRow(
     onOpenTodo: (String) -> Unit,
 ) {
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val checkRight = de.bananiboii.studienplaner.ui.theme.LocalCheckRight.current
     AppCard {
         Row(
             modifier = Modifier.padding(start = 4.dp, end = AppSpacing.rowHorizontal, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Checkbox(
-                checked = task.done,
-                onCheckedChange = { if (!editMode) onToggleTodo(task.id) },
-                enabled = !editMode,
-            )
+            if (!checkRight) {
+                Checkbox(
+                    checked = task.done,
+                    onCheckedChange = { if (!editMode) onToggleTodo(task.id) },
+                    enabled = !editMode,
+                )
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -2250,6 +2253,13 @@ private fun TaskRow(
                         )
                     }
                 }
+            }
+            if (checkRight) {
+                Checkbox(
+                    checked = task.done,
+                    onCheckedChange = { if (!editMode) onToggleTodo(task.id) },
+                    enabled = !editMode,
+                )
             }
         }
     }

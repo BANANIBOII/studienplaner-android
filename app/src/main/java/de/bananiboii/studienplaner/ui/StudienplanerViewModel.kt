@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.bananiboii.studienplaner.BuildConfig
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.AppFont
 import de.bananiboii.studienplaner.data.AuthException
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthRepository
@@ -15,6 +16,8 @@ import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CalendarSettings
 import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.DashCardLayout
+import de.bananiboii.studienplaner.data.DaySlotSetting
+import de.bananiboii.studienplaner.data.DayTimeDesign
 import de.bananiboii.studienplaner.data.DeviceApiException
 import de.bananiboii.studienplaner.data.DeviceStand
 import de.bananiboii.studienplaner.data.DevicesApi
@@ -22,12 +25,14 @@ import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.FontScale
+import de.bananiboii.studienplaner.data.IcsImport
 import de.bananiboii.studienplaner.data.KI_CHAT_MAX_TEXT_LENGTH
 import de.bananiboii.studienplaner.data.KI_CHAT_PAGE_SIZE
 import de.bananiboii.studienplaner.data.KiChatApi
 import de.bananiboii.studienplaner.data.KiChatException
 import de.bananiboii.studienplaner.data.KiChatFailure
 import de.bananiboii.studienplaner.data.Link
+import de.bananiboii.studienplaner.data.LocalStand
 import de.bananiboii.studienplaner.data.LocalStandStore
 import de.bananiboii.studienplaner.data.MensaApi
 import de.bananiboii.studienplaner.data.MensaCacheStore
@@ -36,6 +41,8 @@ import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.PlanMark
 import de.bananiboii.studienplaner.data.PlanSettings
 import de.bananiboii.studienplaner.data.PlanZoom
+import de.bananiboii.studienplaner.data.SemesterSwitchOptions
+import de.bananiboii.studienplaner.data.SettingsEdits
 import de.bananiboii.studienplaner.data.SharedPreferencesMensaCache
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
@@ -57,6 +64,7 @@ import de.bananiboii.studienplaner.data.UpdateInfo
 import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
+import de.bananiboii.studienplaner.data.UserDataJson
 import de.bananiboii.studienplaner.data.UserDataRepository
 import de.bananiboii.studienplaner.data.UserSecretsApi
 import de.bananiboii.studienplaner.reminders.NotifySettingsEdits
@@ -203,6 +211,22 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     private val _localStandCount = MutableStateFlow(localStandStore.count())
     val localStandCount: StateFlow<Int> = _localStandCount.asStateFlow()
+
+    private val _localStands = MutableStateFlow(localStandStore.all())
+    val localStands: StateFlow<List<LocalStand>> = _localStands.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    private fun updateLocalStands() {
+        val stands = localStandStore.all()
+        _localStands.value = stands
+        _localStandCount.value = stands.size
+    }
 
     private data class HistEntry(val snapshot: String, val label: String, val tab: String, val ts: Long)
     private data class LayEntry(
@@ -677,6 +701,177 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    /** Schriftart wie `settings.font`: Inter, System, Serif oder Rund (nur auf diesem Gerät). */
+    fun setFont(font: AppFont) {
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_FONT, JsonPrimitive(font.storageKey))
+        }
+    }
+
+    /** Automatisch nach Tageszeit wie `settings.dynDay`. */
+    fun setDynDay(enabled: Boolean) {
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_DYN_DAY, JsonPrimitive(enabled))
+        }
+    }
+
+    /** Tageszeit-Abschnitte wie `settings.daySlots` (4 Einträge mit Design-ID und Hell/Dunkel). */
+    fun setDaySlots(slots: List<DaySlotSetting?>) {
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_DAY_SLOTS, DayTimeDesign.toJson(slots))
+        }
+    }
+
+    /** Startseite wie `settings.startTab` (Werte der Web-App). */
+    fun setStartTab(value: String) {
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_START_TAB, JsonPrimitive(DeviceStand.normalizeStartTab(value)))
+        }
+    }
+
+    /** Reiterleiste wie `settings.navSide`: "", "left" oder "bottom". */
+    fun setNavSide(value: String) {
+        val normalized = when (value) {
+            DeviceStand.NAV_LEFT -> DeviceStand.NAV_LEFT
+            DeviceStand.NAV_BOTTOM -> DeviceStand.NAV_BOTTOM
+            else -> ""
+        }
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_NAV_SIDE, JsonPrimitive(normalized))
+        }
+    }
+
+    /** Haken bei Listen wie `settings.checkSide`: "left" oder "right". */
+    fun setCheckSide(value: String) {
+        val normalized = if (value == DeviceStand.CHECK_RIGHT) DeviceStand.CHECK_RIGHT else DeviceStand.CHECK_LEFT
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_CHECK_SIDE, JsonPrimitive(normalized))
+        }
+    }
+
+    /** Semester-Bezeichnung wie `settings.semester` speichern. */
+    fun setSemester(value: String) {
+        applyLocalEdit { doc, now -> SettingsEdits.setSemester(doc, value, now) }
+    }
+
+    /** Vorlesungsfreie Zeit hinzufügen; Fehler wie im Web als Meldung. */
+    fun addBreak(name: String, from: String, to: String) {
+        val doc = _uiState.value.data.doc ?: return
+        val id = "b${System.currentTimeMillis().toString(36)}"
+        val (_, error) = SettingsEdits.addBreak(doc, name, from, to, id, System.currentTimeMillis())
+        if (error != null) {
+            _message.value = error
+            return
+        }
+        applyLocalEdit { d, now -> SettingsEdits.addBreak(d, name, from, to, id, now).first }
+    }
+
+    fun removeBreak(id: String) {
+        applyLocalEdit { doc, now -> SettingsEdits.removeBreak(doc, id, now) }
+    }
+
+    fun renameKind(id: String, label: String) {
+        applyLocalEdit { doc, now -> SettingsEdits.renameKind(doc, id, label, now) }
+    }
+
+    fun addKind(label: String) {
+        val doc = _uiState.value.data.doc ?: return
+        val id = "k${System.currentTimeMillis().toString(36)}"
+        val (_, error) = SettingsEdits.addKind(doc, label, id, System.currentTimeMillis())
+        if (error != null) {
+            _message.value = error
+            return
+        }
+        applyLocalEdit { d, now -> SettingsEdits.addKind(d, label, id, now).first }
+    }
+
+    fun deleteKind(id: String) {
+        val doc = _uiState.value.data.doc ?: return
+        val (_, error) = SettingsEdits.deleteKind(doc, id, System.currentTimeMillis())
+        if (error != null) {
+            _message.value = error
+            return
+        }
+        applyLocalEdit { d, now -> SettingsEdits.deleteKind(d, id, now).first }
+    }
+
+    /** Semesterwechsel wie im Web: vorher lokaler Stand, Änderung mit Undo-Verlauf. */
+    fun applySemesterSwitch(options: SemesterSwitchOptions) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        val stand = SettingsEdits.semesterStand(current, options.ab)
+        localStandStore.saveDoc(current, "Vor Semesterwechsel", force = true)
+        updateLocalStands()
+        runLocalEdit(session, current) { doc, now ->
+            SettingsEdits.applySemesterSwitch(doc, options, now).first
+        }
+        val weg = stand.erledigt + if (options.offen) stand.offen else 0
+        _message.value = buildString {
+            append("Semesterwechsel: ").append(stand.termine).append(" Termine, ").append(weg).append(" To-Dos entfernt")
+            if (stand.module.isNotEmpty()) append(", ").append(stand.module.size).append(" Module archiviert")
+        }
+    }
+
+    /** ICS-Datei ersetzt die Termine wie `change === "ics"` der Web-App. */
+    fun importIcsReplace(text: String) {
+        val now = System.currentTimeMillis()
+        val events = IcsImport.parseEvents(text) { "evt-${java.util.UUID.randomUUID()}" }
+        if (events.isEmpty()) {
+            _message.value = "In dieser Datei wurden keine Termine gefunden."
+            return
+        }
+        applyLocalEdit { doc, stamp -> doc.copy(events = events, updatedAt = stamp) }
+        _message.value = "${events.size} Termine wurden geladen."
+    }
+
+    /** ICS-Abgleich wie `change === "icssync"` der Web-App; merkt sich `settings.icsSync`. */
+    fun syncIcs(text: String, fileName: String) {
+        val parsed = IcsImport.parseCalendar(text)
+        if (parsed.events.isEmpty()) {
+            _message.value = "In dieser Datei wurden keine Termine gefunden."
+            return
+        }
+        val doc = _uiState.value.data.doc ?: return
+        val (_, preview) = IcsImport.sync(doc.events, parsed) { "evt-${java.util.UUID.randomUUID()}" }
+        applyLocalEdit { d, now ->
+            val (events, result) = IcsImport.sync(d.events, parsed) { "evt-${java.util.UUID.randomUUID()}" }
+            d.copy(
+                events = events,
+                settings = d.settings.copy(
+                    icsSync = IcsImport.syncInfo(now, parsed.calName.ifEmpty { fileName }, result),
+                ),
+                updatedAt = now,
+            )
+        }
+        _message.value = "Abgleich: ${preview.added} neu · ${preview.updated} aktualisiert · ${preview.removed} entfernt. " +
+            "Von Hand angelegte Termine bleiben unverändert."
+    }
+
+    /** Einen lokalen Stand wiederherstellen wie `restoreLocalStand`; jetziger Stand bleibt per Undo erhalten. */
+    fun restoreLocalStand(t: Long) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        val stand = localStandStore.all().firstOrNull { it.t == t }
+        if (stand == null) {
+            _message.value = "Dieser Stand ist nicht mehr vorhanden."
+            return
+        }
+        val restored = try {
+            UserDataJson.parse(stand.data)
+        } catch (_: Exception) {
+            _message.value = "Dieser Stand ist beschädigt und lässt sich nicht laden."
+            return
+        }
+        runLocalEdit(
+            session = session,
+            current = current,
+            record = true,
+            standReason = "Wiederhergestellt",
+            forceStand = true,
+        ) { _, now -> restored.copy(updatedAt = now) }
+        _message.value = "Lokaler Stand wiederhergestellt"
+    }
+
     /** Kompakte Kopfzeile wie `headset` der Web-App in `settings.planHead` speichern. */
     fun setPlanHead(value: String) {
         applyLocalEdit { doc, now -> UserDataEdits.updatePlanHead(doc, value, now) }
@@ -699,7 +894,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     fun saveLocalStand() {
         val doc = _uiState.value.data.doc ?: return
         val added = localStandStore.saveDoc(doc, "Manuell", force = true)
-        _localStandCount.value = localStandStore.count()
+        updateLocalStands()
         Toast.makeText(
             app,
             if (added) R.string.settings_diagnose_stand_saved else R.string.settings_diagnose_stand_unchanged,
@@ -1856,6 +2051,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         session: AuthSession,
         current: UserData,
         record: Boolean = true,
+        standReason: String = "Änderung",
+        forceStand: Boolean = false,
         transform: (UserData, Long) -> UserData,
     ) {
         viewModelScope.launch {
@@ -1865,8 +2062,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 transform(doc, now)
             } ?: return@launch
             if (record) recordHistory(beforeSnap, saved)
-            localStandStore.saveDoc(saved, "Änderung", force = false)
-            _localStandCount.value = localStandStore.count()
+            localStandStore.saveDoc(saved, standReason, force = forceStand)
+            updateLocalStands()
             if (!showLocalChange(session, saved)) return@launch
             loadData(session, force = false)
         }

@@ -1,5 +1,6 @@
 package de.bananiboii.studienplaner.ui.calendar
 
+import de.bananiboii.studienplaner.data.BreakEntry
 import de.bananiboii.studienplaner.data.PlanOptions
 import de.bananiboii.studienplaner.data.PlanSettings
 import de.bananiboii.studienplaner.data.UserData
@@ -42,6 +43,8 @@ data class CalendarDay(
     /** Bis zu drei Termin-Punkte wie `.mdots` der Web-App; `null` steht für `var(--accent)`. */
     val eventDotColors: List<Long?> = emptyList(),
     val inMonth: Boolean = true,
+    /** Name der vorlesungsfreien Zeit aus `settings.breaks` (Web: `.mday.is-break`). */
+    val breakName: String? = null,
 )
 
 data class CalendarMonth(
@@ -87,6 +90,7 @@ object CalendarLogic {
         entriesByDate(data),
         PlanSettings.read(data),
         timeZone,
+        data.settings.breaks.orEmpty(),
     )
 
     fun monthForOffset(
@@ -100,6 +104,7 @@ object CalendarLogic {
         entriesByDate,
         PlanOptions(),
         timeZone,
+        emptyList(),
     )
 
     private fun monthForOffset(
@@ -108,6 +113,7 @@ object CalendarLogic {
         entriesByDate: Map<String, List<CalendarEntry>>,
         options: PlanOptions,
         timeZone: TimeZone,
+        breaks: List<BreakEntry>,
     ): CalendarMonth {
         val todayIso = WeekLogic.isoDate(todayMillis, timeZone)
         val monthCal = Calendar.getInstance(timeZone, Locale.GERMANY).apply {
@@ -133,6 +139,7 @@ object CalendarLogic {
                 entries = entriesByDate[iso].orEmpty(),
                 options = options,
                 inMonth = true,
+                breaks = breaks,
             )
         }
         val cells: List<CalendarDay?> = List(firstWeekdayIndex) { null } + days
@@ -163,6 +170,7 @@ object CalendarLogic {
         entriesByDate(data),
         PlanSettings.read(data),
         timeZone,
+        data.settings.breaks.orEmpty(),
     )
 
     fun weekForDate(
@@ -176,6 +184,7 @@ object CalendarLogic {
         entriesByDate,
         PlanOptions(),
         timeZone,
+        emptyList(),
     )
 
     private fun weekForDate(
@@ -184,6 +193,7 @@ object CalendarLogic {
         entriesByDate: Map<String, List<CalendarEntry>>,
         options: PlanOptions,
         timeZone: TimeZone,
+        breaks: List<BreakEntry>,
     ): CalendarWeek {
         val todayIso = WeekLogic.isoDate(todayMillis, timeZone)
         val todayCal = parseIsoCalendar(todayIso)
@@ -209,6 +219,7 @@ object CalendarLogic {
                 entries = entriesByDate[iso].orEmpty(),
                 options = options,
                 inMonth = year == anchorYear && month - 1 == anchorMonth,
+                breaks = breaks,
             )
         }
         return CalendarWeek(days = days, label = weekLabel(days))
@@ -222,7 +233,13 @@ object CalendarLogic {
         entries: List<CalendarEntry>,
         options: PlanOptions,
         inMonth: Boolean,
+        breaks: List<BreakEntry>,
     ): CalendarDay {
+        val breakName = breaks.firstOrNull { b ->
+            val from = b.from.orEmpty()
+            val to = b.to?.takeIf { it.isNotEmpty() } ?: from
+            from.isNotEmpty() && from <= iso && iso <= to
+        }?.name?.takeIf { it.isNotBlank() }
         // Ausgefallene Termine zählen wie im Web nicht als Markierung, Punkt oder Eintrag im Monat.
         val visible = entries.filterNot { it.cancelled }
         val markers = CalendarEntryKind.entries.filter { kind -> visible.any { it.kind == kind } }
@@ -254,6 +271,7 @@ object CalendarLogic {
             markerColors = markerColors,
             eventDotColors = eventDotColors,
             inMonth = inMonth,
+            breakName = breakName,
         )
     }
 

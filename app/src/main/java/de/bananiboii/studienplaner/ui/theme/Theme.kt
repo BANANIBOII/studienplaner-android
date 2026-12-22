@@ -19,10 +19,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.AppFont
 import de.bananiboii.studienplaner.data.AppLook
 import de.bananiboii.studienplaner.data.DeviceDesign
 import de.bananiboii.studienplaner.data.ThemeColors
@@ -30,6 +33,9 @@ import de.bananiboii.studienplaner.data.parseHexColor
 
 /** Farbe der roten Jetzt-Linie und der „entfällt“-Markierung, wie `--now` der Web-App. */
 val LocalNowColor = staticCompositionLocalOf<Color?> { null }
+
+/** Haken bei Listen rechts vom Namen, wie `.check-right` der Web-App (`settings.checkSide`). */
+val LocalCheckRight = staticCompositionLocalOf { false }
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0F6B60),
@@ -234,11 +240,37 @@ private fun schemeFromThemeColors(raw: ThemeColors, dark: Boolean): ColorScheme 
     }
 }
 
+private fun fontFamilyFor(font: AppFont): FontFamily = when (font) {
+    AppFont.INTER -> FontFamily(Font(R.font.inter))
+    AppFont.SYSTEM -> FontFamily.SansSerif
+    AppFont.SERIF -> FontFamily(Font(R.font.source_serif))
+    AppFont.ROUNDED -> FontFamily(Font(R.font.nunito))
+}
+
+private fun Typography.withFontFamily(fontFamily: FontFamily): Typography = copy(
+    displayLarge = displayLarge.copy(fontFamily = fontFamily),
+    displayMedium = displayMedium.copy(fontFamily = fontFamily),
+    displaySmall = displaySmall.copy(fontFamily = fontFamily),
+    headlineLarge = headlineLarge.copy(fontFamily = fontFamily),
+    headlineMedium = headlineMedium.copy(fontFamily = fontFamily),
+    headlineSmall = headlineSmall.copy(fontFamily = fontFamily),
+    titleLarge = titleLarge.copy(fontFamily = fontFamily),
+    titleMedium = titleMedium.copy(fontFamily = fontFamily),
+    titleSmall = titleSmall.copy(fontFamily = fontFamily),
+    bodyLarge = bodyLarge.copy(fontFamily = fontFamily),
+    bodyMedium = bodyMedium.copy(fontFamily = fontFamily),
+    bodySmall = bodySmall.copy(fontFamily = fontFamily),
+    labelLarge = labelLarge.copy(fontFamily = fontFamily),
+    labelMedium = labelMedium.copy(fontFamily = fontFamily),
+    labelSmall = labelSmall.copy(fontFamily = fontFamily),
+)
+
 @Composable
 fun StudienplanerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     design: DeviceDesign = DeviceDesign(),
+    font: AppFont = AppFont.INTER,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -266,7 +298,8 @@ fun StudienplanerTheme(
         AppLook.EXPRESSIV -> ExpressiveShapes
         else -> StudienplanerShapes
     }
-    val typography = if (look == AppLook.EXPRESSIV) ExpressiveTypography else StudienplanerTypography
+    val baseTypography = if (look == AppLook.EXPRESSIV) ExpressiveTypography else StudienplanerTypography
+    val typography = baseTypography.withFontFamily(fontFamilyFor(font))
     val nowColor = Color(parseHexColor(palette.now) ?: if (darkTheme) 0xFFF43F5E else 0xFFE11D48)
     CompositionLocalProvider(LocalNowColor provides nowColor) {
         MaterialTheme(

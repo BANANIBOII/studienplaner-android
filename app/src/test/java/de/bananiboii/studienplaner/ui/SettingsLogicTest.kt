@@ -8,7 +8,7 @@ import org.junit.Test
 class SettingsLogicTest {
 
     private val all = listOf(
-        "account", "appearance", "schedule", "coach", "reminders", "backup", "ki", "devices", "diagnose", "updates",
+        "account", "appearance", "schedule", "switch", "kinds", "navigation", "coach", "reminders", "backup", "ki", "devices", "diagnose", "updates",
     )
 
     @Test
@@ -39,6 +39,11 @@ class SettingsLogicTest {
         assertEquals(listOf("backup"), SettingsLogic.visibleSections("  BACKUP "))
         assertEquals(listOf("schedule"), SettingsLogic.visibleSections("Kopfzeile"))
         assertEquals(listOf("schedule"), SettingsLogic.visibleSections("ics"))
+        assertEquals(listOf("schedule"), SettingsLogic.visibleSections("Ferien"))
+        assertEquals(listOf("switch"), SettingsLogic.visibleSections("Stichtag"))
+        assertEquals(listOf("kinds"), SettingsLogic.visibleSections("Modul-Arten"))
+        assertEquals(listOf("navigation"), SettingsLogic.visibleSections("Startseite"))
+        assertEquals(listOf("appearance"), SettingsLogic.visibleSections("Schriftart"))
         assertEquals(listOf("backup"), SettingsLogic.visibleSections("zurücksetzen"))
         assertEquals(listOf("account", "backup"), SettingsLogic.visibleSections("cloud"))
         assertEquals(listOf("ki"), SettingsLogic.visibleSections("Gemini"))

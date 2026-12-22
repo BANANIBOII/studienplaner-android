@@ -29,12 +29,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.BuildConfig
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.AppFont
 import de.bananiboii.studienplaner.data.AppLook
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.BackupParts
+import de.bananiboii.studienplaner.data.DaySlotSetting
 import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DeviceDesign
+import de.bananiboii.studienplaner.data.LocalStand
+import de.bananiboii.studienplaner.data.SemesterSwitchOptions
+import de.bananiboii.studienplaner.data.SettingsEdits
 import de.bananiboii.studienplaner.data.FontScale
 import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.ThemeMode
@@ -52,20 +57,28 @@ import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.AppearanceCard
 import de.bananiboii.studienplaner.ui.components.BackupCard
+import de.bananiboii.studienplaner.ui.components.BreaksCard
 import de.bananiboii.studienplaner.ui.components.CategoryColorsCard
 import de.bananiboii.studienplaner.ui.components.CloudCard
 import de.bananiboii.studienplaner.ui.components.CoachGoalCard
 import de.bananiboii.studienplaner.ui.components.DevicesCard
 import de.bananiboii.studienplaner.ui.components.DiagnoseCard
+import de.bananiboii.studienplaner.ui.components.DayTimeCard
+import de.bananiboii.studienplaner.ui.components.FontFamilyCard
 import de.bananiboii.studienplaner.ui.components.FontScaleCard
 import de.bananiboii.studienplaner.ui.components.IcsExportCard
 import de.bananiboii.studienplaner.ui.components.KiKeyCard
+import de.bananiboii.studienplaner.ui.components.KindsCard
+import de.bananiboii.studienplaner.ui.components.LocalStandsCard
 import de.bananiboii.studienplaner.ui.components.ModuleReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.NotifyExtrasCard
+import de.bananiboii.studienplaner.ui.components.NavigationCard
 import de.bananiboii.studienplaner.ui.components.PlanDisplayCard
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.ResetAllCard
 import de.bananiboii.studienplaner.ui.components.SectionTitle
+import de.bananiboii.studienplaner.ui.components.SemesterCard
+import de.bananiboii.studienplaner.ui.components.SemesterSwitchCard
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.components.ThemeCard
 import de.bananiboii.studienplaner.ui.components.TopLevelHeader
@@ -116,6 +129,30 @@ fun SettingsScreen(
     onImportBackup: (BackupParts, Set<String>) -> Unit = { _, _ -> },
     fontScale: Int = FontScale.DEFAULT,
     onFontScaleChange: (Int) -> Unit = {},
+    font: AppFont = AppFont.INTER,
+    onFontChange: (AppFont) -> Unit = {},
+    dynDay: Boolean = false,
+    daySlots: List<DaySlotSetting?> = emptyList(),
+    onDynDayChange: (Boolean) -> Unit = {},
+    onDaySlotsChange: (List<DaySlotSetting?>) -> Unit = {},
+    onPresetApplied: () -> Unit = {},
+    onSemesterChange: (String) -> Unit = {},
+    onAddBreak: (String, String, String) -> Unit = { _, _, _ -> },
+    onRemoveBreak: (String) -> Unit = {},
+    onRenameKind: (String, String) -> Unit = { _, _ -> },
+    onDeleteKind: (String) -> Unit = {},
+    onAddKind: (String) -> Unit = {},
+    onApplySemesterSwitch: (SemesterSwitchOptions) -> Unit = {},
+    startTab: String = "dashboard",
+    navSide: String = "",
+    checkSide: String = "left",
+    onStartTabChange: (String) -> Unit = {},
+    onNavSideChange: (String) -> Unit = {},
+    onCheckSideChange: (String) -> Unit = {},
+    localStands: List<LocalStand> = emptyList(),
+    onRestoreLocalStand: (Long) -> Unit = {},
+    onImportIcsReplace: (() -> Unit)? = null,
+    onSyncIcs: (() -> Unit)? = null,
     onCategoryColorChange: (String, String) -> Unit = { _, _ -> },
     planHead: String = "normal",
     onPlanHeadChange: (String) -> Unit = {},
@@ -156,6 +193,9 @@ fun SettingsScreen(
     val showAccount = session != null && SettingsLogic.matches(query, SettingsLogic.SECTION_ACCOUNT)
     val showAppearance = SettingsLogic.matches(query, SettingsLogic.SECTION_APPEARANCE)
     val showSchedule = SettingsLogic.matches(query, SettingsLogic.SECTION_SCHEDULE)
+    val showSwitch = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_SWITCH)
+    val showKinds = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_KINDS)
+    val showNavigation = SettingsLogic.matches(query, SettingsLogic.SECTION_NAVIGATION)
     val showCoach = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_COACH)
     val showReminders = SettingsLogic.matches(query, SettingsLogic.SECTION_REMINDERS)
     val showBackup = SettingsLogic.matches(query, SettingsLogic.SECTION_BACKUP) && (backupDoc != null || session == null)
@@ -163,8 +203,8 @@ fun SettingsScreen(
     val showDevices = SettingsLogic.matches(query, SettingsLogic.SECTION_DEVICES)
     val showDiagnose = SettingsLogic.matches(query, SettingsLogic.SECTION_DIAGNOSE)
     val showUpdates = SettingsLogic.matches(query, SettingsLogic.SECTION_UPDATES)
-    val anything = showAccount || showAppearance || showSchedule || showCoach || showReminders ||
-        showBackup || showKi || showDevices || showDiagnose || showUpdates
+    val anything = showAccount || showAppearance || showSchedule || showSwitch || showKinds || showNavigation ||
+        showCoach || showReminders || showBackup || showKi || showDevices || showDiagnose || showUpdates
 
     LaunchedEffect(showKi, session?.userId) {
         if (showKi) onLoadKeyStatus()
@@ -227,6 +267,18 @@ fun SettingsScreen(
                     onColorsChange = onColorsChange,
                     onSavePreset = onSaveDesignPreset,
                     onDeletePreset = onDeleteDesignPreset,
+                    onPresetApplied = onPresetApplied,
+                )
+                DayTimeCard(
+                    dynDay = dynDay,
+                    daySlots = daySlots,
+                    customPresets = backupDoc?.settings?.presets.orEmpty(),
+                    onDynDayChange = onDynDayChange,
+                    onSlotsChange = onDaySlotsChange,
+                )
+                FontFamilyCard(
+                    font = font,
+                    onFontChange = onFontChange,
                 )
                 FontScaleCard(
                     fontScale = fontScale,
@@ -241,13 +293,62 @@ fun SettingsScreen(
             if (showSchedule) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(text = stringResource(R.string.settings_section_schedule))
+                    if (backupDoc != null) {
+                        SemesterCard(
+                            semester = backupDoc.settings.semester.orEmpty(),
+                            onSemesterChange = onSemesterChange,
+                        )
+                        BreaksCard(
+                            breaks = backupDoc.settings.breaks.orEmpty(),
+                            onAddBreak = onAddBreak,
+                            onRemoveBreak = onRemoveBreak,
+                        )
+                    }
                     PlanDisplayCard(
                         planHead = planHead,
                         zoomValue = zoomValue,
                         onPlanHeadChange = onPlanHeadChange,
                         onZoomCommit = onZoomCommit,
                     )
-                    IcsExportCard(doc = backupDoc, onExport = onExportIcs)
+                    IcsExportCard(
+                        doc = backupDoc,
+                        onExport = onExportIcs,
+                        onImportReplace = onImportIcsReplace,
+                        onSyncIcs = onSyncIcs,
+                    )
+                }
+            }
+
+            if (showSwitch && backupDoc != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.settings_switch_title))
+                    SemesterSwitchCard(doc = backupDoc, onApply = onApplySemesterSwitch)
+                }
+            }
+
+            if (showKinds && backupDoc != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.settings_kinds_title))
+                    KindsCard(
+                        kinds = remember(backupDoc.settings) { SettingsEdits.kindList(backupDoc.settings) },
+                        onRenameKind = onRenameKind,
+                        onDeleteKind = onDeleteKind,
+                        onAddKind = onAddKind,
+                    )
+                }
+            }
+
+            if (showNavigation) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.settings_navi_title))
+                    NavigationCard(
+                        startTab = startTab,
+                        navSide = navSide,
+                        checkSide = checkSide,
+                        onStartTabChange = onStartTabChange,
+                        onNavSideChange = onNavSideChange,
+                        onCheckSideChange = onCheckSideChange,
+                    )
                 }
             }
 
@@ -362,6 +463,7 @@ fun SettingsScreen(
                     onSignOut = onSignOut,
                 )
                 if (backupDoc != null) {
+                    LocalStandsCard(stands = localStands, onRestore = onRestoreLocalStand)
                     ResetAllCard(onResetAll = onResetAll)
                 }
             }

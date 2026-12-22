@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -454,6 +455,7 @@ private fun DayCell(
         day.isToday -> MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
+    val breakColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
 
     Box(
         modifier = modifier
@@ -461,7 +463,27 @@ private fun DayCell(
             .alpha(if (day.inMonth) 1f else 0.35f)
             .clip(MaterialTheme.shapes.small)
             .background(container)
-            .clickable(onClick = onClick),
+            .then(
+                if (day.breakName != null) {
+                    Modifier.drawBehind {
+                        val step = 10.dp.toPx()
+                        var x = -size.height
+                        while (x < size.width) {
+                            drawLine(
+                                color = breakColor,
+                                start = androidx.compose.ui.geometry.Offset(x, size.height),
+                                end = androidx.compose.ui.geometry.Offset(x + size.height, 0f),
+                                strokeWidth = 5.dp.toPx(),
+                            )
+                            x += step
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(onClick = onClick)
+            .semantics { if (day.breakName != null) stateDescription = day.breakName },
         contentAlignment = Alignment.Center,
     ) {
         Column(

@@ -226,6 +226,8 @@ fun PlanDisplayCard(
 fun IcsExportCard(
     doc: UserData?,
     onExport: () -> Unit,
+    onImportReplace: (() -> Unit)? = null,
+    onSyncIcs: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (doc == null) return
@@ -246,6 +248,49 @@ fun IcsExportCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (onImportReplace != null) {
+                Text(
+                    text = stringResource(R.string.settings_ics_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onImportReplace,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(AppSpacing.buttonHeight),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.settings_ics_replace))
+                }
+            }
+            if (onSyncIcs != null) {
+                OutlinedButton(
+                    onClick = onSyncIcs,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(AppSpacing.buttonHeight),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.settings_ics_sync))
+                }
+            }
+            val sync = doc.settings.icsSync
+            if (sync != null) {
+                val at = de.bananiboii.studienplaner.data.IcsImport.syncAt(sync)
+                Text(
+                    text = stringResource(
+                        R.string.settings_ics_last_sync,
+                        DiagnosticsLogic.formatShortAt(at),
+                        de.bananiboii.studienplaner.data.IcsImport.syncName(sync).ifBlank { "Kalender" },
+                        de.bananiboii.studienplaner.data.IcsImport.syncCount(sync, "added"),
+                        de.bananiboii.studienplaner.data.IcsImport.syncCount(sync, "updated"),
+                        de.bananiboii.studienplaner.data.IcsImport.syncCount(sync, "removed"),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             OutlinedButton(
                 onClick = onExport,
                 modifier = Modifier

@@ -8,6 +8,9 @@ object SettingsLogic {
     const val SECTION_ACCOUNT = "account"
     const val SECTION_APPEARANCE = "appearance"
     const val SECTION_SCHEDULE = "schedule"
+    const val SECTION_SWITCH = "switch"
+    const val SECTION_KINDS = "kinds"
+    const val SECTION_NAVIGATION = "navigation"
     const val SECTION_COACH = "coach"
     const val SECTION_REMINDERS = "reminders"
     const val SECTION_BACKUP = "backup"
@@ -26,11 +29,25 @@ object SettingsLogic {
         Section(
             SECTION_APPEARANCE,
             "darstellung erscheinungsbild design farbe farben hell dunkel system modus glas material 3 papier " +
-                "expressiv vorlage vorlagen preset akzent hintergrund karte text rote linie uhrzeit",
+                "expressiv vorlage vorlagen preset akzent hintergrund karte text rote linie uhrzeit " +
+                "tageszeit automatisch schriftart schrift inter system serif rund",
         ),
         Section(
             SECTION_SCHEDULE,
-            "stundenplan semester ics kalender kopfzeile stundenhöhe höhe zoom kompakt normal anzeige",
+            "stundenplan semester ics kalender kopfzeile stundenhöhe höhe zoom kompakt normal anzeige " +
+                "ferien feiertage vorlesungsfrei vorlesungsfreie brüche breaks",
+        ),
+        Section(
+            SECTION_SWITCH,
+            "semester wechsel semesterwechsel neues semester archiv aufräumen alte termine to-dos stichtag",
+        ),
+        Section(
+            SECTION_KINDS,
+            "modul-arten modularten art arten kategorie kategorien vorlesung übung tutorium praktikum seminar",
+        ),
+        Section(
+            SECTION_NAVIGATION,
+            "bedienung startseite start reiterleiste reiter leiste navigation haken links rechts werkzeuge rückgängig layout",
         ),
         Section(
             SECTION_COACH,

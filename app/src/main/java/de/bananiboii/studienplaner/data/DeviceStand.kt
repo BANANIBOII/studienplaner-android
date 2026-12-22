@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
@@ -54,11 +55,57 @@ object DeviceStand {
     const val FIELD_PLAN_BOUNDS = "planBounds"
     const val FIELD_PLAN_LOOK = "planLook"
     const val FIELD_CAL = "cal"
+    const val FIELD_FONT = "font"
+    const val FIELD_START_TAB = "startTab"
+    const val FIELD_CHECK_SIDE = "checkSide"
+    const val FIELD_DYN_DAY = "dynDay"
+    const val FIELD_DAY_SLOTS = "daySlots"
+    const val FIELD_SCROLLBARS = "scrollbars"
     const val LAYOUT_DASH = "dash"
     const val NAV_LEFT = "left"
     const val NAV_BOTTOM = "bottom"
+    const val CHECK_LEFT = "left"
+    const val CHECK_RIGHT = "right"
+    const val START_DASHBOARD = "dashboard"
+    const val START_STUNDENPLAN = "stundenplan"
+    const val START_KALENDER = "kalender"
+    const val START_PROTOKOLLE = "protokolle"
+    const val START_EINSTELLUNGEN = "einstellungen"
+    val START_TABS = listOf(START_DASHBOARD, START_STUNDENPLAN, START_KALENDER, START_PROTOKOLLE, START_EINSTELLUNGEN)
+
+    /** Startseite wie `settings.startTab` der Web-App; unbekannte Werte fallen auf `dashboard` zurück. */
+    fun normalizeStartTab(raw: String?): String = raw?.takeIf { it in START_TABS } ?: START_DASHBOARD
+
+    fun startTab(data: UserData): String =
+        normalizeStartTab((stand(data)[FIELD_START_TAB] as? JsonPrimitive)?.contentOrNull)
+
+    /** Schriftart wie `settings.font`; Standard ist Inter. */
+    fun font(data: UserData): String {
+        val raw = (stand(data)[FIELD_FONT] as? JsonPrimitive)?.contentOrNull
+        return AppFont.fromKey(raw).storageKey
+    }
+
+    /** Haken bei Listen wie `settings.checkSide`: "left" oder "right". */
+    fun checkSide(data: UserData): String =
+        if ((stand(data)[FIELD_CHECK_SIDE] as? JsonPrimitive)?.contentOrNull == CHECK_RIGHT) CHECK_RIGHT else CHECK_LEFT
+
+    fun isCheckRight(data: UserData): Boolean = checkSide(data) == CHECK_RIGHT
+
+    /** Automatisch nach Tageszeit wie `settings.dynDay`. */
+    fun dynDay(data: UserData): Boolean =
+        (stand(data)[FIELD_DYN_DAY] as? JsonPrimitive)?.booleanOrNull == true
+
+    /** Tageszeit-Abschnitte wie `settings.daySlots` (4 Einträge, leere = Vorgabe). */
+    fun daySlots(data: UserData): List<DaySlotSetting?> =
+        DayTimeDesign.parse(stand(data)[FIELD_DAY_SLOTS])
+
+    fun scrollbars(data: UserData): Boolean =
+        (stand(data)[FIELD_SCROLLBARS] as? JsonPrimitive)?.booleanOrNull != false
 
     fun stand(data: UserData): JsonObject = data.extras[KEY] as? JsonObject ?: JsonObject(emptyMap())
+
+    /** Ob das Feld im Gerätestand des Dokuments ausdrücklich gesetzt ist. */
+    fun has(data: UserData, field: String): Boolean = stand(data).containsKey(field)
 
     /** Zoom wie `geraetStand.zoomY`; `null`, wenn dort keiner steht. */
     fun zoomY(data: UserData): Float? {

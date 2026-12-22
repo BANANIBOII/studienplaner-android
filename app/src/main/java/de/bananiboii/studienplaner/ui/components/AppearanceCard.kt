@@ -76,6 +76,7 @@ fun AppearanceCard(
     onColorsChange: (DesignColors) -> Unit,
     onSavePreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
+    onPresetApplied: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var colorKey by remember { mutableStateOf<String?>(null) }
@@ -130,7 +131,10 @@ fun AppearanceCard(
                             name = preset.name,
                             colors = preset.colors,
                             active = preset.isActive(colors),
-                            onApply = { onColorsChange(preset.colors) },
+                            onApply = {
+                                onColorsChange(preset.colors)
+                                onPresetApplied()
+                            },
                         )
                     }
                     customPresets.forEach { p ->
@@ -140,7 +144,10 @@ fun AppearanceCard(
                                 name = p.name.orEmpty(),
                                 colors = pc,
                                 active = presetMatches(p, colors),
-                                onApply = { onColorsChange(pc) },
+                                onApply = {
+                                    onColorsChange(pc)
+                                    onPresetApplied()
+                                },
                                 onDelete = if (!p.id.isNullOrBlank()) ({ deleteCandidate = p }) else null,
                             )
                         }

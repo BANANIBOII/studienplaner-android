@@ -730,6 +730,7 @@ private fun TopicRow(
     onDelete: () -> Unit,
 ) {
     val deleteLabel = stringResource(R.string.module_topic_delete)
+    val checkRight = de.bananiboii.studienplaner.ui.theme.LocalCheckRight.current
     val metaParts = buildList {
         addAll(topic.meta)
         if (topic.noteCount > 0) {
@@ -744,10 +745,12 @@ private fun TopicRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Checkbox(
-                checked = topic.done,
-                onCheckedChange = { onToggle() },
-            )
+            if (!checkRight) {
+                Checkbox(
+                    checked = topic.done,
+                    onCheckedChange = { onToggle() },
+                )
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -779,6 +782,12 @@ private fun TopicRow(
                     )
                 }
             }
+            if (checkRight) {
+                Checkbox(
+                    checked = topic.done,
+                    onCheckedChange = { onToggle() },
+                )
+            }
             IconButton(
                 onClick = onDelete,
                 modifier = Modifier.semantics { contentDescription = deleteLabel },
@@ -801,6 +810,7 @@ private fun GapRow(
         GapSource.NOTE -> stringResource(R.string.module_gap_from_note, gap.sourceTitle)
     }
     val deleteLabel = stringResource(R.string.module_gap_delete)
+    val checkRight = de.bananiboii.studienplaner.ui.theme.LocalCheckRight.current
     AppCard {
         Row(
             modifier = Modifier
@@ -809,10 +819,12 @@ private fun GapRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Checkbox(
-                checked = gap.done,
-                onCheckedChange = { onToggle() },
-            )
+            if (!checkRight) {
+                Checkbox(
+                    checked = gap.done,
+                    onCheckedChange = { onToggle() },
+                )
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -833,6 +845,12 @@ private fun GapRow(
                     text = source,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (checkRight) {
+                Checkbox(
+                    checked = gap.done,
+                    onCheckedChange = { onToggle() },
                 )
             }
             IconButton(

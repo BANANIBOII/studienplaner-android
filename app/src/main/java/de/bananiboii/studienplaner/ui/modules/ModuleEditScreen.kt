@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -36,7 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.Settings
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.EditorActionRow
 import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
@@ -56,6 +59,8 @@ fun ModuleEditScreen(
     existing: Module?,
     isNew: Boolean,
     modules: Map<String, Module>,
+    settings: Settings = Settings(),
+    events: List<Event> = emptyList(),
     onSave: (String, Module, String?) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
@@ -81,6 +86,13 @@ fun ModuleEditScreen(
     var gradeOpen by rememberSaveable { mutableStateOf(ModuleEditLogic.gradeIsOpen(existing?.grade)) }
     var gradeText by rememberSaveable { mutableStateOf(ModuleEditLogic.formatGradeForInput(existing?.grade)) }
     var archived by rememberSaveable { mutableStateOf(existing?.archived == true) }
+    val kinds = remember(settings) { ModuleLogic.kindList(settings) }
+    var kind by rememberSaveable {
+        mutableStateOf(
+            if (existingName == null) "vl"
+            else ModuleLogic.moduleKindOf(existingName, existing, events),
+        )
+    }
     var errors by remember { mutableStateOf(ModuleFormErrors()) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -102,7 +114,8 @@ fun ModuleEditScreen(
         errors = validation.errors
         val draft = validation.draft
         if (draft != null) {
-            onSave(draft.name, ModuleEditLogic.buildModule(existing, draft), existingName)
+            val built = ModuleEditLogic.buildModule(existing, draft).copy(kind = kind)
+            onSave(draft.name, built, existingName)
         }
     }
 
@@ -146,6 +159,28 @@ fun ModuleEditScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.module_kind_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    kinds.forEach { k ->
+                        FilterChip(
+                            selected = kind == k.id,
+                            onClick = { kind = k.id },
+                            label = { Text(k.label) },
+                            shape = MaterialTheme.shapes.small,
+                        )
+                    }
                 }
             }
 

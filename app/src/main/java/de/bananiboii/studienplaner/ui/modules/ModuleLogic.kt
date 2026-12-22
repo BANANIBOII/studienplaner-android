@@ -22,6 +22,7 @@ data class ModuleTopicItem(
     val title: String,
     val meta: List<String>,
     val gapCount: Int,
+    val done: Boolean,
 )
 
 data class ModuleNoteItem(
@@ -34,7 +35,7 @@ data class ModuleNoteItem(
     val gapCount: Int,
 )
 
-enum class GapSource { TOPIC, NOTE }
+enum class GapSource { MODULE, TOPIC, NOTE }
 
 data class ModuleGapItem(
     val id: String,
@@ -70,7 +71,14 @@ data class ModuleDetail(
     val links: List<ModuleLinkItem>,
 )
 
-/** Reine Rechenlogik für Modulliste und Moduldetails (nur lesend). */
+/** Durchschnitt und erreichte ECTS aus den vorhandenen Noten (ohne Prognosen). */
+data class ModuleOverview(
+    val gradedCount: Int,
+    val averageLabel: String,
+    val achievedEctsLabel: String,
+)
+
+/** Reine Rechenlogik für Modulliste, Kennzahlen und Moduldetails. */
 object ModuleLogic {
     fun moduleList(modules: Map<String, Module>, showArchived: Boolean): List<ModuleListItem> {
         val entries = modules.entries.sortedBy { it.key.lowercase(Locale.GERMANY) }
@@ -81,6 +89,39 @@ object ModuleLogic {
     }
 
     fun archivedCount(modules: Map<String, Module>): Int = modules.values.count { it.archived == true }
+
+    /**
+     * Kennzahlen wie die Übersicht der Web-App: nur Module mit gültiger Note (1,0–5,0) zählen.
+     * Der Schnitt ist mit ECTS gewichtet, wenn es ECTS gibt; sonst einfacher Mittelwert.
+     * Erreichte ECTS sind die Summe der ECTS der benoteten Module.
+     */
+    fun overview(modules: Map<String, Module>): ModuleOverview? {
+        var count = 0
+        var simpleSum = 0.0
+        var weightedSum = 0.0
+        var weight = 0.0
+        var ectsSum = 0.0
+        modules.values.forEach { module ->
+            val grade = module.grade ?: return@forEach
+            if (!grade.isFinite() || grade < 1.0 || grade > 5.0) return@forEach
+            val ects = module.ects?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+            count += 1
+            simpleSum += grade
+            ectsSum += ects
+            if (ects > 0.0) {
+                weightedSum += grade * ects
+                weight += ects
+            }
+        }
+        if (count == 0) return null
+        val average = if (weight > 0.0) weightedSum / weight else simpleSum / count
+        val roundedAverage = Math.round(average * 10.0) / 10.0
+        return ModuleOverview(
+            gradedCount = count,
+            averageLabel = formatGrade(roundedAverage) ?: "–",
+            achievedEctsLabel = formatEcts(ectsSum) ?: "0",
+        )
+    }
 
     fun detail(name: String, module: Module): ModuleDetail {
         val color = WeekLogic.parseColorArgb(module.color) ?: WeekLogic.FALLBACK_COLOR
@@ -95,10 +136,27 @@ object ModuleLogic {
                 title = topic.title.trim().ifEmpty { "Ohne Titel" },
                 meta = meta,
                 gapCount = topic.luecken?.size ?: 0,
+                done = isTopicDone(topic.stand),
             )
         }
 
         val gaps = ArrayList<ModuleGapItem>()
+
+        module.luecken.orEmpty().forEach { gap ->
+            val text = gap.text.trim()
+            if (text.isNotEmpty()) {
+                gaps.add(
+                    ModuleGapItem(
+                        id = "module:${gap.id}",
+                        text = text,
+                        done = gap.done,
+                        sourceType = GapSource.MODULE,
+                        sourceTitle = name,
+                    ),
+                )
+            }
+        }
+
         module.topics.forEach { topic ->
             val topicTitle = topic.title.trim().ifEmpty { "Ohne Titel" }
             topic.luecken.orEmpty().forEach { gap ->
@@ -125,18 +183,20 @@ object ModuleLogic {
             }
             val noteSource = dateLabel ?: topicTitle ?: "ohne Datum"
             val unklarText = note.unklar?.trim()?.takeIf { it.isNotEmpty() }
-            if (unklarText != null) {
+            val unklarItems = note.unklarList.orEmpty()
+            val legacyUnklar = unklarText != null && unklarItems.isEmpty()
+            if (legacyUnklar) {
                 gaps.add(
                     ModuleGapItem(
                         id = "note-text:${note.id}",
-                        text = unklarText,
+                        text = unklarText!!,
                         done = false,
                         sourceType = GapSource.NOTE,
                         sourceTitle = noteSource,
                     ),
                 )
             }
-            note.unklarList.orEmpty().forEach { gap ->
+            unklarItems.forEach { gap ->
                 val text = gap.text.trim()
                 if (text.isNotEmpty()) {
                     gaps.add(
@@ -157,7 +217,7 @@ object ModuleLogic {
                 done = note.done?.trim()?.takeIf { it.isNotEmpty() },
                 todo = note.todo?.trim()?.takeIf { it.isNotEmpty() },
                 unklar = unklarText,
-                gapCount = (note.unklarList?.size ?: 0) + if (unklarText != null) 1 else 0,
+                gapCount = unklarItems.count { it.text.isNotBlank() } + if (legacyUnklar) 1 else 0,
             )
         }
 
@@ -167,7 +227,7 @@ object ModuleLogic {
             if (title == null) {
                 null
             } else {
-                ModuleLinkItem(id = link.id, title = title, url = url?.takeIf { it != title })
+                ModuleLinkItem(id = link.id, title = title, url = url)
             }
         }
 
@@ -189,6 +249,9 @@ object ModuleLogic {
             links = links,
         )
     }
+
+    private fun isTopicDone(stand: String?): Boolean =
+        stand?.trim()?.equals("fertig", ignoreCase = true) == true
 
     fun formatGrade(grade: Double?): String? {
         if (grade == null || grade <= 0.0) return null

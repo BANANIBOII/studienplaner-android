@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-enum class TrashKind { EVENT, TODO, CARD, OTHER }
+enum class TrashKind { EVENT, TODO, MODULE, CARD, OTHER }
 
 data class TrashEntry(
     val item: TrashItem,
@@ -18,7 +18,7 @@ data class TrashEntry(
     val title: String,
     val deletedAtLabel: String,
 ) {
-    val canRestore: Boolean get() = kind == TrashKind.EVENT || kind == TrashKind.TODO
+    val canRestore: Boolean get() = kind == TrashKind.EVENT || kind == TrashKind.TODO || kind == TrashKind.MODULE
 }
 
 /** Reine Anzeigelogik für den Papierkorb: Art, Titel und Löschdatum. */
@@ -39,19 +39,23 @@ object TrashLogic {
     fun kindOf(type: String?): TrashKind = when (type?.trim()?.lowercase(Locale.ROOT)) {
         "event" -> TrashKind.EVENT
         "todo" -> TrashKind.TODO
+        "module" -> TrashKind.MODULE
         "card" -> TrashKind.CARD
         else -> TrashKind.OTHER
     }
 
     fun titleOf(item: TrashItem): String {
-        val obj = item.data as? JsonObject ?: return ""
-        val key = when {
-            obj.containsKey("name") -> "name"
-            obj.containsKey("title") -> "title"
-            else -> return ""
-        }
-        val text = (obj[key] as? JsonPrimitive)?.contentOrNull ?: return ""
-        return text.trim().lineSequence().firstOrNull()?.take(80) ?: ""
+        val obj = item.data as? JsonObject
+        val extra = item.extra as? JsonObject
+        val candidates = listOf(
+            obj?.get("name") as? JsonPrimitive,
+            obj?.get("title") as? JsonPrimitive,
+            extra?.get("name") as? JsonPrimitive,
+            extra?.get("title") as? JsonPrimitive,
+        )
+        val text = candidates.mapNotNull { it?.contentOrNull?.trim()?.takeIf { value -> value.isNotEmpty() } }
+            .firstOrNull() ?: return ""
+        return text.lineSequence().firstOrNull()?.take(80) ?: ""
     }
 
     fun formatDeletedAt(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): String {

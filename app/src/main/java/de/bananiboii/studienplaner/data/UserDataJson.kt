@@ -29,7 +29,7 @@ object UserDataJson {
     private val REMINDER_KEYS = setOf("id", "before", "title", "body", "repeat", "on")
     private val MODULE_KEYS = setOf(
         "color", "archived", "grade", "ects", "topics", "notes", "links", "kind", "zu",
-        "notebookUrl", "lernLog",
+        "notebookUrl", "lernLog", "luecken",
     )
     private val TOPIC_KEYS = setOf(
         "id", "title", "stand", "sicher", "prio", "aufschub", "nichtHeute", "zuletzt", "wdhIv",
@@ -137,7 +137,7 @@ object UserDataJson {
         extras = o.remaining(REMINDER_KEYS),
     )
 
-    private fun parseModule(o: JsonObject): Module {
+    fun parseModule(o: JsonObject): Module {
         val lernLog = o.obj("lernLog")?.let { log ->
             val map = LinkedHashMap<String, Int>()
             log.forEach { (day, value) -> map[day] = (value as? JsonPrimitive)?.doubleOrNull?.toInt() ?: 0 }
@@ -155,6 +155,7 @@ object UserDataJson {
             zu = o.str("zu"),
             notebookUrl = o.str("notebookUrl"),
             lernLog = lernLog,
+            luecken = o.arr("luecken")?.mapNotNull { (it as? JsonObject)?.let(::parseGap) },
             extras = o.remaining(MODULE_KEYS),
         )
     }
@@ -361,6 +362,16 @@ object UserDataJson {
             log.forEach { (day, count) -> map[day] = JsonPrimitive(count) }
             m["lernLog"] = JsonObject(map)
         }
+        mod.luecken?.let { m["luecken"] = JsonArray(it.map(::gapToJson)) }
+        return JsonObject(m)
+    }
+
+    /** Papierkorb-Inhalt eines Moduls wie in der Web-App: nur Farbe, Themen und Notizen. */
+    fun moduleTrashData(mod: Module): JsonObject {
+        val m = LinkedHashMap<String, JsonElement>()
+        mod.color?.let { m["color"] = JsonPrimitive(it) }
+        m["topics"] = JsonArray(mod.topics.map(::topicToJson))
+        m["notes"] = JsonArray(mod.notes.map(::noteToJson))
         return JsonObject(m)
     }
 

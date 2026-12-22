@@ -258,4 +258,294 @@ class UserDataEditsTest {
         assertEquals(now + 2000, removed.updatedAt)
         assertEquals(emptyList<Event>(), removed.events)
     }
+
+    @Test
+    fun upsertModuleAddsAndRenamesWithEventsTodosChildrenAndContent() {
+        val now = utcMillis(2026, 12, 22, 16, 0)
+        val existing = Module(
+            color = "#2dd4bf",
+            ects = 5.0,
+            grade = null,
+            topics = listOf(Topic(id = "t1", title = "Thema", stand = "offen")),
+            notes = listOf(Note(id = "n1", done = "Text")),
+            links = listOf(Link(id = "l1", title = "Skript", url = "https://example.com")),
+            luecken = listOf(TopicGap(id = "g1", text = "Lücke")),
+            extras = JsonObject(mapOf("unknownModule" to JsonPrimitive("bleibt"))),
+        )
+        val data = UserData(
+            modules = linkedMapOf("Mathe" to existing, "Übung" to Module(zu = "Mathe")),
+            events = listOf(Event(id = "e1", name = "Mathe", date = "2026-12-22", start = 480, end = 540)),
+            todos = listOf(todo("t1").copy(module = "Mathe")),
+            updatedAt = 100L,
+        )
+        val edited = existing.copy(color = "#f59e0b", ects = 6.0, grade = 2.0, archived = true)
+
+        val renamed = UserDataEdits.upsertModule(data, "Analysis", edited, "Mathe", now)
+
+        assertEquals(now, renamed.updatedAt)
+        assertEquals(listOf("Analysis", "Übung"), renamed.modules.keys.toList())
+        val analysis = renamed.modules.getValue("Analysis")
+        assertEquals("#f59e0b", analysis.color)
+        assertEquals(6.0, analysis.ects!!, 0.0001)
+        assertEquals(2.0, analysis.grade!!, 0.0001)
+        assertEquals(true, analysis.archived)
+        assertEquals(listOf("t1"), analysis.topics.map { it.id })
+        assertEquals(listOf("n1"), analysis.notes.map { it.id })
+        assertEquals(listOf("l1"), analysis.links?.map { it.id })
+        assertEquals(listOf("g1"), analysis.luecken?.map { it.id })
+        assertEquals("bleibt", (analysis.extras["unknownModule"] as JsonPrimitive).content)
+        assertEquals("Analysis", renamed.modules.getValue("Übung").zu)
+        assertEquals("Analysis", renamed.events.single().name)
+        assertEquals("Analysis", renamed.todos.single().module)
+
+        val added = UserDataEdits.upsertModule(renamed, "Physik", Module(color = "#60a5fa"), null, now + 1000)
+        assertEquals(now + 1000, added.updatedAt)
+        assertEquals(setOf("Analysis", "Übung", "Physik"), added.modules.keys)
+        assertSame(added, UserDataEdits.upsertModule(added, "Physik", Module(), null, now + 2000))
+        assertEquals(listOf("Analysis", "Übung"), renamed.modules.keys.toList())
+    }
+
+    @Test
+    fun deleteModuleMovesToTrashLikeWebAppAndRestoreWorks() {
+        val now = utcMillis(2026, 12, 22, 17, 0)
+        val module = Module(
+            color = "#2dd4bf",
+            grade = 1.3,
+            ects = 6.0,
+            topics = listOf(Topic(id = "t1", title = "Thema", stand = "dran")),
+            notes = listOf(Note(id = "n1", date = "2026-12-22", done = "Text")),
+            links = listOf(Link(id = "l1", title = "Skript", url = "https://example.com")),
+            luecken = listOf(TopicGap(id = "g1", text = "Lücke")),
+        )
+        val data = UserData(modules = mapOf("Mathe" to module), updatedAt = 100L)
+
+        val deleted = UserDataEdits.deleteModule(data, "Mathe", now)
+
+        assertEquals(now, deleted.updatedAt)
+        assertTrue(deleted.modules.isEmpty())
+        val item = deleted.trash.single()
+        assertEquals("module", item.type)
+        assertEquals(now, item.deletedAt)
+        val payload = item.data as JsonObject
+        assertEquals(setOf("color", "topics", "notes"), payload.keys)
+        assertEquals("#2dd4bf", (payload["color"] as JsonPrimitive).content)
+        val extra = item.extra as JsonObject
+        assertEquals("Mathe", (extra["name"] as JsonPrimitive).content)
+
+        val stored = UserDataJson.parse(UserDataJson.toJson(deleted))
+        val trashId = stored.trash.single().id
+        val restored = UserDataEdits.restoreTrash(stored, trashId, now + 1000)
+
+        assertEquals(now + 1000, restored.updatedAt)
+        assertTrue(restored.trash.isEmpty())
+        val back = restored.modules.getValue("Mathe")
+        assertEquals("#2dd4bf", back.color)
+        assertEquals(listOf("t1"), back.topics.map { it.id })
+        assertEquals(listOf("n1"), back.notes.map { it.id })
+        assertNull(back.grade)
+        assertNull(back.links)
+
+        val existing = Module(
+            color = "#f59e0b",
+            grade = 2.0,
+            topics = listOf(Topic(id = "t2", title = "Bestehend")),
+            notes = listOf(Note(id = "n2", done = "Alt")),
+        )
+        val withExisting = UserData(modules = mapOf("Mathe" to existing), trash = deleted.trash, updatedAt = 100L)
+        val merged = UserDataEdits.restoreTrash(withExisting, deleted.trash.single().id, now + 2000)
+
+        val combined = merged.modules.getValue("Mathe")
+        assertEquals("#f59e0b", combined.color)
+        assertEquals(2.0, combined.grade!!, 0.0001)
+        assertEquals(listOf("t2", "t1"), combined.topics.map { it.id })
+        assertEquals(listOf("n2", "n1"), combined.notes.map { it.id })
+        assertTrue(merged.trash.isEmpty())
+    }
+
+    @Test
+    fun topicsCanBeAddedToggledAndDeleted() {
+        val now = utcMillis(2026, 12, 22, 18, 0)
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    topics = listOf(
+                        Topic(
+                            id = "t1",
+                            title = "Alt",
+                            stand = "offen",
+                            luecken = listOf(TopicGap(id = "g1", text = "Lücke", done = false)),
+                        ),
+                    ),
+                    notes = listOf(Note(id = "n1", done = "Text", topicId = "t1"), Note(id = "n2", done = "Frei")),
+                ),
+            ),
+            updatedAt = 100L,
+        )
+
+        val added = UserDataEdits.addTopic(data, "Mathe", "  Neu  ", now)
+        assertEquals(now, added.updatedAt)
+        val newTopic = added.modules.getValue("Mathe").topics.last()
+        assertTrue(newTopic.id.startsWith("topic-"))
+        assertEquals("Neu", newTopic.title)
+        assertEquals("offen", newTopic.stand)
+        assertEquals(2, added.modules.getValue("Mathe").topics.size)
+        assertSame(added, UserDataEdits.addTopic(added, "Mathe", "   ", now + 1))
+
+        val done = UserDataEdits.toggleTopicDone(added, "Mathe", newTopic.id, now + 1000)
+        assertEquals("fertig", done.modules.getValue("Mathe").topics.last().stand)
+        val reopened = UserDataEdits.toggleTopicDone(done, "Mathe", newTopic.id, now + 2000)
+        assertEquals("offen", reopened.modules.getValue("Mathe").topics.last().stand)
+        val oldDone = UserDataEdits.toggleTopicDone(reopened, "Mathe", "t1", now + 3000)
+        val oldTopic = oldDone.modules.getValue("Mathe").topics.first()
+        assertEquals("fertig", oldTopic.stand)
+        assertEquals(listOf("g1"), oldTopic.luecken?.map { it.id })
+
+        val removed = UserDataEdits.deleteTopic(oldDone, "Mathe", "t1", now + 4000)
+        assertEquals(listOf(newTopic.id), removed.modules.getValue("Mathe").topics.map { it.id })
+        assertNull(removed.modules.getValue("Mathe").notes.first { it.id == "n1" }.topicId)
+        assertEquals("Frei", removed.modules.getValue("Mathe").notes.first { it.id == "n2" }.done)
+    }
+
+    @Test
+    fun moduleNotesCanBeAddedAndEditedAsMultilineText() {
+        val now = utcMillis(2026, 12, 22, 19, 0)
+        val originalNote = Note(
+            id = "n1",
+            date = "2026-12-01",
+            done = "Alt",
+            todo = "Offen",
+            unklar = "Frage",
+            unklarList = listOf(NoteGap(id = "u1", text = "Frage")),
+        )
+        val data = UserData(
+            modules = mapOf("Mathe" to Module(notes = listOf(originalNote.copy(topicId = "t1", created = 5L)))),
+            updatedAt = 100L,
+        )
+
+        val added = UserDataEdits.addModuleNote(data, "Mathe", "  Zeile 1\nZeile 2  ", "2026-12-22", now)
+
+        assertEquals(now, added.updatedAt)
+        val notes = added.modules.getValue("Mathe").notes
+        assertEquals(2, notes.size)
+        val newNote = notes.last()
+        assertTrue(newNote.id.startsWith("note-"))
+        assertEquals("2026-12-22", newNote.date)
+        assertEquals("Zeile 1\nZeile 2", newNote.done)
+        assertEquals("", newNote.todo)
+        assertEquals("", newNote.unklar)
+        assertEquals(emptyList<NoteGap>(), newNote.unklarList)
+        assertEquals(now, newNote.created)
+        assertSame(added, UserDataEdits.addModuleNote(added, "Mathe", " ", "2026-12-22", now + 1))
+
+        val edited = UserDataEdits.updateModuleNote(added, "Mathe", "n1", "  Neu 1\nNeu 2  ", now + 1000)
+
+        assertEquals(now + 1000, edited.updatedAt)
+        val changed = edited.modules.getValue("Mathe").notes.first { it.id == "n1" }
+        assertEquals("Neu 1\nNeu 2", changed.done)
+        assertEquals("2026-12-01", changed.date)
+        assertEquals("Offen", changed.todo)
+        assertEquals("Frage", changed.unklar)
+        assertEquals(listOf("u1"), changed.unklarList?.map { it.id })
+        assertEquals("t1", changed.topicId)
+        assertEquals(5L, changed.created)
+    }
+
+    @Test
+    fun moduleGapsAndLinkedGapsCanBeAddedToggledAndDeleted() {
+        val now = utcMillis(2026, 12, 22, 20, 0)
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    topics = listOf(
+                        Topic(
+                            id = "t1",
+                            title = "Thema",
+                            luecken = listOf(TopicGap(id = "tg1", text = "Themenlücke", done = false)),
+                        ),
+                    ),
+                    notes = listOf(
+                        Note(id = "n1", done = "Text", unklar = "Alttext", unklarList = null),
+                        Note(
+                            id = "n2",
+                            done = "Text 2",
+                            unklar = "Frage",
+                            unklarList = listOf(NoteGap(id = "ng1", text = "Frage", done = false)),
+                        ),
+                    ),
+                ),
+            ),
+            updatedAt = 100L,
+        )
+
+        val added = UserDataEdits.addModuleGap(data, "Mathe", "  Modullücke  ", now)
+        assertEquals(now, added.updatedAt)
+        val moduleGap = added.modules.getValue("Mathe").luecken!!.single()
+        assertTrue(moduleGap.id.startsWith("gap-"))
+        assertEquals("Modullücke", moduleGap.text)
+        assertFalse(moduleGap.done)
+        assertSame(added, UserDataEdits.addModuleGap(added, "Mathe", " ", now + 1))
+
+        val moduleToggled = UserDataEdits.toggleGap(added, "Mathe", "module:${moduleGap.id}", now + 1000)
+        assertTrue(moduleToggled.modules.getValue("Mathe").luecken!!.single().done)
+
+        val topicToggled = UserDataEdits.toggleGap(moduleToggled, "Mathe", "topic:t1:tg1", now + 2000)
+        assertTrue(topicToggled.modules.getValue("Mathe").topics.single().luecken!!.single().done)
+
+        val legacyToggled = UserDataEdits.toggleGap(topicToggled, "Mathe", "note-text:n1", now + 3000)
+        val convertedNote = legacyToggled.modules.getValue("Mathe").notes.first { it.id == "n1" }
+        assertEquals("", convertedNote.unklar)
+        val converted = convertedNote.unklarList!!.single()
+        assertEquals("Alttext", converted.text)
+        assertTrue(converted.done)
+        assertEquals("Alttext", legacyToggled.modules.getValue("Mathe").notes.first { it.id == "n1" }.let { note ->
+            note.unklarList!!.single().text
+        })
+
+        val legacyReopened = UserDataEdits.toggleGap(legacyToggled, "Mathe", "note:n1:${converted.id}", now + 4000)
+        val reopenedNote = legacyReopened.modules.getValue("Mathe").notes.first { it.id == "n1" }
+        assertFalse(reopenedNote.unklarList!!.single().done)
+        assertEquals("Alttext", reopenedNote.unklar)
+
+        val noteToggled = UserDataEdits.toggleGap(legacyReopened, "Mathe", "note:n2:ng1", now + 5000)
+        val closedNote = noteToggled.modules.getValue("Mathe").notes.first { it.id == "n2" }
+        assertTrue(closedNote.unklarList!!.single().done)
+        assertEquals("", closedNote.unklar)
+
+        val noteGapDeleted = UserDataEdits.deleteGap(noteToggled, "Mathe", "note:n2:ng1", now + 6000)
+        val noGapNote = noteGapDeleted.modules.getValue("Mathe").notes.first { it.id == "n2" }
+        assertTrue(noGapNote.unklarList!!.isEmpty())
+        assertEquals("", noGapNote.unklar)
+
+        val moduleGapDeleted = UserDataEdits.deleteGap(noteGapDeleted, "Mathe", "module:${moduleGap.id}", now + 7000)
+        assertNull(moduleGapDeleted.modules.getValue("Mathe").luecken)
+        val topicGapDeleted = UserDataEdits.deleteGap(moduleGapDeleted, "Mathe", "topic:t1:tg1", now + 8000)
+        assertNull(topicGapDeleted.modules.getValue("Mathe").topics.single().luecken)
+        assertEquals(now + 8000, topicGapDeleted.updatedAt)
+    }
+
+    @Test
+    fun linksCanBeUpsertedAndDeleted() {
+        val now = utcMillis(2026, 12, 22, 21, 0)
+        val data = UserData(modules = mapOf("Mathe" to Module(links = null)), updatedAt = 100L)
+        val first = Link(id = "l1", title = "Skript", url = "https://example.com")
+        val second = Link(id = "l2", title = "Video", url = "https://video.example")
+
+        val added = UserDataEdits.upsertModuleLink(data, "Mathe", first, now)
+        assertEquals(now, added.updatedAt)
+        assertEquals(listOf("l1"), added.modules.getValue("Mathe").links?.map { it.id })
+
+        val addedSecond = UserDataEdits.upsertModuleLink(added, "Mathe", second, now + 1000)
+        assertEquals(listOf("l1", "l2"), addedSecond.modules.getValue("Mathe").links?.map { it.id })
+
+        val edited = first.copy(title = "Skript neu", url = "https://neu.example")
+        val updated = UserDataEdits.upsertModuleLink(addedSecond, "Mathe", edited, now + 2000)
+        val links = updated.modules.getValue("Mathe").links!!
+        assertEquals(listOf("l1", "l2"), links.map { it.id })
+        assertEquals("Skript neu", links[0].title)
+        assertEquals("https://neu.example", links[0].url)
+
+        val deleted = UserDataEdits.deleteModuleLink(updated, "Mathe", "l1", now + 3000)
+        assertEquals(listOf("l2"), deleted.modules.getValue("Mathe").links?.map { it.id })
+        assertSame(deleted, UserDataEdits.deleteModuleLink(deleted, "Mathe", "fehlt", now + 4000))
+    }
 }

@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS, CALENDAR }
+enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS, CALENDAR, EDIT, DELETE }
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
 @Composable
@@ -128,6 +128,26 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
         AppIcon.PLUS -> {
             drawLine(tint, p(12f, 5f), p(12f, 19f), stroke.width, StrokeCap.Round)
             drawLine(tint, p(5f, 12f), p(19f, 12f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.EDIT -> {
+            drawLine(tint, p(5f, 19f), p(8.5f, 18.2f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(5f, 19f), p(5.8f, 15.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(5.8f, 15.5f), p(15.6f, 5.7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(15.6f, 5.7f), p(18.3f, 8.4f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(18.3f, 8.4f), p(8.5f, 18.2f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.DELETE -> {
+            drawLine(tint, p(5f, 7f), p(19f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(9f, 7f), p(9.5f, 4.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(9.5f, 4.5f), p(14.5f, 4.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(14.5f, 4.5f), p(15f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(7f, 7f), p(8f, 19.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(8f, 19.5f), p(16f, 19.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(16f, 19.5f), p(17f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(10.5f, 10.5f), p(11f, 16f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(13.5f, 10.5f), p(13f, 16f), stroke.width, StrokeCap.Round)
         }
     }
 }

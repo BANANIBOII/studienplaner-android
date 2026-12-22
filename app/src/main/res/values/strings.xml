@@ -115,6 +115,7 @@
     <string name="trash_confirm_yes">Endgültig löschen</string>
     <string name="trash_type_event">Termin</string>
     <string name="trash_type_todo">Aufgabe</string>
+    <string name="trash_type_module">Modul</string>
     <string name="trash_type_card">Karte</string>
     <string name="trash_type_other">Eintrag</string>
 
@@ -146,6 +147,47 @@
     <string name="module_note_unklar">Unklar</string>
     <string name="module_note_empty">Keine Einträge.</string>
     <string name="module_note_gaps">Wissenslücken: %1$d</string>
+
+    <string name="module_add">Neues Modul</string>
+    <string name="module_edit">Bearbeiten</string>
+    <string name="module_new_title">Neues Modul</string>
+    <string name="module_edit_title">Modul bearbeiten</string>
+    <string name="module_name_label">Name</string>
+    <string name="module_name_error">Bitte einen Namen eingeben.</string>
+    <string name="module_name_taken">Ein Modul mit diesem Namen gibt es schon.</string>
+    <string name="module_color_label">Farbe</string>
+    <string name="module_ects_label">ECTS</string>
+    <string name="module_ects_error">Bitte ECTS zwischen 0 und 60 eingeben.</string>
+    <string name="module_grade_label">Note</string>
+    <string name="module_grade_open">Noch offen</string>
+    <string name="module_grade_value_label">Note (1,0–5,0)</string>
+    <string name="module_grade_error">Bitte eine Note zwischen 1,0 und 5,0 eingeben.</string>
+    <string name="module_archived_label">Archiviert</string>
+    <string name="module_delete_confirm_title">In den Papierkorb verschieben?</string>
+    <string name="module_delete_confirm_text">Modul „%1$s“ in den Papierkorb verschieben? Die Termine im Stundenplan bleiben.</string>
+    <string name="module_delete_confirm_yes">In den Papierkorb</string>
+    <string name="modules_overview_title">Noten &amp; ECTS</string>
+    <string name="modules_overview_average">Ø %1$s</string>
+    <string name="modules_overview_ects">%1$s ECTS erreicht</string>
+    <string name="module_notes_add_label">Neue Notiz</string>
+    <string name="module_note_field_label">Notiz</string>
+    <string name="module_note_add">Notiz hinzufügen</string>
+    <string name="module_note_save">Notiz speichern</string>
+    <string name="module_topic_add_hint">Neues Thema</string>
+    <string name="module_topic_add">Thema hinzufügen</string>
+    <string name="module_topic_delete">Thema löschen</string>
+    <string name="module_gap_add_hint">Neue Wissenslücke</string>
+    <string name="module_gap_add">Wissenslücke hinzufügen</string>
+    <string name="module_gap_delete">Wissenslücke löschen</string>
+    <string name="module_gap_from_module">Modul</string>
+    <string name="module_link_add">Link hinzufügen</string>
+    <string name="module_link_edit">Link bearbeiten</string>
+    <string name="module_link_delete">Link löschen</string>
+    <string name="module_link_name_label">Name</string>
+    <string name="module_link_name_error">Bitte einen Namen eingeben.</string>
+    <string name="module_link_url_label">Adresse</string>
+    <string name="module_link_url_hint">https://…</string>
+    <string name="module_link_url_error">Bitte eine Adresse mit http:// oder https:// eingeben.</string>
 
     <string name="data_loading">Daten werden geladen …</string>
     <string name="load_error_title">Daten konnten nicht geladen werden</string>

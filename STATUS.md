@@ -78,7 +78,7 @@
 - [x] `versionCode` auf 9 erhöht (CI)
 - [ ] Gerätetest: Aufgabe anlegen/ändern (Titel, Art, Datum, optional Fach), Termin und Aufgabe löschen, Papierkorb öffnen, wiederherstellen, endgültig löschen mit Rückfrage, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen
 
-## Schritt 9 – Kalender (aktuell)
+## Schritt 9 – Kalender (erledigt)
 - [x] Monatsansicht im Material-You-Stil: Wochentage, Tage des Monats, Monatswechsel per Pfeil und Wischen, heute markiert
 - [x] Tage mit Einträgen zeigen Markierungspunkte je Art (Termin, To-Do, Abgabe, Klausur) mit eigener Farbe
 - [x] Tag antippen: Liste der Einträge unter dem Kalender, mit Uhrzeit falls vorhanden; Antippen öffnet den vorhandenen Termin- oder Aufgaben-Editor
@@ -88,6 +88,16 @@
 - [x] `versionCode` auf 10 erhöht (CI)
 - [ ] Gerätetest: Monatswechsel per Pfeil und Wischen, heute markiert, Markierungspunkte, Tag antippen und Einträge öffnen (Termin und Aufgabe), „Heute“-Knopf, Flugmodus-Hinweis, danach in der Web-App prüfen
 
+## Schritt 10 – Module bearbeiten (aktuell)
+- [x] Modul anlegen und ändern: Name, Farbe aus der Palette der Web-App, ECTS, Note oder „Noch offen“, Archiv-Schalter
+- [x] Modul-Detailseite bearbeitbar: Notizen als mehrzeiliger Text (neu anlegen und ändern), Themen (hinzufügen, abhaken, löschen), Wissenslücken als Liste (hinzufügen, abhaken, löschen), Links mit Name und Adresse (anlegen, ändern, löschen, antippen zum Öffnen)
+- [x] Durchschnitt und erreichte ECTS über der Modulliste, nur aus vorhandenen Noten berechnet (ECTS-gewichtet, keine Prognosen, kein Notenziel-Rechner)
+- [x] Schreiben sofort lokal, dann Upload mit Merge und `updated_at`; Fehler sichtbar mit „Erneut senden“
+- [x] Modul-Löschen wie in der Web-App in den Papierkorb (`type = "module"`, `data = { color, topics, notes }`, `extra = { name }`), Wiederherstellen im Papierkorb
+- [x] Unit-Tests für Modulformular, Kennzahlen, Moduländerungen, Wissenslücken, Links und Papierkorb (`ModuleEditLogicTest`, `ModuleLogicTest`, `UserDataEditsTest`, `UserDataJsonTest`, `TrashLogicTest`)
+- [x] `versionCode` auf 11 erhöht (CI)
+- [ ] Gerätetest: Modul anlegen/ändern (Name, Farbe, ECTS, Note/„Noch offen“, Archiv), Umbenennen prüfen, Kennzahlen über der Liste, Notizen mehrzeilig bearbeiten und anlegen, Themen und Wissenslücken hinzufügen/abhaken/löschen, Link anlegen/ändern/öffnen/löschen, Modul löschen und im Papierkorb wiederherstellen, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen
+
 ## Später
-- Weitere Bildschirme (z. B. Karten), Modul-Editor, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
+- Weitere Bildschirme (z. B. Karten), KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
 - Update-Prüfung in der App

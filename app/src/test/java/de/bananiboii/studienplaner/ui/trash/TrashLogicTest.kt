@@ -8,6 +8,7 @@ import de.bananiboii.studienplaner.data.UserDataJson
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -27,9 +28,10 @@ class TrashLogicTest {
     }
 
     @Test
-    fun kindOfMapsTypesAndCanRestoreOnlyEventsAndTodos() {
+    fun kindOfMapsTypesAndCanRestoreEventsTodosAndModules() {
         assertEquals(TrashKind.EVENT, TrashLogic.kindOf("event"))
         assertEquals(TrashKind.TODO, TrashLogic.kindOf("Todo"))
+        assertEquals(TrashKind.MODULE, TrashLogic.kindOf("module"))
         assertEquals(TrashKind.CARD, TrashLogic.kindOf("card"))
         assertEquals(TrashKind.OTHER, TrashLogic.kindOf("topic"))
         assertEquals(TrashKind.OTHER, TrashLogic.kindOf(null))
@@ -105,5 +107,30 @@ class TrashLogicTest {
             deletedAt = 1L,
         )
         assertEquals("Zeile 1", TrashLogic.titleOf(multiline))
+    }
+
+    @Test
+    fun moduleTrashEntryUsesExtraNameAndCanRestore() {
+        val deletedAt = millis(2026, 12, 22, 11, 15)
+        val item = TrashItem(
+            id = "tr-mod",
+            type = "module",
+            data = JsonObject(
+                mapOf(
+                    "color" to JsonPrimitive("#2dd4bf"),
+                    "topics" to JsonArray(emptyList()),
+                    "notes" to JsonArray(emptyList()),
+                ),
+            ),
+            extra = JsonObject(mapOf("name" to JsonPrimitive("Mathe"))),
+            deletedAt = deletedAt,
+        )
+
+        val entries = TrashLogic.entries(UserData(trash = listOf(item)), utc)
+
+        assertEquals(TrashKind.MODULE, entries.single().kind)
+        assertEquals("Mathe", entries.single().title)
+        assertEquals("22.12.2026, 11:15", entries.single().deletedAtLabel)
+        assertTrue(entries.single().canRestore)
     }
 }

@@ -29,10 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
@@ -44,11 +46,13 @@ fun ModulesScreen(
     staleMessage: String?,
     onRefresh: () -> Unit,
     onOpenModule: (String) -> Unit,
+    onAddModule: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showArchived by rememberSaveable { mutableStateOf(false) }
     val allModules = data.modules
     val archivedCount = remember(allModules) { ModuleLogic.archivedCount(allModules) }
+    val overview = remember(allModules) { ModuleLogic.overview(allModules) }
     val items = remember(allModules, showArchived) { ModuleLogic.moduleList(allModules, showArchived) }
     val activeItems = items.filter { !it.archived }
     val archivedItems = items.filter { it.archived }
@@ -72,6 +76,10 @@ fun ModulesScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
+            AddIconButton(
+                onAdd = onAddModule,
+                description = stringResource(R.string.module_add),
+            )
             RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
         }
 
@@ -89,6 +97,10 @@ fun ModulesScreen(
                 .padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (overview != null) {
+                GradeOverviewCard(overview = overview)
+            }
+
             if (archivedCount > 0) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -129,6 +141,44 @@ fun ModulesScreen(
                         ModuleRow(item = item, onClick = { onOpenModule(item.name) })
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradeOverviewCard(overview: ModuleOverview) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.modules_overview_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.modules_overview_average, overview.averageLabel),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.modules_overview_ects, overview.achievedEctsLabel),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

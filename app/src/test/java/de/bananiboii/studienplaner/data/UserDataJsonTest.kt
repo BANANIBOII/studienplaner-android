@@ -275,4 +275,25 @@ class UserDataJsonTest {
         assertFalse(written.containsKey("future"))
         assertEquals("true", written["keepMe"].text())
     }
+
+    @Test
+    fun moduleLevelGapsAreReadAndWritten() {
+        val text = """
+            {"modules":{"Mathe":{"color":"#2dd4bf","ects":5,
+             "luecken":[{"id":"mg1","text":"Modullücke","done":true,"unknownGap":1}],
+             "unknownModule":"keep"}}}
+        """.trimIndent()
+        val data = UserDataJson.parse(text)
+        val module = data.modules.getValue("Mathe")
+        val gap = module.luecken!!.single()
+        assertEquals("mg1", gap.id)
+        assertEquals("Modullücke", gap.text)
+        assertTrue(gap.done)
+        assertEquals("1", gap.extras["unknownGap"].text())
+        assertEquals("keep", module.extras["unknownModule"].text())
+
+        val written = UserDataJson.toJson(data)
+        val original = Json.parseToJsonElement(text).jsonObject
+        assertTrue(jsonEquals(original["modules"]!!, written["modules"]!!))
+    }
 }

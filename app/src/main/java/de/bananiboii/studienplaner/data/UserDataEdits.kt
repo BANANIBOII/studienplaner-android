@@ -2,11 +2,13 @@ package de.bananiboii.studienplaner.data
 
 import java.util.UUID
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
- * Reine Änderungen am Dokument: To-Dos abhaken/anlegen/ändern, Termine anlegen/ändern,
- * Löschen in den Papierkorb, Wiederherstellen und endgültig löschen.
- * Unbekannte Felder und nicht bearbeitete Felder bleiben erhalten.
+ * Reine Änderungen am Dokument: To-Dos, Termine und Module abhaken/anlegen/ändern,
+ * Modulinhalte (Notizen, Themen, Wissenslücken, Links) bearbeiten, Löschen in den Papierkorb,
+ * Wiederherstellen und endgültig löschen. Unbekannte Felder und nicht bearbeitete Felder bleiben erhalten.
  */
 object UserDataEdits {
 
@@ -45,6 +47,171 @@ object UserDataEdits {
         }
         return data.copy(todos = todos, updatedAt = nowMillis)
     }
+
+    /** Legt ein Modul an oder ändert es; beim Umbenennen bleiben Termine, Aufgaben und Untermodule verknüpft. */
+    fun upsertModule(
+        data: UserData,
+        moduleName: String,
+        module: Module,
+        existingName: String? = null,
+        nowMillis: Long,
+    ): UserData {
+        val newName = moduleName.trim()
+        if (newName.isEmpty()) return data
+        if (existingName == null) {
+            if (data.modules.containsKey(newName)) return data
+            val modules = LinkedHashMap(data.modules)
+            modules[newName] = module
+            return data.copy(modules = modules, updatedAt = nowMillis)
+        }
+        if (!data.modules.containsKey(existingName)) return data
+        if (newName != existingName && data.modules.containsKey(newName)) return data
+        val renamed = newName != existingName
+        val modules = LinkedHashMap<String, Module>()
+        data.modules.forEach { (name, value) ->
+            if (name == existingName) {
+                modules[newName] = module
+            } else {
+                val updated = if (renamed && value.zu == existingName) value.copy(zu = newName) else value
+                modules[name] = updated
+            }
+        }
+        val events = if (renamed) {
+            data.events.map { if (it.name == existingName) it.copy(name = newName) else it }
+        } else {
+            data.events
+        }
+        val todos = if (renamed) {
+            data.todos.map { if (it.module == existingName) it.copy(module = newName) else it }
+        } else {
+            data.todos
+        }
+        return data.copy(modules = modules, events = events, todos = todos, updatedAt = nowMillis)
+    }
+
+    /**
+     * Verschiebt ein Modul wie in der Web-App in den Papierkorb: `type = "module"`,
+     * `data` = { color, topics, notes }, `extra` = { name }.
+     */
+    fun deleteModule(data: UserData, moduleName: String, nowMillis: Long): UserData {
+        val module = data.modules[moduleName] ?: return data
+        val item = TrashItem(
+            id = newTrashId(),
+            type = "module",
+            data = UserDataJson.moduleTrashData(module),
+            extra = JsonObject(mapOf("name" to JsonPrimitive(moduleName))),
+            deletedAt = nowMillis,
+        )
+        return data.copy(
+            modules = data.modules.filterKeys { it != moduleName },
+            trash = data.trash + item,
+            updatedAt = nowMillis,
+        )
+    }
+
+    /** Fügt einem Modul ein Thema hinzu. */
+    fun addTopic(data: UserData, moduleName: String, title: String, nowMillis: Long): UserData {
+        val clean = title.trim()
+        if (clean.isEmpty()) return data
+        val topic = Topic(id = newId("topic"), title = clean, stand = "offen")
+        return updateModule(data, moduleName, nowMillis) { module ->
+            module.copy(topics = module.topics + topic)
+        }
+    }
+
+    /** Schaltet ein Thema zwischen erledigt (`stand = "fertig"`) und offen um. */
+    fun toggleTopicDone(data: UserData, moduleName: String, topicId: String, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module ->
+            if (module.topics.none { it.id == topicId }) return@updateModule module
+            val topics = module.topics.map { topic ->
+                if (topic.id != topicId) {
+                    topic
+                } else {
+                    val done = topic.stand?.trim()?.equals("fertig", ignoreCase = true) == true
+                    topic.copy(stand = if (done) "offen" else "fertig")
+                }
+            }
+            module.copy(topics = topics)
+        }
+
+    /** Löscht ein Thema; Notizen dazu bleiben erhalten, verlieren aber die Themenzuordnung. */
+    fun deleteTopic(data: UserData, moduleName: String, topicId: String, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module ->
+            if (module.topics.none { it.id == topicId }) return@updateModule module
+            module.copy(
+                topics = module.topics.filterNot { it.id == topicId },
+                notes = module.notes.map { note -> if (note.topicId == topicId) note.copy(topicId = null) else note },
+            )
+        }
+
+    /** Legt eine neue Notiz mit mehrzeiligem Text an. */
+    fun addModuleNote(data: UserData, moduleName: String, text: String, dateIso: String, nowMillis: Long): UserData {
+        val clean = text.trim()
+        if (clean.isEmpty()) return data
+        val note = Note(
+            id = newId("note"),
+            date = dateIso,
+            done = clean,
+            todo = "",
+            unklar = "",
+            unklarList = emptyList(),
+            created = nowMillis,
+        )
+        return updateModule(data, moduleName, nowMillis) { module ->
+            module.copy(notes = module.notes + note)
+        }
+    }
+
+    /** Ändert den mehrzeiligen Text einer Notiz; Datum, Thema und Wissenslücken bleiben erhalten. */
+    fun updateModuleNote(data: UserData, moduleName: String, noteId: String, text: String, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module ->
+            if (module.notes.none { it.id == noteId }) return@updateModule module
+            val clean = text.trim()
+            module.copy(
+                notes = module.notes.map { note -> if (note.id == noteId) note.copy(done = clean) else note },
+            )
+        }
+
+    /** Fügt eine Wissenslücke auf Modulebene hinzu. */
+    fun addModuleGap(data: UserData, moduleName: String, text: String, nowMillis: Long): UserData {
+        val clean = text.trim()
+        if (clean.isEmpty()) return data
+        val gap = TopicGap(id = newId("gap"), text = clean, done = false)
+        return updateModule(data, moduleName, nowMillis) { module ->
+            module.copy(luecken = module.luecken.orEmpty() + gap)
+        }
+    }
+
+    /**
+     * Schaltet eine Wissenslücke um. Schlüssel wie in `ModuleLogic`:
+     * `module:<gapId>`, `topic:<topicId>:<gapId>`, `note:<noteId>:<gapId>`, `note-text:<noteId>`.
+     */
+    fun toggleGap(data: UserData, moduleName: String, gapKey: String, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module -> toggleGapInModule(module, gapKey) }
+
+    /** Entfernt eine Wissenslücke (Modulebene, Thema oder Notiz). */
+    fun deleteGap(data: UserData, moduleName: String, gapKey: String, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module -> deleteGapInModule(module, gapKey) }
+
+    /** Legt einen Link an oder ersetzt den Link mit derselben `id`. */
+    fun upsertModuleLink(data: UserData, moduleName: String, link: Link, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module ->
+            val links = module.links.orEmpty()
+            val updated = if (links.any { it.id == link.id }) {
+                links.map { if (it.id == link.id) link else it }
+            } else {
+                links + link
+            }
+            module.copy(links = updated)
+        }
+
+    /** Entfernt einen Link. */
+    fun deleteModuleLink(data: UserData, moduleName: String, linkId: String, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module ->
+            val links = module.links.orEmpty()
+            if (links.none { it.id == linkId }) return@updateModule module
+            module.copy(links = links.filterNot { it.id == linkId })
+        }
 
     /** Verschiebt einen Termin in den Papierkorb (`type = "event"`, `data` = Termin-JSON). */
     fun deleteEvent(data: UserData, eventId: String, nowMillis: Long): UserData {
@@ -108,6 +275,28 @@ object UserDataEdits {
                     updatedAt = nowMillis,
                 )
             }
+            "module" -> {
+                val name = ((item.extra as? JsonObject)?.get("name") as? JsonPrimitive)
+                    ?.contentOrNull?.trim()
+                if (name.isNullOrEmpty()) return data
+                val restored = UserDataJson.parseModule(obj)
+                val existing = data.modules[name]
+                val module = if (existing != null) {
+                    existing.copy(
+                        topics = existing.topics + restored.topics,
+                        notes = existing.notes + restored.notes,
+                    )
+                } else {
+                    restored
+                }
+                val modules = LinkedHashMap(data.modules)
+                modules[name] = module
+                data.copy(
+                    modules = modules,
+                    trash = data.trash.filterNot { it.id == trashId },
+                    updatedAt = nowMillis,
+                )
+            }
             else -> data
         }
     }
@@ -120,6 +309,115 @@ object UserDataEdits {
             updatedAt = nowMillis,
         )
     }
+
+    private fun toggleGapInModule(module: Module, gapKey: String): Module {
+        if (gapKey.startsWith("module:")) {
+            val id = gapKey.removePrefix("module:")
+            val gaps = module.luecken.orEmpty()
+            if (gaps.none { it.id == id }) return module
+            return module.copy(luecken = gaps.map { if (it.id == id) it.copy(done = !it.done) else it })
+        }
+        if (gapKey.startsWith("topic:")) {
+            val parts = gapKey.split(":", limit = 3)
+            if (parts.size < 3) return module
+            val topicId = parts[1]
+            val gapId = parts[2]
+            val topic = module.topics.firstOrNull { it.id == topicId } ?: return module
+            val gaps = topic.luecken.orEmpty()
+            if (gaps.none { it.id == gapId }) return module
+            val updatedTopic = topic.copy(luecken = gaps.map { if (it.id == gapId) it.copy(done = !it.done) else it })
+            return module.copy(topics = module.topics.map { if (it.id == topicId) updatedTopic else it })
+        }
+        if (gapKey.startsWith("note:")) {
+            val parts = gapKey.split(":", limit = 3)
+            if (parts.size < 3) return module
+            val noteId = parts[1]
+            val gapId = parts[2]
+            val note = module.notes.firstOrNull { it.id == noteId } ?: return module
+            val gaps = note.unklarList.orEmpty()
+            if (gaps.none { it.id == gapId }) return module
+            val updatedGaps = gaps.map { if (it.id == gapId) it.copy(done = !it.done) else it }
+            val updatedNote = withNoteGaps(note, updatedGaps)
+            return module.copy(notes = module.notes.map { if (it.id == noteId) updatedNote else it })
+        }
+        if (gapKey.startsWith("note-text:")) {
+            val noteId = gapKey.removePrefix("note-text:")
+            val note = module.notes.firstOrNull { it.id == noteId } ?: return module
+            val text = note.unklar?.trim()?.takeIf { it.isNotEmpty() } ?: return module
+            val converted = NoteGap(id = newId("gap"), text = text, done = true)
+            val updatedNote = withNoteGaps(note, note.unklarList.orEmpty() + converted)
+            return module.copy(notes = module.notes.map { if (it.id == noteId) updatedNote else it })
+        }
+        return module
+    }
+
+    private fun deleteGapInModule(module: Module, gapKey: String): Module {
+        if (gapKey.startsWith("module:")) {
+            val id = gapKey.removePrefix("module:")
+            val gaps = module.luecken.orEmpty()
+            if (gaps.none { it.id == id }) return module
+            val rest = gaps.filterNot { it.id == id }
+            return module.copy(luecken = if (rest.isEmpty()) null else rest)
+        }
+        if (gapKey.startsWith("topic:")) {
+            val parts = gapKey.split(":", limit = 3)
+            if (parts.size < 3) return module
+            val topicId = parts[1]
+            val gapId = parts[2]
+            val topic = module.topics.firstOrNull { it.id == topicId } ?: return module
+            val gaps = topic.luecken.orEmpty()
+            if (gaps.none { it.id == gapId }) return module
+            val rest = gaps.filterNot { it.id == gapId }
+            val updatedTopic = topic.copy(luecken = if (rest.isEmpty()) null else rest)
+            return module.copy(topics = module.topics.map { if (it.id == topicId) updatedTopic else it })
+        }
+        if (gapKey.startsWith("note:")) {
+            val parts = gapKey.split(":", limit = 3)
+            if (parts.size < 3) return module
+            val noteId = parts[1]
+            val gapId = parts[2]
+            val note = module.notes.firstOrNull { it.id == noteId } ?: return module
+            val gaps = note.unklarList.orEmpty()
+            if (gaps.none { it.id == gapId }) return module
+            val updatedNote = withNoteGaps(note, gaps.filterNot { it.id == gapId })
+            return module.copy(notes = module.notes.map { if (it.id == noteId) updatedNote else it })
+        }
+        if (gapKey.startsWith("note-text:")) {
+            val noteId = gapKey.removePrefix("note-text:")
+            val note = module.notes.firstOrNull { it.id == noteId } ?: return module
+            if (note.unklar.isNullOrBlank()) return module
+            val updatedNote = note.copy(unklar = "")
+            return module.copy(notes = module.notes.map { if (it.id == noteId) updatedNote else it })
+        }
+        return module
+    }
+
+    private fun withNoteGaps(note: Note, gaps: List<NoteGap>): Note {
+        val openText = gaps.filter { !it.done }
+            .map { it.text.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+        return note.copy(
+            unklarList = gaps,
+            unklar = openText,
+        )
+    }
+
+    private inline fun updateModule(
+        data: UserData,
+        moduleName: String,
+        nowMillis: Long,
+        transform: (Module) -> Module,
+    ): UserData {
+        val module = data.modules[moduleName] ?: return data
+        val changed = transform(module)
+        if (changed == module) return data
+        val modules = LinkedHashMap(data.modules)
+        modules[moduleName] = changed
+        return data.copy(modules = modules, updatedAt = nowMillis)
+    }
+
+    private fun newId(prefix: String): String = "$prefix-${UUID.randomUUID()}"
 
     private fun newTrashId(): String = "trash-${UUID.randomUUID()}"
 }

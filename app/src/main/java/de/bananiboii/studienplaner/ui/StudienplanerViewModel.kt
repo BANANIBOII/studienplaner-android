@@ -9,6 +9,8 @@ import de.bananiboii.studienplaner.data.AuthRepository
 import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.Link
+import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
 import de.bananiboii.studienplaner.data.SupabaseConfig
@@ -17,6 +19,7 @@ import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
+import de.bananiboii.studienplaner.ui.events.EventEditLogic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -231,6 +234,71 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
                 UserDataEdits.deleteTrashItem(doc, trashId, now)
             } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Legt ein Modul an oder ändert es; sofort lokal, dann Upload mit Merge und `updated_at`. */
+    fun saveModule(moduleName: String, module: Module, existingName: String?) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.upsertModule(doc, moduleName, module, existingName, now)
+        }
+    }
+
+    /** Verschiebt ein Modul in den Papierkorb; sofort lokal, dann Upload mit Merge und `updated_at`. */
+    fun deleteModule(moduleName: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.deleteModule(doc, moduleName, now) }
+    }
+
+    fun addTopic(moduleName: String, title: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.addTopic(doc, moduleName, title, now) }
+    }
+
+    fun toggleTopicDone(moduleName: String, topicId: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.toggleTopicDone(doc, moduleName, topicId, now) }
+    }
+
+    fun deleteTopic(moduleName: String, topicId: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.deleteTopic(doc, moduleName, topicId, now) }
+    }
+
+    fun addModuleGap(moduleName: String, text: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.addModuleGap(doc, moduleName, text, now) }
+    }
+
+    fun toggleModuleGap(moduleName: String, gapKey: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.toggleGap(doc, moduleName, gapKey, now) }
+    }
+
+    fun deleteModuleGap(moduleName: String, gapKey: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.deleteGap(doc, moduleName, gapKey, now) }
+    }
+
+    fun addModuleNote(moduleName: String, text: String) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.addModuleNote(doc, moduleName, text, EventEditLogic.todayIso(now), now)
+        }
+    }
+
+    fun updateModuleNote(moduleName: String, noteId: String, text: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.updateModuleNote(doc, moduleName, noteId, text, now) }
+    }
+
+    fun saveModuleLink(moduleName: String, link: Link) {
+        applyLocalEdit { doc, now -> UserDataEdits.upsertModuleLink(doc, moduleName, link, now) }
+    }
+
+    fun deleteModuleLink(moduleName: String, linkId: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.deleteModuleLink(doc, moduleName, linkId, now) }
+    }
+
+    private fun applyLocalEdit(transform: (UserData, Long) -> UserData) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current, transform = transform)
+                ?: return@launch
             if (!showLocalChange(session, saved)) return@launch
             loadData(session, force = false)
         }

@@ -162,6 +162,7 @@ private fun TrashEntryCard(
     val typeLabel = when (entry.kind) {
         TrashKind.EVENT -> stringResource(R.string.trash_type_event)
         TrashKind.TODO -> stringResource(R.string.trash_type_todo)
+        TrashKind.MODULE -> stringResource(R.string.trash_type_module)
         TrashKind.CARD -> stringResource(R.string.trash_type_card)
         TrashKind.OTHER -> stringResource(R.string.trash_type_other)
     }

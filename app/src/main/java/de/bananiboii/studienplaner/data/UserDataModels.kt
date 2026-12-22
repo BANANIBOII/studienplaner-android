@@ -59,6 +59,7 @@ data class Module(
     val zu: String? = null,
     val notebookUrl: String? = null,
     val lernLog: Map<String, Int>? = null,
+    val luecken: List<TopicGap>? = null,
     val extras: JsonObject = JsonObject(emptyMap()),
 )
 

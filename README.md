@@ -24,6 +24,8 @@ Schritt 8: Aufräumen und Aufgaben anlegen. In „Heute“ lassen sich Aufgaben 
 
 Schritt 9: Kalender. Die Monatsansicht im Material-You-Stil zeigt Wochentage und Tage des Monats, wechselt den Monat per Pfeil und Wischen und markiert heute. Tage mit Einträgen tragen kleine Markierungspunkte je Art (Termin, To-Do, Abgabe, Klausur) in eigener Farbe. Ein Tag antippen zeigt die Einträge des Tages unter dem Kalender, mit Uhrzeit falls vorhanden; Antippen eines Eintrags öffnet den vorhandenen Termin- oder Aufgaben-Editor. Der Knopf „Heute“ springt zum aktuellen Tag. Der Kalender ist über das Kalender-Symbol in „Heute“ erreichbar; die untere Leiste bleibt bei vier Reitern. Nur Monatsansicht, keine Wochen- oder Jahresansicht, keine Gestaltung der Web-Looks.
 
+Schritt 10: Module bearbeiten. Module lassen sich neu anlegen und ändern: Name, Farbe aus der Palette der Web-App, ECTS, Note oder „Noch offen“ und Archiv-Schalter. Die Modulliste zeigt über den Modulen Durchschnitt und erreichte ECTS, berechnet nur aus vorhandenen Noten (ECTS-gewichtet, ohne Prognosen). Auf der Detailseite sind Notizen als mehrzeiliger Text bearbeitbar und neu anlegbar, Themen können hinzugefügt, abgehakt und gelöscht werden, Wissenslücken werden als Liste geführt (Modulebene, Themen, Notizen) und Links mit Name und Adresse lassen sich anlegen, ändern, löschen und zum Öffnen antippen. Alle Änderungen werden sofort lokal gespeichert und dann mit Merge und `updated_at` hochgeladen; bei Fehler erscheint der Hinweis mit „Erneut senden“. Das Löschen eines Moduls verschiebt es wie in der Web-App in den Papierkorb, aus dem es wiederhergestellt werden kann.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -95,6 +97,19 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/StudienplanerApp.kt` – Kalender-Route innerhalb von „Heute“; Einträge öffnen den vorhandenen Termin- oder Aufgaben-Editor, die untere Leiste bleibt bei vier Reitern
 - `ui/components/AppIcons.kt` – Kalender-Symbol
 - Tests: `app/src/test/.../ui/calendar/CalendarLogicTest.kt`
+
+## Oberfläche (Schritt 10)
+
+- `data/UserDataModels.kt`, `data/UserDataJson.kt` – Modul-Feld `luecken` (Wissenslücken auf Modulebene) lesen/schreiben; `moduleTrashData` für den Papierkorb-Inhalt `{ color, topics, notes }`
+- `data/UserDataEdits.kt` – `upsertModule`, `deleteModule`, `addTopic`, `toggleTopicDone`, `deleteTopic`, `addModuleNote`, `updateModuleNote`, `addModuleGap`, `toggleGap`, `deleteGap`, `upsertModuleLink`, `deleteModuleLink`; Umbenennen verknüpft Termine, Aufgaben und Untermodule um; `restoreTrash` stellt Module wieder her oder hängt Themen/Notizen an ein vorhandenes Modul an
+- `ui/modules/ModuleEditLogic.kt` – Formularlogik: Name, Farbpalette der Web-App, ECTS, Note oder „Noch offen“, Archiv; Link-Prüfung (`http`/`https`) und Adressen zum Öffnen
+- `ui/modules/ModuleEditScreen.kt` – Formular für neue oder bestehende Module; Löschen mit Rückfrage in den Papierkorb
+- `ui/modules/ModuleLogic.kt` – Kennzahlen (Durchschnitt, erreichte ECTS), Modul-Lücken, Themen-Erledigt-Status, volle Link-Adressen
+- `ui/modules/ModulesScreen.kt` – Kennzahlenkarte über der Modulliste, Plus-Knopf für neue Module
+- `ui/modules/ModuleDetailScreen.kt` – Detailseite mit „Bearbeiten“, mehrzeiligen Notizen (neu/bearbeiten), Themen (hinzufügen, abhaken, löschen), Wissenslücken (hinzufügen, abhaken, löschen) und Links (antippen öffnet, Name/Adresse bearbeiten, löschen)
+- `ui/trash/TrashLogic.kt`, `ui/trash/TrashScreen.kt` – Papierkorb-Typ „Modul“, Wiederherstellen
+- `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Modul-Editor-Route und Änderungen über den vorhandenen Weg (sofort lokal, dann Upload mit Merge und `updated_at`, Fehlerhinweis mit „Erneut senden“)
+- Tests: `app/src/test/.../ui/modules/ModuleEditLogicTest.kt`, erweiterte `ModuleLogicTest.kt`, `TrashLogicTest.kt`, `UserDataEditsTest.kt`, `UserDataJsonTest.kt`
 
 ## Signierung und Veröffentlichung
 

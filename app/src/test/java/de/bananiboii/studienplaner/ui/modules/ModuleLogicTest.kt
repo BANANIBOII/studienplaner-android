@@ -119,7 +119,7 @@ class ModuleLogicTest {
         assertEquals("6", detail.summary.ectsLabel)
         assertEquals(2, detail.summary.topicCount)
         assertEquals(2, detail.summary.noteCount)
-        assertEquals(5, detail.summary.gapCount)
+        assertEquals(4, detail.summary.gapCount)
         assertEquals(2, detail.summary.linkCount)
 
         val topic = detail.topics[0]
@@ -133,7 +133,7 @@ class ModuleLogicTest {
         assertEquals("Grundlagen", firstNote.done)
         assertEquals("Übungsblatt 3", firstNote.todo)
         assertEquals("Grenzwert?", firstNote.unklar)
-        assertEquals(2, firstNote.gapCount)
+        assertEquals(1, firstNote.gapCount)
 
         val secondNote = detail.notes[1]
         assertEquals("22.12.2026", secondNote.dateLabel)
@@ -141,7 +141,7 @@ class ModuleLogicTest {
         assertEquals(1, secondNote.gapCount)
 
         assertEquals(
-            listOf("topic:t1:g1", "topic:t1:g2", "note-text:n1", "note:n1:ng1", "note:n2:ng2"),
+            listOf("topic:t1:g1", "topic:t1:g2", "note:n1:ng1", "note:n2:ng2"),
             detail.gaps.map { it.id },
         )
         val firstGap = detail.gaps[0]
@@ -152,14 +152,14 @@ class ModuleLogicTest {
         assertTrue(detail.gaps[1].done)
         assertEquals(GapSource.NOTE, detail.gaps[2].sourceType)
         assertEquals("01.12.2026", detail.gaps[2].sourceTitle)
-        assertEquals("22.12.2026", detail.gaps[4].sourceTitle)
-        assertTrue(detail.gaps[4].done)
+        assertEquals("22.12.2026", detail.gaps[3].sourceTitle)
+        assertTrue(detail.gaps[3].done)
 
         assertEquals(listOf("l1", "l2"), detail.links.map { it.id })
         assertEquals("Skript", detail.links[0].title)
         assertEquals("https://example.com/skript", detail.links[0].url)
         assertEquals("https://example.com/2", detail.links[1].title)
-        assertNull(detail.links[1].url)
+        assertEquals("https://example.com/2", detail.links[1].url)
     }
 
     @Test
@@ -183,5 +183,72 @@ class ModuleLogicTest {
         assertNull(ModuleLogic.formatIsoDate("2026-13-01"))
         assertNull(ModuleLogic.formatIsoDate("kein Datum"))
         assertNull(ModuleLogic.formatIsoDate(null))
+    }
+
+    @Test
+    fun detailIncludesModuleGapsLegacyNoteTextAndTopicDone() {
+        val module = Module(
+            color = "#2dd4bf",
+            luecken = listOf(TopicGap(id = "mg1", text = "Modullücke", done = true)),
+            topics = listOf(
+                Topic(
+                    id = "t1",
+                    title = "Thema",
+                    stand = "fertig",
+                    luecken = listOf(TopicGap(id = "tg1", text = "Themenlücke", done = false)),
+                ),
+            ),
+            notes = listOf(
+                Note(id = "n1", date = "2026-12-22", done = "Text", unklar = "Altlücke", unklarList = null),
+            ),
+        )
+
+        val detail = ModuleLogic.detail("Mathe", module)
+
+        assertTrue(detail.topics.single().done)
+        assertEquals(listOf("module:mg1", "topic:t1:tg1", "note-text:n1"), detail.gaps.map { it.id })
+        assertEquals(GapSource.MODULE, detail.gaps[0].sourceType)
+        assertTrue(detail.gaps[0].done)
+        assertEquals("Modullücke", detail.gaps[0].text)
+        assertEquals(GapSource.TOPIC, detail.gaps[1].sourceType)
+        assertEquals(GapSource.NOTE, detail.gaps[2].sourceType)
+        assertEquals("Altlücke", detail.gaps[2].text)
+        assertEquals(3, detail.summary.gapCount)
+        assertEquals(1, detail.notes.single().gapCount)
+        assertEquals("Altlücke", detail.notes.single().unklar)
+    }
+
+    @Test
+    fun overviewUsesOnlyExistingGradesAndWeightsByEcts() {
+        val modules = mapOf(
+            "Mathe" to Module(grade = 1.7, ects = 5.0),
+            "Physik" to Module(grade = 2.7, ects = 10.0),
+            "Alt" to Module(grade = 3.0, ects = 0.0),
+            "Offen" to Module(grade = null, ects = 4.0),
+            "Ungueltig" to Module(grade = 0.0, ects = 5.0),
+            "Archiviert" to Module(grade = 2.0, ects = 5.0, archived = true),
+        )
+
+        val overview = ModuleLogic.overview(modules)!!
+
+        assertEquals(4, overview.gradedCount)
+        assertEquals("2,3", overview.averageLabel)
+        assertEquals("20", overview.achievedEctsLabel)
+        assertNull(ModuleLogic.overview(mapOf("Offen" to Module(grade = null, ects = 5.0))))
+        assertTrue(ModuleLogic.overview(emptyMap()) == null)
+    }
+
+    @Test
+    fun overviewFallsBackToSimpleMeanWithoutEcts() {
+        val modules = mapOf(
+            "A" to Module(grade = 2.0, ects = null),
+            "B" to Module(grade = 3.0, ects = null),
+        )
+
+        val overview = ModuleLogic.overview(modules)!!
+
+        assertEquals(2, overview.gradedCount)
+        assertEquals("2,5", overview.averageLabel)
+        assertEquals("0", overview.achievedEctsLabel)
     }
 }

@@ -45,6 +45,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.Link
+import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
 import de.bananiboii.studienplaner.data.Todo
@@ -54,6 +56,7 @@ import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
 import de.bananiboii.studienplaner.ui.events.EventEditScreen
 import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
+import de.bananiboii.studienplaner.ui.modules.ModuleEditScreen
 import de.bananiboii.studienplaner.ui.modules.ModulesScreen
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
 import de.bananiboii.studienplaner.ui.today.TodayScreen
@@ -83,6 +86,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var editingTodoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
+    var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val uiState by appViewModel.uiState.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
@@ -151,6 +156,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         showAccount = false
                                         showTrash = false
                                         calendarOpen = false
+                                        moduleEditorOpen = false
+                                        editingModuleName = null
                                         selectedModuleName = null
                                         eventEditorOpen = false
                                         editingEventId = null
@@ -221,6 +228,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             showAccount = false
                                             showTrash = false
                                             calendarOpen = false
+                                            moduleEditorOpen = false
+                                            editingModuleName = null
                                             selectedModuleName = null
                                             eventEditorOpen = false
                                             editingEventId = null
@@ -246,6 +255,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             showAccount = false
                                             showTrash = false
                                             calendarOpen = false
+                                            moduleEditorOpen = false
+                                            editingModuleName = null
                                             selectedModuleName = null
                                             eventEditorOpen = false
                                             editingEventId = null
@@ -263,6 +274,42 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     selectedModule = selectedModuleName,
                                     onOpenModule = { selectedModuleName = it },
                                     onBackFromModule = { selectedModuleName = null },
+                                    moduleEditorOpen = moduleEditorOpen,
+                                    editingModuleName = editingModuleName,
+                                    onOpenNewModule = {
+                                        editingModuleName = null
+                                        moduleEditorOpen = true
+                                    },
+                                    onOpenModuleEditor = {
+                                        editingModuleName = selectedModuleName
+                                        moduleEditorOpen = true
+                                    },
+                                    onCloseModuleEditor = {
+                                        moduleEditorOpen = false
+                                        editingModuleName = null
+                                    },
+                                    onSaveModule = { moduleName, module, existingName ->
+                                        appViewModel.saveModule(moduleName, module, existingName)
+                                        moduleEditorOpen = false
+                                        editingModuleName = null
+                                        if (existingName != null) selectedModuleName = moduleName
+                                    },
+                                    onDeleteModule = { moduleName ->
+                                        appViewModel.deleteModule(moduleName)
+                                        moduleEditorOpen = false
+                                        editingModuleName = null
+                                        selectedModuleName = null
+                                    },
+                                    onAddTopic = appViewModel::addTopic,
+                                    onToggleTopicDone = appViewModel::toggleTopicDone,
+                                    onDeleteTopic = appViewModel::deleteTopic,
+                                    onAddModuleGap = appViewModel::addModuleGap,
+                                    onToggleModuleGap = appViewModel::toggleModuleGap,
+                                    onDeleteModuleGap = appViewModel::deleteModuleGap,
+                                    onAddModuleNote = appViewModel::addModuleNote,
+                                    onUpdateModuleNote = appViewModel::updateModuleNote,
+                                    onSaveModuleLink = appViewModel::saveModuleLink,
+                                    onDeleteModuleLink = appViewModel::deleteModuleLink,
                                     onRetry = appViewModel::refreshData,
                                     onToggleTodo = appViewModel::toggleTodoDone,
                                     onOpenTodo = { todoId ->
@@ -344,6 +391,23 @@ private fun DataContent(
     selectedModule: String?,
     onOpenModule: (String) -> Unit,
     onBackFromModule: () -> Unit,
+    moduleEditorOpen: Boolean,
+    editingModuleName: String?,
+    onOpenNewModule: () -> Unit,
+    onOpenModuleEditor: () -> Unit,
+    onCloseModuleEditor: () -> Unit,
+    onSaveModule: (String, Module, String?) -> Unit,
+    onDeleteModule: (String) -> Unit,
+    onAddTopic: (String, String) -> Unit,
+    onToggleTopicDone: (String, String) -> Unit,
+    onDeleteTopic: (String, String) -> Unit,
+    onAddModuleGap: (String, String) -> Unit,
+    onToggleModuleGap: (String, String) -> Unit,
+    onDeleteModuleGap: (String, String) -> Unit,
+    onAddModuleNote: (String, String) -> Unit,
+    onUpdateModuleNote: (String, String, String) -> Unit,
+    onSaveModuleLink: (String, Link) -> Unit,
+    onDeleteModuleLink: (String, String) -> Unit,
     onRetry: () -> Unit,
     onToggleTodo: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
@@ -395,6 +459,18 @@ private fun DataContent(
                     onBack = onCloseTodoEditor,
                     modifier = Modifier.fillMaxSize(),
                 )
+            } else if (moduleEditorOpen) {
+                val editingModule = editingModuleName?.let { name -> doc.modules[name] }
+                ModuleEditScreen(
+                    existingName = editingModuleName,
+                    existing = editingModule,
+                    isNew = editingModuleName == null,
+                    modules = doc.modules,
+                    onSave = onSaveModule,
+                    onDelete = onDeleteModule,
+                    onBack = onCloseModuleEditor,
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 when (tab) {
                     AppTab.WEEK -> WeekScreen(
@@ -441,6 +517,17 @@ private fun DataContent(
                             isRefreshing = data.isLoading,
                             staleMessage = staleMessage,
                             onRefresh = onRetry,
+                            onEditModule = onOpenModuleEditor,
+                            onSaveNote = onUpdateModuleNote,
+                            onAddNote = onAddModuleNote,
+                            onAddTopic = onAddTopic,
+                            onToggleTopicDone = onToggleTopicDone,
+                            onDeleteTopic = onDeleteTopic,
+                            onAddGap = onAddModuleGap,
+                            onToggleGap = onToggleModuleGap,
+                            onDeleteGap = onDeleteModuleGap,
+                            onSaveLink = onSaveModuleLink,
+                            onDeleteLink = onDeleteModuleLink,
                             onBack = onBackFromModule,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -451,6 +538,7 @@ private fun DataContent(
                             staleMessage = staleMessage,
                             onRefresh = onRetry,
                             onOpenModule = onOpenModule,
+                            onAddModule = onOpenNewModule,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

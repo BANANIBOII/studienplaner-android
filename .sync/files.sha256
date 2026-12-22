@@ -1,0 +1,14 @@
+ccbc69b2f13a3570f17fd3917f7db84dd8090e37b05544233eafe4f984fdf78d  README.md
+4e3591f1ef312597e4c6afe70372ff7babd4144107a7fb20a41bc9c3f0cffda0  STATUS.md
+672f3bf82c88b99aa8e74ab53df83ad3cc2a171c2ca0c616abae8fd221b65e0a  app/src/main/java/de/bananiboii/studienplaner/data/GridDensity.kt
+eaae4c7cbe7eb2b1d865b71e61945c9a88ddcf23759e088032c9d5c35563b75a  app/src/main/java/de/bananiboii/studienplaner/data/UserDataEdits.kt
+ea22be72d09029fe05217a11d6bc02db5270e36877760993eeafa7132dbc59cd  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerApp.kt
+671e6177654a19bf1baf2f3838925d27b24bf06448a1d7f01f4b8ff13542684f  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerViewModel.kt
+8ab8c44a8fe2daf693277fcfbbda81448257a251351d572069afe234427f8b9a  app/src/main/java/de/bananiboii/studienplaner/ui/events/EventEditLogic.kt
+161e2515ba2911060d83b1e035c44dcd2ff40386af818e4bcb75fb12df880219  app/src/main/java/de/bananiboii/studienplaner/ui/events/EventEditScreen.kt
+f65829194b815bb3dfc74a61da385581347c405aa7ac196f538052c0ae2a16df  app/src/main/java/de/bananiboii/studienplaner/ui/week/WeekLogic.kt
+839e07215c206aeb395514a797a90ca62663dc7e37c314c8982ab1f080ae897b  app/src/main/java/de/bananiboii/studienplaner/ui/week/WeekScreen.kt
+1a8b91abeffefdefb4db93ee996bd7fa6c4fe3be70e4ba9d11f4b4c5aa631e8c  app/src/main/res/values/strings.xml
+f90ecd488880ab784b7c102c3c659fea1ca6eed8a49a360ab3c2c932085f2c30  app/src/test/java/de/bananiboii/studienplaner/data/UserDataEditsTest.kt
+ef90f668b13e9737515e9b03a51a93d8a2d3a82bc802b5fb692df0e74514394d  app/src/test/java/de/bananiboii/studienplaner/ui/events/EventEditLogicTest.kt
+e1b5a4b0db7b1aab9778e57133724774929c666c214e982fa58e7b64fc87041d  app/src/test/java/de/bananiboii/studienplaner/ui/week/WeekLogicTest.kt

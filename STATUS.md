@@ -33,7 +33,7 @@
 - [x] Lokaler Zwischenspeicher mit eigenem Schlüssel und Format (offline lesbar, reicht Änderungen nach)
 - [x] Platzhalterseite: Dokument laden, Änderung an einem Test-To-Do lokal setzen, hochladen, wieder laden
 - [x] Unit-Tests für JSON-Abbildung, Merge und Ablauf (inkl. offline, Konflikt, unbekannte Felder)
-- [x] `versionCode` auf 4 erhöht
+- [x] `versionCode` auf 5 erhöht
 - [ ] Gerätetest mit eigenem Konto: nacheinander laden, lokal ändern, hochladen, wieder laden; danach in der Web-App prüfen, ob das Test-To-Do „Android-Test“ sichtbar ist
 
 ## Später

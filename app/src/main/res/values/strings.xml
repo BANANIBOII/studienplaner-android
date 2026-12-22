@@ -291,6 +291,27 @@
     <string name="chat_error_invalid_response">Die Antwort der KI konnte nicht gelesen werden. Bitte versuche es erneut.</string>
     <string name="chat_error_load_failed">Der Chatverlauf konnte nicht geladen werden. Bitte versuche es erneut.</string>
     <string name="chat_error_clear_failed">Der Verlauf konnte nicht gelöscht werden. Bitte versuche es erneut.</string>
+    <string name="chat_proposal_edit">Bearbeiten</string>
+    <string name="chat_proposal_edit_title">Vorschlag bearbeiten</string>
+    <string name="chat_proposal_save">Speichern</string>
+    <string name="chat_proposal_confirm_title">Bitte bestätigen</string>
+    <string name="chat_proposal_confirm_yes">Übernehmen</string>
+    <string name="chat_proposal_problem_title">Hinweis</string>
+    <string name="chat_proposal_ok">OK</string>
+    <string name="chat_proposal_calendar">Im Kalender zeigen</string>
+    <string name="chat_proposal_label_art">Art</string>
+    <string name="chat_proposal_label_title">Titel</string>
+    <string name="chat_proposal_label_date">Datum</string>
+    <string name="chat_proposal_label_time">Uhrzeit</string>
+    <string name="chat_proposal_label_priority">Priorität</string>
+    <string name="chat_proposal_label_duration">Dauer (Min.)</string>
+    <string name="chat_proposal_label_repeat">Wiederholung (nur Erinnerungen)</string>
+    <string name="chat_proposal_duration_placeholder">Standard</string>
+    <string name="chat_proposal_date_hint">JJJJ-MM-TT</string>
+    <string name="chat_proposal_time_hint">HH:MM</string>
+    <string name="chat_proposal_error_title">Bitte einen Titel eingeben.</string>
+    <string name="chat_proposal_error_date">Bitte ein gültiges Datum eingeben (JJJJ-MM-TT oder TT.MM.JJJJ).</string>
+    <string name="chat_proposal_error_time">Bitte eine gültige Uhrzeit eingeben (HH:MM).</string>
 
     <string name="mensa_title">Mensa</string>
     <string name="mensa_open">Mensa öffnen</string>

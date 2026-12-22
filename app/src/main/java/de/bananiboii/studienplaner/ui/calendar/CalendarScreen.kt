@@ -95,6 +95,9 @@ fun CalendarScreen(
     onBack: (() -> Unit)? = null,
     onMonthLabelChange: (String) -> Unit = {},
     activeTapCount: Int = 0,
+    openDateIso: String? = null,
+    openDateEvent: Int = 0,
+    onOpenDateConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (onBack != null) {
@@ -147,6 +150,29 @@ fun CalendarScreen(
             if (monthPagerState.currentPage != target) monthPagerState.scrollToPage(target)
             weekNavReady = true
         }
+    }
+
+    // „Im Kalender zeigen“ aus dem KI-Chat: Ziel-Datum auswählen und Monat/Woche passend stellen.
+    LaunchedEffect(openDateEvent) {
+        val raw = openDateIso ?: return@LaunchedEffect
+        val target = raw.takeIf { CalendarLogic.addDaysIso(it, 0) != null }
+        if (target != null) {
+            selectedIso = target
+            if (folded) {
+                weekNavReady = false
+                foldedBaseIso = CalendarLogic.mondayIso(target)
+                handledWeekPage = START_PAGE
+                weekPagerState.scrollToPage(START_PAGE)
+                weekNavReady = true
+            } else {
+                weekNavReady = false
+                val offset = CalendarLogic.monthOffsetForIso(todayMillis, target, timeZone)
+                val targetPage = (START_PAGE + offset).coerceIn(0, PAGE_COUNT - 1)
+                if (monthPagerState.currentPage != targetPage) monthPagerState.scrollToPage(targetPage)
+                weekNavReady = true
+            }
+        }
+        onOpenDateConsumed()
     }
 
     // Wischen/Pfeile in der Wochenansicht: gewählter Tag wandert wie `calStep` um ganze Wochen.

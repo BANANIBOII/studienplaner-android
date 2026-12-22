@@ -92,6 +92,7 @@ import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
 import kotlinx.serialization.json.JsonElement
 import de.bananiboii.studienplaner.ui.chat.AiChatScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
+import de.bananiboii.studienplaner.ui.chat.KiProposalLogic
 import de.bananiboii.studienplaner.ui.coach.CoachActions
 import de.bananiboii.studienplaner.ui.coach.CoachConfidence
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
@@ -174,6 +175,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var editingTodoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var calendarTargetIso by rememberSaveable { mutableStateOf<String?>(null) }
+    var calendarTargetEvent by rememberSaveable { mutableStateOf(0) }
     var mensaOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -704,6 +707,16 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onSendChat = appViewModel::sendChatMessage,
                                     onClearChat = appViewModel::clearChat,
                                     onConsumeFailedChatText = appViewModel::consumeFailedChatText,
+                                    onApplyChatProposal = appViewModel::applyChatProposal,
+                                    onUpdateChatProposal = appViewModel::updateChatProposal,
+                                    onOpenCalendarDate = { dateIso ->
+                                        calendarTargetIso = dateIso
+                                        calendarTargetEvent += 1
+                                        selectTab(AppTab.KALENDER)
+                                    },
+                                    calendarTargetIso = calendarTargetIso,
+                                    calendarTargetEvent = calendarTargetEvent,
+                                    onCalendarTargetConsumed = { calendarTargetIso = null },
                                     onReviewCard = appViewModel::reviewCard,
                                     onSetTopicConfidence = appViewModel::setTopicConfidence,
                                     onSnoozeTopic = appViewModel::snoozeTopic,
@@ -1237,6 +1250,12 @@ private fun DataContent(
     onSendChat: (String) -> Unit,
     onClearChat: () -> Unit,
     onConsumeFailedChatText: () -> Unit,
+    onApplyChatProposal: (String) -> Unit,
+    onUpdateChatProposal: (String, KiProposalLogic.ProposalEdit) -> Unit,
+    onOpenCalendarDate: (String) -> Unit,
+    calendarTargetIso: String?,
+    calendarTargetEvent: Int,
+    onCalendarTargetConsumed: () -> Unit,
     mensaOpen: Boolean,
     onOpenMensa: () -> Unit,
     onCloseMensa: () -> Unit,
@@ -1359,11 +1378,15 @@ private fun DataContent(
                     } else if (chatOpen) {
                         AiChatScreen(
                             state = chatState,
+                            doc = doc,
                             onLoad = onLoadChat,
                             onLoadOlder = onLoadOlderChat,
                             onSend = onSendChat,
                             onClear = onClearChat,
                             onFailedTextConsumed = onConsumeFailedChatText,
+                            onApplyProposal = onApplyChatProposal,
+                            onUpdateProposal = onUpdateChatProposal,
+                            onOpenCalendarDate = onOpenCalendarDate,
                             onBack = onCloseChat,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1406,6 +1429,9 @@ private fun DataContent(
                         onToggleFold = onToggleCalendarFold,
                         onMonthLabelChange = onCalendarSubtitle,
                         activeTapCount = activeTapCount,
+                        openDateIso = calendarTargetIso,
+                        openDateEvent = calendarTargetEvent,
+                        onOpenDateConsumed = onCalendarTargetConsumed,
                         modifier = Modifier.fillMaxSize(),
                     )
 

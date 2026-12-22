@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.data
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 const val KI_CHAT_PAGE_SIZE = 15
 const val KI_CHAT_MAX_TEXT_LENGTH = 500
@@ -49,4 +50,12 @@ interface KiChatApi {
     suspend fun sendMessage(accessToken: String, text: String): KiChatReply
 
     suspend fun clearHistory(accessToken: String, userId: String)
+
+    /** Aktualisiert `vorschlag` einer eigenen Chat-Nachricht (Bearbeiten, Erledigt-Markierung). */
+    suspend fun updateVorschlag(
+        accessToken: String,
+        userId: String,
+        messageId: String,
+        vorschlag: JsonObject,
+    )
 }

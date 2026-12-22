@@ -38,6 +38,8 @@ data class AiChatUiState(
     val isSending: Boolean = false,
     val pendingText: String? = null,
     val isClearing: Boolean = false,
+    /** Ein Vorschlag wird gerade gespeichert/übernommen (wie `kiAnlegenBusy` der Web-App). */
+    val isApplyingProposal: Boolean = false,
     val error: AiChatError? = null,
     val failedText: String? = null,
 )

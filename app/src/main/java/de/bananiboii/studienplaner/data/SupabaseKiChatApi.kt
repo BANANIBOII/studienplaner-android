@@ -150,6 +150,41 @@ class SupabaseKiChatApi(
         }
     }
 
+    override suspend fun updateVorschlag(
+        accessToken: String,
+        userId: String,
+        messageId: String,
+        vorschlag: JsonObject,
+    ) {
+        withContext(Dispatchers.IO) {
+            val url = "$baseUrl/rest/v1/ki_chat".toHttpUrl().newBuilder()
+                .addQueryParameter("id", "eq.$messageId")
+                .addQueryParameter("user_id", "eq.$userId")
+                .build()
+            val body = JsonObject(mapOf<String, kotlinx.serialization.json.JsonElement>("vorschlag" to vorschlag))
+                .toString()
+                .toRequestBody(KiChatMediaType)
+            val request = Request.Builder()
+                .url(url)
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer $accessToken")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .patch(body)
+                .build()
+            val response = try {
+                client.newCall(request).execute()
+            } catch (e: IOException) {
+                throw AuthException(AuthFailure.NO_NETWORK, e)
+            }
+            response.use {
+                it.body.string()
+                if (it.code == 401) throw AuthException(AuthFailure.SESSION_EXPIRED)
+                if (!it.isSuccessful) throw AuthException(mapRestFailure(it.code))
+            }
+        }
+    }
+
     private fun parseRows(text: String): List<KiChatMessage> {
         val element = try {
             KiChatJson.parseToJsonElement(text)

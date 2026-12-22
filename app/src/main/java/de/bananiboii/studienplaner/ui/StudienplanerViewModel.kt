@@ -61,6 +61,7 @@ import de.bananiboii.studienplaner.reminders.ReminderScheduler
 import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.chat.AiChatError
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
+import de.bananiboii.studienplaner.ui.chat.KiProposalLogic
 import de.bananiboii.studienplaner.ui.coach.CardReviewResult
 import de.bananiboii.studienplaner.ui.coach.CoachConfidence
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
@@ -87,6 +88,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 
 data class DataUiState(
     val doc: UserData? = null,
@@ -1082,7 +1085,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             return
         }
         val state = _chatState.value
-        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing) return
+        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing || state.isApplyingProposal) return
         viewModelScope.launch {
             loadChatInternal(session)
         }
@@ -1096,7 +1099,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             return
         }
         val state = _chatState.value
-        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing || !state.hasMore) return
+        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing || state.isApplyingProposal || !state.hasMore) return
         val oldest = state.messages.firstOrNull() ?: return
         if (oldest.erstellt.isBlank()) {
             _chatState.update { it.copy(hasMore = false) }
@@ -1147,7 +1150,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             return
         }
         val state = _chatState.value
-        if (state.isSending || state.isClearing) return
+        if (state.isSending || state.isClearing || state.isApplyingProposal) return
         _chatState.update {
             it.copy(
                 isSending = true,
@@ -1197,7 +1200,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             return
         }
         val state = _chatState.value
-        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing) return
+        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing || state.isApplyingProposal) return
         _chatState.update { it.copy(isClearing = true, error = null) }
         viewModelScope.launch {
             try {
@@ -1217,6 +1220,163 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             } catch (_: Exception) {
                 finishChatError(session = session, error = AiChatError.CLEAR_FAILED, resetClearing = true)
             }
+        }
+    }
+
+    /**
+     * Übernimmt einen Vorschlag nach Bestätigung wie `kiChatAnlegen` der Web-App:
+     * 1. `ki_chat.vorschlag` mit `erledigt: true` und Ziel-Feldern speichern,
+     * 2. lokal in den Gerätestand schreiben (Aufgabe, Termin, Notiz, Erinnerung),
+     * 3. bei lokalem Fehler die Markierung zurücknehmen, sonst Verlauf/Upload und Chat neu laden.
+     */
+    fun applyChatProposal(messageId: String) {
+        val session = _uiState.value.session
+        if (session == null) {
+            _chatState.update { it.copy(error = AiChatError.NOT_SIGNED_IN) }
+            return
+        }
+        val chat = _chatState.value
+        if (chat.isApplyingProposal) return
+        val message = chat.messages.firstOrNull { it.id == messageId } ?: return
+        val v = message.vorschlag as? JsonObject ?: return
+        if ((v["erledigt"] as? JsonPrimitive)?.booleanOrNull == true) return
+        val doc = _uiState.value.data.doc ?: return
+        val problem = KiProposalLogic.problem(v, doc)
+        if (problem.isNotEmpty()) {
+            Toast.makeText(app, problem, Toast.LENGTH_LONG).show()
+            return
+        }
+        _chatState.update { it.copy(isApplyingProposal = true, error = null) }
+        viewModelScope.launch {
+            var marked = false
+            var activeSession = session
+            try {
+                val now = System.currentTimeMillis()
+                val today = EventEditLogic.todayIso(now)
+                val todoId = KiProposalLogic.newId("todo")
+                val ziel = KiProposalLogic.zielFields(v, todoId, today)
+                val markedProposal = KiProposalLogic.markedDone(v, ziel)
+                val markResult = authRepository.runAuthorized(session) { active ->
+                    kiChatApi.updateVorschlag(active.accessToken, active.userId, messageId, markedProposal)
+                }
+                activeSession = markResult.session
+                updateSessionIfSame(session, activeSession)
+                if (_uiState.value.session?.userId != session.userId) return@launch
+                marked = true
+
+                var beforeSnap: String? = null
+                var applyProblem: String? = null
+                val saved = userDataRepository.saveLocalEdit(
+                    session.userId,
+                    fallbackDoc = _uiState.value.data.doc,
+                ) { current, editNow ->
+                    if (beforeSnap == null) beforeSnap = HistoryLogic.snapshot(current)
+                    val applied = KiProposalLogic.apply(
+                        data = current,
+                        v = v,
+                        nowMillis = editNow,
+                        todayIso = EventEditLogic.todayIso(editNow),
+                        todoId = todoId,
+                    )
+                    if (!applied.ok) {
+                        applyProblem = applied.problem
+                        current
+                    } else {
+                        applied.data
+                    }
+                }
+                if (saved == null) {
+                    runCatching {
+                        authRepository.runAuthorized(activeSession) { active ->
+                            kiChatApi.updateVorschlag(active.accessToken, active.userId, messageId, v)
+                        }
+                    }
+                    marked = false
+                    Toast.makeText(
+                        app,
+                        applyProblem ?: "Konnte nicht gespeichert werden – bitte nochmal versuchen",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    if (_uiState.value.session?.userId == session.userId) {
+                        loadChatInternal(activeSession, afterSend = true)
+                    }
+                    return@launch
+                }
+                recordHistory(beforeSnap, saved)
+                if (!showLocalChange(session, saved)) return@launch
+                loadData(session, force = false)
+                val typ = (v["typ"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                Toast.makeText(
+                    app,
+                    if (typ == "erledigt" || typ == "verschieben") "✓ Geändert" else "✓ Angelegt",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                loadChatInternal(activeSession, afterSend = true)
+            } catch (e: AuthException) {
+                if (marked) revertProposalMark(activeSession, messageId, v)
+                if (e.failure == AuthFailure.SESSION_EXPIRED) {
+                    finishChatError(session = session, error = AiChatError.SESSION_EXPIRED, resetProposal = true)
+                } else {
+                    Toast.makeText(app, "Konnte nicht gespeichert werden – bitte nochmal versuchen", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                if (marked) revertProposalMark(activeSession, messageId, v)
+                Toast.makeText(app, "Konnte nicht gespeichert werden – bitte nochmal versuchen", Toast.LENGTH_SHORT).show()
+            } finally {
+                _chatState.update { state ->
+                    if (state.isApplyingProposal) state.copy(isApplyingProposal = false) else state
+                }
+            }
+        }
+    }
+
+    /** Speichert einen bearbeiteten Vorschlag (`kichatedit` der Web-App) und lädt den Chat neu. */
+    fun updateChatProposal(messageId: String, edit: KiProposalLogic.ProposalEdit) {
+        val session = _uiState.value.session
+        if (session == null) {
+            _chatState.update { it.copy(error = AiChatError.NOT_SIGNED_IN) }
+            return
+        }
+        val chat = _chatState.value
+        if (chat.isApplyingProposal) return
+        val message = chat.messages.firstOrNull { it.id == messageId } ?: return
+        val v = message.vorschlag as? JsonObject ?: return
+        if (!KiProposalLogic.isEditable(v)) return
+        if (edit.titel.trim().isEmpty()) return
+        val neu = KiProposalLogic.edited(v, edit)
+        _chatState.update { it.copy(isApplyingProposal = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    kiChatApi.updateVorschlag(active.accessToken, active.userId, messageId, neu)
+                }
+                updateSessionIfSame(session, result.session)
+                if (_uiState.value.session?.userId != session.userId) return@launch
+                loadChatInternal(result.session, afterSend = false)
+            } catch (e: AuthException) {
+                if (e.failure == AuthFailure.SESSION_EXPIRED) {
+                    finishChatError(session = session, error = AiChatError.SESSION_EXPIRED, resetProposal = true)
+                } else {
+                    Toast.makeText(app, "Konnte nicht gespeichert werden – bitte nochmal versuchen", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(app, "Konnte nicht gespeichert werden – bitte nochmal versuchen", Toast.LENGTH_SHORT).show()
+            } finally {
+                _chatState.update { state ->
+                    if (state.isApplyingProposal) state.copy(isApplyingProposal = false) else state
+                }
+            }
+        }
+    }
+
+    private suspend fun revertProposalMark(session: AuthSession, messageId: String, original: JsonObject) {
+        runCatching {
+            authRepository.runAuthorized(session) { active ->
+                kiChatApi.updateVorschlag(active.accessToken, active.userId, messageId, original)
+            }
+        }
+        if (_uiState.value.session?.userId == session.userId) {
+            runCatching { loadChatInternal(session, afterSend = true) }
         }
     }
 
@@ -1392,6 +1552,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         resetOlder: Boolean = false,
         resetSending: Boolean = false,
         resetClearing: Boolean = false,
+        resetProposal: Boolean = false,
         failedText: String? = null,
     ) {
         if (error == AiChatError.SESSION_EXPIRED) {
@@ -1417,6 +1578,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 isSending = if (resetSending) false else current.isSending,
                 pendingText = if (resetSending) null else current.pendingText,
                 isClearing = if (resetClearing) false else current.isClearing,
+                isApplyingProposal = if (resetProposal) false else current.isApplyingProposal,
                 error = error,
                 failedText = failedText ?: current.failedText,
             )

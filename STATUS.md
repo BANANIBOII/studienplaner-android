@@ -156,7 +156,7 @@
 - [x] Antwort je Tag lokal zwischenspeichern (app-private SharedPreferences, letzte sechs Wochen); zuletzt geladene Woche bleibt offline lesbar
 - [x] Klare Meldung mit „Erneut versuchen“ bei Fehler oder offline ohne Cache; mit Cache bleiben die gespeicherten Tage sichtbar und ein Hinweisbanner nennt den Grund
 - [x] Unit-Tests für Wochenlogik, Antwort-Abbildung und Cache-Format (`MensaLogicTest`, `MensaJsonTest`)
-- [ ] `versionCode` auf 17 erhöht (CI)
+- [x] `versionCode` auf 17 erhöht (CI)
 - [ ] Gerätetest: Mensa über „Heute“ öffnen, aktuelle Woche mit Hervorhebung von heute, Woche vor/zurück und „Heute“, Gerichte mit Preisen, Kennzeichnungen und Allergenen, Feiertag/leerer Tag mit Hinweis, Flugmodus mit und ohne Zwischenspeicher (Hinweis + „Erneut versuchen“), schmales Handy und dunkles Design; UI wurde nicht visuell geprüft
 
 ## Später

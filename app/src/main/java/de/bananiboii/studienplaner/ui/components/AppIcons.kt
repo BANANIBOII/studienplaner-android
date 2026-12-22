@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS }
+enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS, CALENDAR }
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
 @Composable
@@ -49,6 +49,24 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
             drawLine(tint, p(4f, 10f), p(20f, 10f), stroke.width, StrokeCap.Round)
             drawLine(tint, p(9.3f, 5f), p(9.3f, 19f), stroke.width, StrokeCap.Round)
             drawLine(tint, p(14.7f, 5f), p(14.7f, 19f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.CALENDAR -> {
+            drawRoundRect(
+                color = tint,
+                topLeft = p(4f, 6f),
+                size = Size(16f * u, 14f * u),
+                cornerRadius = CornerRadius(2.5f * u, 2.5f * u),
+                style = stroke,
+            )
+            drawLine(tint, p(8f, 4f), p(8f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(16f, 4f), p(16f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4f, 10.5f), p(20f, 10.5f), stroke.width, StrokeCap.Round)
+            drawCircle(tint, radius = 1.1f * u, center = p(8.5f, 14f))
+            drawCircle(tint, radius = 1.1f * u, center = p(12f, 14f))
+            drawCircle(tint, radius = 1.1f * u, center = p(15.5f, 14f))
+            drawCircle(tint, radius = 1.1f * u, center = p(8.5f, 17f))
+            drawCircle(tint, radius = 1.1f * u, center = p(12f, 17f))
         }
 
         AppIcon.MODULES -> {

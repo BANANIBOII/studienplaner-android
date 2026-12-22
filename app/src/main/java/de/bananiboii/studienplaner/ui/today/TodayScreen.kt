@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -33,6 +34,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.AddIconButton
+import de.bananiboii.studienplaner.ui.components.AppIcon
+import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
@@ -57,6 +62,7 @@ fun TodayScreen(
     onNewTodo: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onNewEvent: () -> Unit,
+    onOpenCalendar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val nowMillis = remember { System.currentTimeMillis() }
@@ -64,6 +70,7 @@ fun TodayScreen(
     val overview = remember(data, nowMillis, timeZone) {
         TodayLogic.overview(data, nowMillis, timeZone)
     }
+    val calendarLabel = stringResource(R.string.calendar_open)
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -83,6 +90,12 @@ fun TodayScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+            }
+            IconButton(
+                onClick = onOpenCalendar,
+                modifier = Modifier.semantics { contentDescription = calendarLabel },
+            ) {
+                AppIconView(AppIcon.CALENDAR)
             }
             AddIconButton(onAdd = onNewEvent)
             RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)

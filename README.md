@@ -22,6 +22,8 @@ Schritt 7: Bearbeiten (erster Teil). In „Heute“ lassen sich To-Dos abhaken u
 
 Schritt 8: Aufräumen und Aufgaben anlegen. In „Heute“ lassen sich Aufgaben neu anlegen und über Antippen ändern (Titel, Art To-Do/Abgabe/Klausur, Datum, optional Fach). Termine und Aufgaben lassen sich löschen und landen im Papierkorb (`trash`, wie in der Web-App). Der Papierkorb ist über die Einstellungen erreichbar und zeigt Löschdatum sowie „Wiederherstellen“ und „Endgültig löschen“ (mit Rückfrage). Alle Änderungen laufen über den vorhandenen Weg: sofort lokal, dann Upload mit Merge und `updated_at`; bei Fehler erscheint der Hinweis mit „Erneut senden“. Kein Modul-Editor, keine Noten, keine Einstellungen für Erinnerungen.
 
+Schritt 9: Kalender. Die Monatsansicht im Material-You-Stil zeigt Wochentage und Tage des Monats, wechselt den Monat per Pfeil und Wischen und markiert heute. Tage mit Einträgen tragen kleine Markierungspunkte je Art (Termin, To-Do, Abgabe, Klausur) in eigener Farbe. Ein Tag antippen zeigt die Einträge des Tages unter dem Kalender, mit Uhrzeit falls vorhanden; Antippen eines Eintrags öffnet den vorhandenen Termin- oder Aufgaben-Editor. Der Knopf „Heute“ springt zum aktuellen Tag. Der Kalender ist über das Kalender-Symbol in „Heute“ erreichbar; die untere Leiste bleibt bei vier Reitern. Nur Monatsansicht, keine Wochen- oder Jahresansicht, keine Gestaltung der Web-Looks.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -84,6 +86,15 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/StudienplanerApp.kt` – globaler Upload-Hinweis mit „Erneut senden“ über allen Reitern, Aufgabe-Editor und Papierkorb-Route
 - `ui/today/TodayScreen.kt` – „Neue Aufgabe“, Antippen einer Aufgabe öffnet das Formular; Abhaken bleibt wie bisher
 - Tests: `app/src/test/.../ui/todos/TodoEditLogicTest.kt`, `app/src/test/.../ui/trash/TrashLogicTest.kt`, erweiterte `UserDataEditsTest.kt` und `UserDataRepositoryTest.kt`
+
+## Oberfläche (Schritt 9)
+
+- `ui/calendar/CalendarLogic.kt` – reine Monatslogik: Monatsraster mit Montag zuerst, Einträge je Tag aus Terminen und Aufgaben (To-Do, Abgabe, Klausur), Markierungen und Sortierung
+- `ui/calendar/CalendarScreen.kt` – Monatsansicht im Material-You-Stil mit Wochentagen, Monatswechsel per Pfeil und Wischen, heute markiert, Markierungspunkten je Art, Tagesliste unter dem Kalender und „Heute“-Knopf
+- `ui/today/TodayScreen.kt` – Kalender über das Kalender-Symbol in der Kopfzeile von „Heute“ erreichbar
+- `ui/StudienplanerApp.kt` – Kalender-Route innerhalb von „Heute“; Einträge öffnen den vorhandenen Termin- oder Aufgaben-Editor, die untere Leiste bleibt bei vier Reitern
+- `ui/components/AppIcons.kt` – Kalender-Symbol
+- Tests: `app/src/test/.../ui/calendar/CalendarLogicTest.kt`
 
 ## Signierung und Veröffentlichung
 

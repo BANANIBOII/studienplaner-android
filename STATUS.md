@@ -68,7 +68,7 @@
 - [x] `versionCode` auf 8 erhöht (CI)
 - [ ] Gerätetest: To-Do abhaken und wieder öffnen, Termin anlegen und in Woche/Heute sehen, Termin antippen und ändern, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen, ob Änderungen ankommen
 
-## Schritt 8 – Aufräumen und Aufgaben anlegen (aktuell)
+## Schritt 8 – Aufräumen und Aufgaben anlegen (erledigt)
 - [x] To-Do anlegen und ändern: Titel, Art (To-Do, Abgabe, Klausur), Datum, optional Fach; Abhaken wie bisher
 - [x] Termin und To-Do löschen und wie in der Web-App in `trash` ablegen (`id`, `type` = `event`/`todo`, `data`, `deletedAt`)
 - [x] Papierkorb über Einstellungen erreichbar, mit Löschdatum sowie „Wiederherstellen“ und „Endgültig löschen“ (Rückfrage beim endgültigen Löschen)
@@ -77,6 +77,16 @@
 - [x] Unit-Tests für Aufgabenformular, Papierkorb und Dokumentänderungen (`TodoEditLogicTest`, `TrashLogicTest`, `UserDataEditsTest`, `UserDataRepositoryTest`)
 - [x] `versionCode` auf 9 erhöht (CI)
 - [ ] Gerätetest: Aufgabe anlegen/ändern (Titel, Art, Datum, optional Fach), Termin und Aufgabe löschen, Papierkorb öffnen, wiederherstellen, endgültig löschen mit Rückfrage, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen
+
+## Schritt 9 – Kalender (aktuell)
+- [x] Monatsansicht im Material-You-Stil: Wochentage, Tage des Monats, Monatswechsel per Pfeil und Wischen, heute markiert
+- [x] Tage mit Einträgen zeigen Markierungspunkte je Art (Termin, To-Do, Abgabe, Klausur) mit eigener Farbe
+- [x] Tag antippen: Liste der Einträge unter dem Kalender, mit Uhrzeit falls vorhanden; Antippen öffnet den vorhandenen Termin- oder Aufgaben-Editor
+- [x] „Heute“-Knopf springt zum aktuellen Tag; Kalender über das Kalender-Symbol in „Heute“ erreichbar, untere Leiste bleibt bei vier Reitern
+- [x] Nur Monatsansicht, keine Wochen- oder Jahresansicht, keine Gestaltung der Web-Looks
+- [x] Unit-Tests für die Monats- und Eintragslogik (`CalendarLogicTest`)
+- [x] `versionCode` auf 10 erhöht (CI)
+- [ ] Gerätetest: Monatswechsel per Pfeil und Wischen, heute markiert, Markierungspunkte, Tag antippen und Einträge öffnen (Termin und Aufgabe), „Heute“-Knopf, Flugmodus-Hinweis, danach in der Web-App prüfen
 
 ## Später
 - Weitere Bildschirme (z. B. Karten), Modul-Editor, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche

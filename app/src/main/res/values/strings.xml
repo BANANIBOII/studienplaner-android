@@ -55,6 +55,18 @@
     <string name="task_group_abgabe">Abgabe</string>
     <string name="task_group_klausur">Klausur</string>
 
+    <string name="calendar_title">Kalender</string>
+    <string name="calendar_open">Kalender öffnen</string>
+    <string name="calendar_prev">Vorheriger Monat</string>
+    <string name="calendar_next">Nächster Monat</string>
+    <string name="calendar_today">Heute</string>
+    <string name="calendar_select_day">Tippe auf einen Tag, um die Einträge zu sehen.</string>
+    <string name="calendar_no_entries">Keine Einträge an diesem Tag.</string>
+    <string name="calendar_kind_event">Termin</string>
+    <string name="calendar_kind_todo">To-Do</string>
+    <string name="calendar_kind_abgabe">Abgabe</string>
+    <string name="calendar_kind_klausur">Klausur</string>
+
     <string name="event_add">Neuer Termin</string>
     <string name="event_new_title">Neuer Termin</string>
     <string name="event_edit_title">Termin bearbeiten</string>

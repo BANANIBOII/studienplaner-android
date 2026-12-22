@@ -48,6 +48,7 @@ import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
 import de.bananiboii.studienplaner.data.Todo
+import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
@@ -81,6 +82,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var todoEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingTodoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
+    var calendarOpen by rememberSaveable { mutableStateOf(false) }
     val uiState by appViewModel.uiState.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
@@ -148,6 +150,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onClick = {
                                         showAccount = false
                                         showTrash = false
+                                        calendarOpen = false
                                         selectedModuleName = null
                                         eventEditorOpen = false
                                         editingEventId = null
@@ -217,6 +220,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         onSignOut = {
                                             showAccount = false
                                             showTrash = false
+                                            calendarOpen = false
                                             selectedModuleName = null
                                             eventEditorOpen = false
                                             editingEventId = null
@@ -241,6 +245,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         onSignOut = {
                                             showAccount = false
                                             showTrash = false
+                                            calendarOpen = false
                                             selectedModuleName = null
                                             eventEditorOpen = false
                                             editingEventId = null
@@ -288,6 +293,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         todoEditorOpen = false
                                         editingTodoId = null
                                     },
+                                    calendarOpen = calendarOpen,
+                                    onOpenCalendar = { calendarOpen = true },
+                                    onCloseCalendar = { calendarOpen = false },
                                     eventEditorOpen = eventEditorOpen,
                                     editingEventId = editingEventId,
                                     onOpenNewEvent = {
@@ -344,6 +352,9 @@ private fun DataContent(
     onDeleteEvent: (String) -> Unit,
     onSaveTodo: (Todo) -> Unit,
     onDeleteTodo: (String) -> Unit,
+    calendarOpen: Boolean,
+    onOpenCalendar: () -> Unit,
+    onCloseCalendar: () -> Unit,
     eventEditorOpen: Boolean,
     editingEventId: String?,
     onOpenNewEvent: () -> Unit,
@@ -396,18 +407,32 @@ private fun DataContent(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    AppTab.TODAY -> TodayScreen(
-                        data = doc,
-                        isRefreshing = data.isLoading,
-                        staleMessage = staleMessage,
-                        onRefresh = onRetry,
-                        onToggleTodo = onToggleTodo,
-                        onOpenTodo = onOpenTodo,
-                        onNewTodo = onNewTodo,
-                        onOpenEvent = onOpenEvent,
-                        onNewEvent = onOpenNewEvent,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    AppTab.TODAY -> if (calendarOpen) {
+                        CalendarScreen(
+                            data = doc,
+                            isRefreshing = data.isLoading,
+                            staleMessage = staleMessage,
+                            onRefresh = onRetry,
+                            onOpenEvent = onOpenEvent,
+                            onOpenTodo = onOpenTodo,
+                            onBack = onCloseCalendar,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        TodayScreen(
+                            data = doc,
+                            isRefreshing = data.isLoading,
+                            staleMessage = staleMessage,
+                            onRefresh = onRetry,
+                            onToggleTodo = onToggleTodo,
+                            onOpenTodo = onOpenTodo,
+                            onNewTodo = onNewTodo,
+                            onOpenEvent = onOpenEvent,
+                            onNewEvent = onOpenNewEvent,
+                            onOpenCalendar = onOpenCalendar,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
 
                     AppTab.MODULES -> if (selectedModule != null) {
                         ModuleDetailScreen(

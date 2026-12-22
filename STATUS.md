@@ -7,8 +7,7 @@
 - [x] Leere Startseite, Theme hell/dunkel/System mit Speicherung, dynamische Farben ab Android 12
 - [x] Eigenes adaptives App-Icon plus Legacy-Icons
 - [x] CI-Workflow: Unit-Tests, Debug-APK, Artefakt; baut ohne Secrets
-
-Der CI-Lauf auf `main` wird nach dem ersten Push geprüft.
+- [x] Grüner CI-Lauf auf `main` (Build APK: Unit-Tests, Debug-APK, Artefakte)
 
 ## Später
 - Schritt 2: Anmeldung und Supabase (nur URL und Anon-Key in der App)

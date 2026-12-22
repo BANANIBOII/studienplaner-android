@@ -38,6 +38,7 @@ import de.bananiboii.studienplaner.data.UpdatePhase
 import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.infoOrNull
+import de.bananiboii.studienplaner.reminders.CustomReminder
 import de.bananiboii.studienplaner.reminders.NotifyModuleOption
 import de.bananiboii.studienplaner.reminders.NotifySettings
 import de.bananiboii.studienplaner.reminders.ReminderLead
@@ -47,6 +48,7 @@ import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.AppearanceCard
 import de.bananiboii.studienplaner.ui.components.BackupCard
 import de.bananiboii.studienplaner.ui.components.ModuleReminderSettingsCard
+import de.bananiboii.studienplaner.ui.components.NotifyExtrasCard
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
@@ -80,6 +82,14 @@ fun SettingsScreen(
     onModuleNotifyLeadChange: (String, Int?) -> Unit = { _, _ -> },
     onFristenEnabledChange: (Boolean) -> Unit = {},
     onFristenTimeChange: (Int) -> Unit = {},
+    onQuietEnabledChange: (Boolean) -> Unit = {},
+    onQuietFromChange: (Int) -> Unit = {},
+    onQuietToChange: (Int) -> Unit = {},
+    onBriefingEnabledChange: (Boolean) -> Unit = {},
+    onBriefingTimeChange: (Int) -> Unit = {},
+    onCustomReminderSave: (CustomReminder) -> Unit = {},
+    onCustomReminderEnabledChange: (String, Boolean) -> Unit = { _, _ -> },
+    onCustomReminderDelete: (String) -> Unit = {},
     design: DeviceDesign = DeviceDesign(),
     onLookChange: (AppLook) -> Unit = {},
     onColorsChange: (DesignColors) -> Unit = {},
@@ -233,6 +243,17 @@ fun SettingsScreen(
                         onModuleLeadChange = onModuleNotifyLeadChange,
                         onFristenEnabledChange = onFristenEnabledChange,
                         onFristenTimeChange = onFristenTimeChange,
+                    )
+                    NotifyExtrasCard(
+                        settings = notifySettings,
+                        onQuietEnabledChange = onQuietEnabledChange,
+                        onQuietFromChange = onQuietFromChange,
+                        onQuietToChange = onQuietToChange,
+                        onBriefingEnabledChange = onBriefingEnabledChange,
+                        onBriefingTimeChange = onBriefingTimeChange,
+                        onCustomSave = onCustomReminderSave,
+                        onCustomEnabledChange = onCustomReminderEnabledChange,
+                        onCustomDelete = onCustomReminderDelete,
                     )
                 }
             }

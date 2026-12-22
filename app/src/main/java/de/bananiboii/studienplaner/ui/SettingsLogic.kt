@@ -26,7 +26,7 @@ object SettingsLogic {
         Section(
             SECTION_REMINDERS,
             "erinnerungen erinnerung benachrichtigung benachrichtigungen module modul fristen morgens uhrzeit " +
-                "vorlauf test lokale alarme",
+                "vorlauf test lokale alarme ruhezeit briefing tagesbriefing feste eigene wiederholung",
         ),
         Section(
             SECTION_BACKUP,

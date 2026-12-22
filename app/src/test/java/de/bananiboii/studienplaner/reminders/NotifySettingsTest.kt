@@ -93,6 +93,91 @@ class NotifySettingsTest {
     }
 
     @Test
+    fun parseReadsQuietBriefingAndCustomReminders() {
+        val defaults = NotifySettings.parse(null)
+        assertFalse(defaults.quiet.on)
+        assertEquals(22 * 60, defaults.quiet.fromMinutes)
+        assertEquals(7 * 60, defaults.quiet.toMinutes)
+        assertFalse(defaults.briefing.on)
+        assertEquals(7 * 60, defaults.briefing.timeMinutes)
+        assertTrue(defaults.custom.isEmpty())
+
+        val parsed = NotifySettings.parse(
+            parse(
+                """{"quiet":{"on":true,"from":"23:15","to":"06:30"},"briefing":{"on":true,"time":"06:45"},"custom":[{"id":"c1","title":"Losgehen","body":"Bus","time":"07:30","days":[1,3,5],"on":true},{"id":"c2","title":"Einmal","time":"09:00","date":"2026-12-24","on":false,"kw":"even"},{"id":"daily-briefing","title":"Tagesbriefing","time":"07:00","days":[0,1,2,3,4,5,6],"briefing":true},{"title":"ohne id"}]}""",
+            ),
+        )
+        assertTrue(parsed.quiet.on)
+        assertEquals(23 * 60 + 15, parsed.quiet.fromMinutes)
+        assertEquals(6 * 60 + 30, parsed.quiet.toMinutes)
+        assertTrue(parsed.briefing.on)
+        assertEquals(6 * 60 + 45, parsed.briefing.timeMinutes)
+        assertEquals(3, parsed.custom.size)
+        val first = parsed.custom[0]
+        assertEquals("c1", first.id)
+        assertEquals("Losgehen", first.title)
+        assertEquals("Bus", first.body)
+        assertEquals(7 * 60 + 30, first.timeMinutes)
+        assertEquals(setOf(1, 3, 5), first.days)
+        assertEquals(null, first.date)
+        assertEquals(true, first.on)
+        assertFalse(first.briefing)
+        val second = parsed.custom[1]
+        assertEquals("2026-12-24", second.date)
+        assertEquals("even", second.kw)
+        assertFalse(second.on)
+        assertTrue(parsed.custom[2].briefing)
+    }
+
+    @Test
+    fun editsForQuietBriefingAndCustomPreserveOtherFields() {
+        val raw = parse(
+            """{"lead":15,"quiet":{"on":false,"from":"22:00","to":"07:00","note":"q"},"briefing":{"on":false,"time":"07:00","x":1},"custom":[{"id":"c1","title":"Alt","time":"07:30","days":[1],"extra":"keep"}],"mensa":{"on":true}}""",
+        )
+        var notify = NotifySettingsEdits.setQuietOn(raw, true)
+        notify = NotifySettingsEdits.setQuietFrom(notify, 23 * 60)
+        notify = NotifySettingsEdits.setQuietTo(notify, 6 * 60 + 5)
+        notify = NotifySettingsEdits.setBriefingOn(notify, true)
+        notify = NotifySettingsEdits.setBriefingTime(notify, 6 * 60 + 50)
+        var parsed = NotifySettings.parse(notify)
+        assertTrue(parsed.quiet.on)
+        assertEquals("23:00", notify["quiet"]?.jsonObject?.get("from")?.jsonPrimitive?.content)
+        assertEquals("06:05", notify["quiet"]?.jsonObject?.get("to")?.jsonPrimitive?.content)
+        assertEquals("q", notify["quiet"]?.jsonObject?.get("note")?.jsonPrimitive?.content)
+        assertTrue(parsed.briefing.on)
+        assertEquals(6 * 60 + 50, parsed.briefing.timeMinutes)
+        assertEquals("1", notify["briefing"]?.jsonObject?.get("x")?.jsonPrimitive?.content)
+
+        notify = NotifySettingsEdits.upsertCustom(
+            notify,
+            CustomReminder(id = "c1", title = "Neu", body = "Text", timeMinutes = 8 * 60, days = setOf(2, 4), on = true),
+        )
+        parsed = NotifySettings.parse(notify)
+        assertEquals(1, parsed.custom.size)
+        assertEquals("Neu", parsed.custom[0].title)
+        assertEquals(setOf(2, 4), parsed.custom[0].days)
+        assertEquals("keep", notify["custom"]?.let { (it as kotlinx.serialization.json.JsonArray)[0] }?.jsonObject?.get("extra")?.jsonPrimitive?.content)
+
+        notify = NotifySettingsEdits.upsertCustom(
+            notify,
+            CustomReminder(id = "c2", title = "Einmal", timeMinutes = 9 * 60, date = "2026-12-24", on = true),
+        )
+        parsed = NotifySettings.parse(notify)
+        assertEquals(2, parsed.custom.size)
+        assertEquals("2026-12-24", parsed.custom[1].date)
+        assertEquals(emptySet<Int>(), parsed.custom[1].days)
+
+        notify = NotifySettingsEdits.setCustomOn(notify, "c1", false)
+        assertFalse(NotifySettings.parse(notify).custom[0].on)
+        assertEquals("keep", (notify["custom"] as kotlinx.serialization.json.JsonArray)[0].jsonObject["extra"]?.jsonPrimitive?.content)
+        notify = NotifySettingsEdits.deleteCustom(notify, "c1")
+        parsed = NotifySettings.parse(notify)
+        assertEquals(listOf("c2"), parsed.custom.map { it.id })
+        assertTrue(notify.containsKey("mensa"))
+        assertEquals(raw, NotifySettingsEdits.deleteCustom(raw, "unbekannt"))
+    }
+
+    @Test
     fun moduleOptionsUseWebDefaultByKindAndExplicitSwitch() {
         val data = UserData(
             events = listOf(

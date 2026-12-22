@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.EventReminder
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.reminders.EventReminderLogic
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.AppSpacing
@@ -60,6 +62,7 @@ fun EventEditScreen(
     existing: Event?,
     isNew: Boolean,
     modules: Map<String, Module>,
+    allEvents: List<Event> = emptyList(),
     onSave: (Event) -> Unit,
     onDelete: (String) -> Unit,
     onApplyCancelRange: (String, CancelRangeEdit) -> Unit,
@@ -103,6 +106,9 @@ fun EventEditScreen(
     var noteText by rememberSaveable { mutableStateOf(existing?.desc.orEmpty()) }
     var cancelled by rememberSaveable { mutableStateOf(existing?.cancelled == true) }
     var outageOpen by rememberSaveable { mutableStateOf(false) }
+    var reminders by remember(existing?.id) { mutableStateOf(existing?.reminders.orEmpty()) }
+    var reminderDialogOpen by remember { mutableStateOf(false) }
+    var editingReminder by remember { mutableStateOf<EventReminder?>(null) }
     var errors by remember { mutableStateOf(EventFormErrors()) }
     var subjectMenuOpen by remember { mutableStateOf(false) }
 
@@ -124,7 +130,15 @@ fun EventEditScreen(
         errors = validation.errors
         val draft = validation.draft
         if (draft != null) {
-            onSave(EventEditLogic.buildEvent(existing, draft))
+            val built = EventEditLogic.buildEvent(existing, draft)
+            val saved = if (existing != null) {
+                built.copy(
+                    reminders = if (reminders == existing.reminders.orEmpty()) existing.reminders else reminders,
+                )
+            } else {
+                built
+            }
+            onSave(saved)
         }
     }
 
@@ -344,6 +358,25 @@ fun EventEditScreen(
                 shape = MaterialTheme.shapes.medium,
             )
 
+            if (existing != null) {
+                EventRemindersSection(
+                    event = existing,
+                    otherEvents = allEvents.filter { it.id != existing.id },
+                    reminders = reminders,
+                    onToggle = { rule, on ->
+                        reminders = EventReminderLogic.setEnabled(reminders, rule.id, on)
+                    },
+                    onAdd = {
+                        editingReminder = null
+                        reminderDialogOpen = true
+                    },
+                    onEdit = { rule ->
+                        editingReminder = rule
+                        reminderDialogOpen = true
+                    },
+                )
+            }
+
             EditorActionRow(
                 onCancel = onBack,
                 onSave = save,
@@ -362,6 +395,21 @@ fun EventEditScreen(
             onApply = { edit ->
                 outageOpen = false
                 onApplyCancelRange(existing.id, edit)
+            },
+        )
+    }
+
+    if (reminderDialogOpen) {
+        EventReminderDialog(
+            existing = editingReminder,
+            onDismiss = { reminderDialogOpen = false },
+            onDelete = { rule ->
+                reminders = EventReminderLogic.remove(reminders, rule.id)
+                reminderDialogOpen = false
+            },
+            onSave = { rule ->
+                reminders = EventReminderLogic.upsert(reminders, rule)
+                reminderDialogOpen = false
             },
         )
     }

@@ -56,6 +56,7 @@ import de.bananiboii.studienplaner.reminders.NotifySettingsEdits
 import de.bananiboii.studienplaner.reminders.ReminderLead
 import de.bananiboii.studienplaner.reminders.ReminderNotifications
 import de.bananiboii.studienplaner.reminders.ReminderPreferenceStore
+import de.bananiboii.studienplaner.reminders.CustomReminder
 import de.bananiboii.studienplaner.reminders.ReminderScheduler
 import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.chat.AiChatError
@@ -806,6 +807,62 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     fun setFristenTime(minutes: Int) {
         applyLocalEdit { doc, now ->
             UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setFristenTime(it, minutes) }
+        }
+    }
+
+    /** Schaltet die Ruhezeit in `settings.notify.quiet` ein oder aus. */
+    fun setQuietEnabled(enabled: Boolean) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setQuietOn(it, enabled) }
+        }
+    }
+
+    /** Setzt den Beginn der Ruhezeit in `settings.notify.quiet` (Minuten seit Mitternacht). */
+    fun setQuietFrom(minutes: Int) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setQuietFrom(it, minutes) }
+        }
+    }
+
+    /** Setzt das Ende der Ruhezeit in `settings.notify.quiet` (Minuten seit Mitternacht). */
+    fun setQuietTo(minutes: Int) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setQuietTo(it, minutes) }
+        }
+    }
+
+    /** Schaltet das tägliche Briefing in `settings.notify.briefing` ein oder aus. */
+    fun setBriefingEnabled(enabled: Boolean) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setBriefingOn(it, enabled) }
+        }
+    }
+
+    /** Setzt die Uhrzeit des täglichen Briefings in `settings.notify.briefing`. */
+    fun setBriefingTime(minutes: Int) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setBriefingTime(it, minutes) }
+        }
+    }
+
+    /** Legt eine feste Erinnerung in `settings.notify.custom` an oder ändert sie. */
+    fun saveCustomReminder(reminder: CustomReminder) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.upsertCustom(it, reminder) }
+        }
+    }
+
+    /** Schaltet eine feste Erinnerung in `settings.notify.custom` ein oder aus. */
+    fun setCustomReminderEnabled(id: String, enabled: Boolean) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setCustomOn(it, id, enabled) }
+        }
+    }
+
+    /** Löscht eine feste Erinnerung aus `settings.notify.custom`. */
+    fun deleteCustomReminder(id: String) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.deleteCustom(it, id) }
         }
     }
 

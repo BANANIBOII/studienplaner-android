@@ -1,5 +1,7 @@
 package de.bananiboii.studienplaner.reminders
 
+import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UserData
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -29,7 +31,14 @@ object ReminderLogic {
     private const val MINUTES_PER_DAY = 24 * 60
     private const val ONE_MINUTE_MS = 60L * 1_000L
     private const val ONE_HOUR_MS = 60L * 60L * 1_000L
+    private const val CUSTOM_HORIZON_DAYS = 30
+    private const val BRIEFING_DAYS = 8
+    const val MAX_PLANNED_REMINDERS = 80
+    const val BRIEFING_TITLE = "Tagesbriefing"
     private val WEEKDAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    private val WEEKDAY_LONG = listOf(
+        "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag",
+    )
     private val ISO_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     private val CLOCK = Regex("""^(\d{1,2})[:.](\d{2})$""")
 
@@ -146,14 +155,23 @@ object ReminderLogic {
         if (notify.fristenOn) {
             addFristenCandidates(notify.fristenTimeMinutes, data, nowMillis, timeZone, candidates)
         }
+        addEventReminderCandidates(data, nowMillis, timeZone, candidates)
+        addCustomCandidates(notify.custom, nowMillis, timeZone, candidates)
+        addBriefingCandidates(notify.briefing, data, nowMillis, timeZone, candidates)
 
         return candidates
+            .map { candidate ->
+                candidate.copy(
+                    triggerAtMillis = adjustForQuiet(candidate.triggerAtMillis, notify.quiet, timeZone),
+                )
+            }
             .filter { it.triggerAtMillis > nowMillis }
             .sortedWith(
                 compareBy<Candidate> { it.triggerAtMillis }
                     .thenBy { it.title }
                     .thenBy { it.text },
             )
+            .take(MAX_PLANNED_REMINDERS)
             .mapIndexed { index, candidate ->
                 PlannedReminder(
                     id = PLAN_ID_BASE + index,
@@ -163,6 +181,213 @@ object ReminderLogic {
                 )
             }
     }
+
+    /**
+     * Verschiebt einen Zeitpunkt aus der Ruhezeit (`settings.notify.quiet`) an deren Ende.
+     * Die Ruhezeit darf über Mitternacht gehen (z. B. 22:00 bis 07:00).
+     */
+    fun adjustForQuiet(triggerAtMillis: Long, quiet: QuietSettings, timeZone: TimeZone): Long {
+        if (!quiet.on) return triggerAtMillis
+        val from = quiet.fromMinutes.coerceIn(0, MINUTES_PER_DAY - 1)
+        val to = quiet.toMinutes.coerceIn(0, MINUTES_PER_DAY - 1)
+        if (from == to) return triggerAtMillis
+        val cal = Calendar.getInstance(timeZone, Locale.GERMANY).apply { timeInMillis = triggerAtMillis }
+        val minute = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        val inQuiet = if (from < to) {
+            minute in from until to
+        } else {
+            minute >= from || minute < to
+        }
+        if (!inQuiet) return triggerAtMillis
+        val target = (cal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, to / 60)
+            set(Calendar.MINUTE, to % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (from > to && minute >= from) target.add(Calendar.DAY_OF_MONTH, 1)
+        return target.timeInMillis
+    }
+
+    /** Eigene Erinnerungen vor Terminen (`ev.reminders`) mit den Regeln der Web-App. */
+    private fun addEventReminderCandidates(
+        data: UserData,
+        nowMillis: Long,
+        timeZone: TimeZone,
+        candidates: MutableList<Candidate>,
+    ) {
+        data.events.forEach { event ->
+            if (event.cancelled == true) return@forEach
+            val dateIso = normalizeIsoDate(event.date) ?: return@forEach
+            if (event.start !in 0 until MINUTES_PER_DAY) return@forEach
+            if (event.end !in 1..MINUTES_PER_DAY || event.end <= event.start) return@forEach
+            val startMillis = localMillis(dateIso, event.start, 0, timeZone) ?: return@forEach
+            val endMillis = localMillis(dateIso, event.end, 0, timeZone) ?: return@forEach
+            if (endMillis <= nowMillis) return@forEach
+
+            val name = event.name.trim().ifEmpty { "Termin" }
+            val startLabel = formatClock(event.start)
+            val room = event.room?.trim()?.takeIf { it.isNotEmpty() }
+            val dozent = event.dozent?.trim()?.takeIf { it.isNotEmpty() }
+            val fallbackText = buildString {
+                append("Beginnt um $startLabel Uhr")
+                if (room != null) append(", Raum $room")
+                if (dozent != null) append(", $dozent")
+            }
+            EventReminderLogic.effectiveRules(data.events, event).forEach { effective ->
+                val rule = effective.reminder
+                if (rule.on == false) return@forEach
+                if (effective.source.cancelled == true) return@forEach
+                val before = (rule.before ?: EventReminderLogic.DEFAULT_BEFORE_MINUTES)
+                    .coerceIn(0, EventReminderLogic.MAX_BEFORE_MINUTES)
+                val trigger = startMillis - before * ONE_MINUTE_MS
+                if (trigger <= nowMillis) return@forEach
+                val title = rule.title?.trim()?.takeIf { it.isNotEmpty() } ?: name
+                val text = rule.body?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackText
+                candidates.add(Candidate(trigger, title, text))
+            }
+        }
+    }
+
+    /** Feste Erinnerungen aus `settings.notify.custom` (einmalig oder wöchentlich). */
+    private fun addCustomCandidates(
+        custom: List<CustomReminder>,
+        nowMillis: Long,
+        timeZone: TimeZone,
+        candidates: MutableList<Candidate>,
+    ) {
+        val base = startOfDay(nowMillis, timeZone)
+        custom.forEach { reminder ->
+            if (!reminder.on || reminder.briefing) return@forEach
+            val time = reminder.timeMinutes.coerceIn(0, MINUTES_PER_DAY - 1)
+            val title = reminder.title.trim().ifEmpty { "Erinnerung" }
+            val text = reminder.body.trim().ifEmpty { "Erinnerung um ${formatClock(time)} Uhr" }
+            val kw = reminder.kw?.trim()?.lowercase(Locale.ROOT)
+            val dateIso = reminder.date?.let { normalizeIsoDate(it) }
+            if (!reminder.date.isNullOrBlank()) {
+                val dueIso = dateIso ?: return@forEach
+                if (!kwMatchesWeek(kw, dueIso)) return@forEach
+                val trigger = localMillis(dueIso, time, 0, timeZone) ?: return@forEach
+                if (trigger > nowMillis) candidates.add(Candidate(trigger, title, text))
+                return@forEach
+            }
+            if (reminder.days.isEmpty()) return@forEach
+            for (offset in 0..CUSTOM_HORIZON_DAYS) {
+                val day = (base.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
+                val dayIso = isoOf(day)
+                val jsDay = day.get(Calendar.DAY_OF_WEEK) - 1
+                if (jsDay !in reminder.days) continue
+                if (!kwMatchesWeek(kw, dayIso)) continue
+                val trigger = localMillis(dayIso, time, 0, timeZone) ?: continue
+                if (trigger > nowMillis) candidates.add(Candidate(trigger, title, text))
+            }
+        }
+    }
+
+    private fun kwMatchesWeek(kw: String?, dateIso: String): Boolean {
+        if (kw != "even" && kw != "odd") return true
+        val parity = EventReminderLogic.isoWeekParity(dateIso) ?: return false
+        return if (kw == "even") parity == 0 else parity == 1
+    }
+
+    /** Tägliches Briefing (`settings.notify.briefing`): Termine, Aufgaben, Überfälliges, nächste Klausur. */
+    private fun addBriefingCandidates(
+        briefing: BriefingSettings,
+        data: UserData,
+        nowMillis: Long,
+        timeZone: TimeZone,
+        candidates: MutableList<Candidate>,
+    ) {
+        if (!briefing.on) return
+        val time = briefing.timeMinutes.coerceIn(0, MINUTES_PER_DAY - 1)
+        val base = startOfDay(nowMillis, timeZone)
+        for (offset in 0..BRIEFING_DAYS) {
+            val day = (base.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
+            val dayIso = isoOf(day)
+            val trigger = localMillis(dayIso, time, 0, timeZone) ?: continue
+            if (trigger <= nowMillis) continue
+            candidates.add(Candidate(trigger, BRIEFING_TITLE, briefingBody(data, dayIso)))
+        }
+    }
+
+    /** Text des Tagesbriefings wie `briefingBody` der Web-App (Termine, Aufgaben, Überfälliges, Klausur). */
+    fun briefingBody(data: UserData, dayIso: String): String {
+        val normalized = normalizeIsoDate(dayIso) ?: return ""
+        val cal = isoCalendar(normalized) ?: return ""
+        val weekdayIndex = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        val parts = ArrayList<String>()
+        parts.add("${WEEKDAY_LONG[weekdayIndex]}, ${germanDate(normalized)}")
+
+        val events = data.events
+            .filter { it.date == normalized && it.cancelled != true }
+            .sortedWith(compareBy<Event> { it.start }.thenBy { it.name })
+        if (events.isEmpty()) {
+            parts.add("Keine Termine")
+        } else {
+            val first = events.first()
+            val firstText = if (first.start in 0 until MINUTES_PER_DAY) {
+                " ab ${formatClock(first.start)} ${first.name.trim()}"
+            } else {
+                ""
+            }
+            parts.add("${events.size} ${if (events.size == 1) "Termin" else "Termine"}$firstText")
+        }
+
+        val open = data.todos.filter { !it.done }.mapNotNull { todo ->
+            val rawDue = todo.endDate?.trim()?.takeIf { it.isNotEmpty() }
+                ?: todo.date?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val due = normalizeIsoDate(rawDue) ?: return@mapNotNull null
+            todo to due
+        }
+        val todayTasks = open.filter { it.second == normalized }
+        parts.add(
+            if (todayTasks.isEmpty()) {
+                "Keine Aufgaben"
+            } else {
+                "${todayTasks.size} ${if (todayTasks.size == 1) "Aufgabe" else "Aufgaben"} offen"
+            },
+        )
+        val overdue = open.count { it.second < normalized }
+        if (overdue > 0) parts.add("$overdue überfällig")
+
+        val exam = open
+            .filter { it.first.type?.trim()?.lowercase(Locale.ROOT) == "klausur" && it.second >= normalized }
+            .sortedWith(compareBy<Pair<Todo, String>> { it.second }.thenBy { it.first.title })
+            .firstOrNull()
+        if (exam != null) {
+            val days = daysBetween(normalized, exam.second)
+            val label = when (days) {
+                0 -> "heute"
+                1 -> "morgen"
+                else -> "in $days Tagen"
+            }
+            val examTitle = exam.first.title.trim().ifEmpty { "Klausur" }
+            parts.add("$examTitle: $label")
+        }
+        return parts.joinToString(" · ").take(300)
+    }
+
+    private fun germanDate(iso: String): String {
+        val parts = iso.split("-")
+        return "${parts[2]}.${parts[1]}.${parts[0]}"
+    }
+
+    private fun daysBetween(fromIso: String, toIso: String): Int {
+        val from = isoCalendar(fromIso) ?: return 0
+        val to = isoCalendar(toIso) ?: return 0
+        val diff = to.timeInMillis - from.timeInMillis
+        return Math.round(diff / (24.0 * 60.0 * 60.0 * 1000.0)).toInt().coerceAtLeast(0)
+    }
+
+    private fun startOfDay(nowMillis: Long, timeZone: TimeZone): Calendar =
+        Calendar.getInstance(timeZone, Locale.GERMANY).apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
 
     private data class FristenItem(val dueIso: String, val title: String)
 
@@ -185,13 +410,7 @@ object ReminderLogic {
         if (open.isEmpty()) return
 
         val time = fristenMinutes.coerceIn(0, MINUTES_PER_DAY - 1)
-        val base = Calendar.getInstance(timeZone, Locale.GERMANY).apply {
-            timeInMillis = nowMillis
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val base = startOfDay(nowMillis, timeZone)
         for (offset in 0..7) {
             val day = (base.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
             val dayIso = isoOf(day)

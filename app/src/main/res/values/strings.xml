@@ -33,13 +33,22 @@
     <string name="tab_modules">Module</string>
     <string name="tab_settings">Einstellungen</string>
 
-    <string name="week_title">Woche</string>
+    <string name="week_title">Stundenplan</string>
     <string name="week_refresh">Daten aktualisieren</string>
     <string name="week_prev">Vorherige Woche</string>
     <string name="week_next">Nächste Woche</string>
     <string name="week_current">Aktuelle Woche</string>
     <string name="week_empty">Keine Termine in dieser Woche.</string>
     <string name="week_offline_cached">Offline – angezeigt wird der zuletzt gespeicherte Stand.</string>
+    <string name="week_mode_week">Woche</string>
+    <string name="week_mode_day">Tag</string>
+    <string name="week_density_compact">Kompakt</string>
+    <string name="week_density_normal">Normal</string>
+    <string name="week_density_large">Groß</string>
+    <string name="week_day_prev">Vorheriger Tag</string>
+    <string name="week_day_next">Nächster Tag</string>
+    <string name="week_day_current">Heute</string>
+    <string name="week_day_empty">Keine Termine an diesem Tag.</string>
 
     <string name="today_title">Heute</string>
     <string name="today_next_event">Nächster Termin</string>
@@ -204,6 +213,19 @@
     <string name="event_room_label">Raum</string>
     <string name="event_note_label">Kurze Notiz</string>
     <string name="event_cancelled_label">Diese Stunde fällt aus</string>
+    <string name="event_outage_open">Ausfall-Zeitraum eintragen</string>
+    <string name="event_outage_hint">Mehrere Termine dieser Vorlesung im Zeitraum als entfallen markieren oder wiederherstellen, z. B. bei Krankheit oder Urlaub.</string>
+    <string name="event_outage_dialog_title">Ausfall eintragen</string>
+    <string name="event_outage_subtitle">%1$s · %2$s–%3$s</string>
+    <string name="event_outage_mode_cancel">Fällt aus</string>
+    <string name="event_outage_mode_restore">Findet wieder statt</string>
+    <string name="event_outage_from">Von</string>
+    <string name="event_outage_to">Bis</string>
+    <string name="event_outage_range_hint">Standard ist nur dieser Tag. Für einen Zeitraum das „Bis“-Datum ändern: dann gilt es für alle Termine dieser Vorlesung im Zeitraum.</string>
+    <string name="event_outage_replacement_label">Ersatztermin (optional, nur bei „Fällt aus“)</string>
+    <string name="event_outage_replacement_date">Datum</string>
+    <string name="event_outage_replacement_time">Uhrzeit</string>
+    <string name="event_outage_apply">Übernehmen</string>
     <string name="event_save">Speichern</string>
     <string name="event_cancel">Abbrechen</string>
     <string name="event_not_found">Dieser Termin ist nicht mehr vorhanden.</string>

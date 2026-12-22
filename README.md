@@ -5,13 +5,13 @@ Native Android-App für den Studienplaner. Sie teilt die Daten mit der Web-App u
 ## Was die App kann
 
 - **Heute**: Termine und Aufgaben des Tages, nächster Termin, fällige Aufgaben
-- **Woche**: Wochenraster mit Terminen, Uhrzeiten an der Zeitachse, roter Jetzt-Linie, Räumen und Farben
+- **Woche**: Wochen- und Tagesansicht („Woche“/„Tag“) mit Wischen, Höhe der Stunden einstellbar („Kompakt“/„Normal“/„Groß“, geräteweise gespeichert), Raster mit Terminen, Uhrzeiten an der Zeitachse, roter Jetzt-Linie, Räumen und Farben
 - **Kalender**: Monatsansicht mit den Einträgen je Tag
 - **Module**: Noten, ECTS, Themen, Notizen, Wissenslücken und Links; Suche (Name, Dozent, Kürzel, Thema, Notiz), Filter nach Art und Status („Offene Leistungen“, „Benotet“) mit „Zurücksetzen“ und Notenziel (`settings.gradeGoal`) mit Anzeige, was noch nötig ist
 - **Lerncoach**: fällige Karten abfragen und wiederholen (Frage, Antwort, „Gewusst“/„Nochmal“ mit Warteschlange), Themen je Modul mit Fortschritt, offene Wissenslücken sowie Statistik mit Wiederholungen, Trefferquote und 14-Tage-Verlauf
 - **KI-Chat**: Chat mit dem Assistenten über die Supabase-Funktion `ki-chat`; der Verlauf liegt in `ki_chat` und wird mit der Web-App geteilt
 - **Mensa**: Speiseplan der Woche über die Supabase-Funktion `mensa`, mit Preisen, Kennzeichnungen und Allergenen; die zuletzt geladene Woche bleibt offline lesbar
-- **Aufgaben und Termine**: anlegen, bearbeiten, als entfallen markieren, abhaken und löschen
+- **Aufgaben und Termine**: anlegen, bearbeiten, als entfallen markieren, Ausfall-Zeitraum je Vorlesung (Von/Bis, optional Ersatztermin) eintragen und zurücknehmen, abhaken und löschen
 - **Papierkorb**: Gelöschtes wiederherstellen oder endgültig löschen
 - **Erinnerungen**: lokale Benachrichtigungen für Termine und Aufgaben, Modul-Erinnerungen und Fristen am Morgen mit den Einstellungen der Web-App
 - **Entfällt**: Termine als ausgefallen markieren; sie erscheinen wie im Web durchgestrichen und werden mit der Web-App geteilt

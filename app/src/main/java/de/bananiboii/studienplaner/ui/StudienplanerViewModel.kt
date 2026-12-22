@@ -9,6 +9,7 @@ import de.bananiboii.studienplaner.data.AuthException
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthRepository
 import de.bananiboii.studienplaner.data.AuthSession
+import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.KI_CHAT_MAX_TEXT_LENGTH
@@ -256,6 +257,19 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
                 UserDataEdits.upsertEvent(doc, event, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Trägt einen Ausfall-Zeitraum für eine Vorlesung ein oder nimmt ihn zurück (wie im Web). */
+    fun applyCancelRange(eventId: String, edit: CancelRangeEdit) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.applyCancelRange(doc, eventId, edit, now)
             } ?: return@launch
             if (!showLocalChange(session, saved)) return@launch
             loadData(session, force = false)

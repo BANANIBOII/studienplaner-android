@@ -54,6 +54,17 @@ data class WeekSchedule(
     val hasEvents: Boolean,
 )
 
+/** Angaben für die Tagesansicht: gewählter Tag, zugehörige Woche und Umschlag zur Wochenansicht. */
+data class DayInfo(
+    val day: WeekDayInfo,
+    val weekNumber: Int,
+    val weekOffset: Int,
+    val title: String,
+    val dateLabel: String,
+) {
+    val weekLabel: String get() = "KW $weekNumber"
+}
+
 /**
  * Reine Rechenlogik für die Wochenansicht (ohne Compose und ohne Android-Klassen).
  * Termine sind wie in der Web-App Minuten seit Mitternacht; `name` ist der Modulname,
@@ -63,7 +74,11 @@ object WeekLogic {
     const val DEFAULT_START_MIN = 7 * 60
     const val DEFAULT_END_MIN = 20 * 60
     const val FALLBACK_COLOR = 0xFF64748BL
+
+    /** Kürzeste Höhe eines Termins in „Minuten“ Anteil (wie bisher 52), mit der Dichte skaliert. */
+    const val MIN_EVENT_MINUTES = 52
     val WEEKDAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+    val WEEKDAY_LONG = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 
     private fun calendarAtNoon(millis: Long, timeZone: TimeZone): Calendar {
         val cal = Calendar.getInstance(timeZone, Locale.GERMANY)
@@ -145,6 +160,49 @@ object WeekLogic {
     fun formatTime(minutes: Int): String {
         val clamped = minutes.coerceIn(0, 24 * 60)
         return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
+    }
+
+    /** Datum eines Tages als `TT.MM.JJJJ`. */
+    fun formatDayDate(day: WeekDayInfo): String =
+        String.format(Locale.US, "%02d.%02d.%04d", day.dayOfMonth, day.month, day.year)
+
+    /** Überschrift der Tagesansicht, z. B. `Dienstag, 22.12.`. */
+    fun formatDayTitle(day: WeekDayInfo): String =
+        String.format(
+            Locale.US,
+            "%s, %02d.%02d.",
+            WEEKDAY_LONG[day.weekdayIndex.coerceIn(0, WEEKDAY_LONG.size - 1)],
+            day.dayOfMonth,
+            day.month,
+        )
+
+    /** Tagesansicht: Tag relativ zu heute (`dayOffset`), KW und Wochen-Abstand für den Umschlag. */
+    fun dayInfo(todayMillis: Long, dayOffset: Int, timeZone: TimeZone = TimeZone.getDefault()): DayInfo {
+        val dayMillis = addDays(todayMillis, dayOffset, timeZone)
+        val monday = mondayOf(dayMillis, timeZone)
+        val todayMonday = mondayOf(todayMillis, timeZone)
+        val weekOffset = Math.round((monday - todayMonday) / (7.0 * 86_400_000.0)).toInt()
+        val cal = calendarAtNoon(dayMillis, timeZone)
+        val iso = isoDate(dayMillis, timeZone)
+        val weekdayIndex = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        val weekCal = calendarAtNoon(monday, timeZone)
+        weekCal.firstDayOfWeek = Calendar.MONDAY
+        weekCal.minimalDaysInFirstWeek = 4
+        val day = WeekDayInfo(
+            iso = iso,
+            weekdayIndex = weekdayIndex,
+            dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+            month = cal.get(Calendar.MONTH) + 1,
+            year = cal.get(Calendar.YEAR),
+            isToday = iso == isoDate(todayMillis, timeZone),
+        )
+        return DayInfo(
+            day = day,
+            weekNumber = weekCal.get(Calendar.WEEK_OF_YEAR),
+            weekOffset = weekOffset,
+            title = formatDayTitle(day),
+            dateLabel = formatDayDate(day),
+        )
     }
 
     /** Uhrzeit als Minuten seit Mitternacht in der angegebenen Zeitzone. */
@@ -272,6 +330,17 @@ object WeekLogic {
         return result
     }
 
+    /** Höhe des Rasters in dp bei der gewählten Stundenhöhe (z. B. 48, 60 oder 84 dp pro Stunde). */
+    fun gridHeightDp(range: GridRange, hourHeightDp: Int): Float =
+        (range.endMin - range.startMin).coerceAtLeast(0) / 60f * hourHeightDp
+
+    /** Senkrechte Position in dp ab Rasterbeginn für eine Uhrzeit in Minuten seit Mitternacht. */
+    fun yDp(minute: Int, range: GridRange, hourHeightDp: Int): Float =
+        (minute - range.startMin) / 60f * hourHeightDp
+
+    /** Mindesthöhe eines Termins in dp, damit kurze Termine lesbar bleiben (mit der Dichte skaliert). */
+    fun minEventHeightDp(hourHeightDp: Int): Float = hourHeightDp * MIN_EVENT_MINUTES / 60f
+
     fun scheduleForWeek(
         data: UserData,
         todayMillis: Long,
@@ -291,6 +360,19 @@ object WeekLogic {
             range = range,
             hasEvents = days.any { it.events.isNotEmpty() },
         )
+    }
+
+    /** Termine eines einzelnen Tages relativ zu heute (für die Tagesansicht). */
+    fun scheduleForDay(
+        data: UserData,
+        todayMillis: Long,
+        dayOffset: Int,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): DaySchedule {
+        val info = dayInfo(todayMillis, dayOffset, timeZone).day
+        val range = gridRange(data.events)
+        val dayEvents = data.events.filter { it.date == info.iso }
+        return DaySchedule(info = info, events = layoutDay(dayEvents, data.modules, range))
     }
 
     private data class ClippedEvent(val event: Event, val start: Int, val end: Int)

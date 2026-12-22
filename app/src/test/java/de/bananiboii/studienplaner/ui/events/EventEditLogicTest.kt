@@ -254,4 +254,56 @@ class EventEditLogicTest {
         val now = millis(2026, 12, 22, 23, 30)
         assertEquals("2026-12-22", EventEditLogic.todayIso(now, utc))
     }
+
+    @Test
+    fun validateCancelRangeDefaultsToEventDayAndSwapsReversedDates() {
+        val event = Event(id = "e1", name = "Mathe", date = "2026-12-22", start = 8 * 60, end = 9 * 60 + 30)
+
+        val sameDay = EventEditLogic.validateCancelRange(event, true, "", "", "", "")
+        assertFalse(sameDay.errors.hasErrors)
+        val draft = sameDay.draft!!
+        assertTrue(draft.cancel)
+        assertEquals("2026-12-22", draft.vonIso)
+        assertEquals("2026-12-22", draft.bisIso)
+        assertNull(draft.ersatzDatumIso)
+        assertNull(draft.ersatzUhrzeitMin)
+
+        val reversed = EventEditLogic.validateCancelRange(event, true, "10.01.2027", "05.01.2027", "", "")
+        assertFalse(reversed.errors.hasErrors)
+        assertEquals("2027-01-05", reversed.draft!!.vonIso)
+        assertEquals("2027-01-10", reversed.draft!!.bisIso)
+
+        val restore = EventEditLogic.validateCancelRange(event, false, "22.12.2026", "31.12.2026", "", "")
+        assertFalse(restore.errors.hasErrors)
+        assertFalse(restore.draft!!.cancel)
+        assertEquals("2026-12-22", restore.draft!!.vonIso)
+        assertEquals("2026-12-31", restore.draft!!.bisIso)
+    }
+
+    @Test
+    fun validateCancelRangeAcceptsOptionalReplacementAndReportsInvalidFields() {
+        val event = Event(id = "e1", name = "Mathe", date = "2026-12-22", start = 8 * 60, end = 9 * 60 + 30)
+
+        val withReplacement = EventEditLogic.validateCancelRange(event, true, "22.12.2026", "23.12.2026", "12.01.2027", "10:00")
+        assertFalse(withReplacement.errors.hasErrors)
+        assertEquals("2027-01-12", withReplacement.draft!!.ersatzDatumIso)
+        assertEquals(10 * 60, withReplacement.draft!!.ersatzUhrzeitMin)
+
+        val dateOnly = EventEditLogic.validateCancelRange(event, true, "", "", "12.01.2027", "")
+        assertFalse(dateOnly.errors.hasErrors)
+        assertEquals("2027-01-12", dateOnly.draft!!.ersatzDatumIso)
+        assertNull(dateOnly.draft!!.ersatzUhrzeitMin)
+
+        val invalid = EventEditLogic.validateCancelRange(event, true, "31.02.2027", "kein Datum", "31.02.2027", "25:00")
+        assertNull(invalid.draft)
+        assertTrue(invalid.errors.von)
+        assertTrue(invalid.errors.bis)
+        assertTrue(invalid.errors.ersatzDatum)
+        assertTrue(invalid.errors.ersatzUhrzeit)
+
+        val restoreIgnoresReplacement = EventEditLogic.validateCancelRange(event, false, "22.12.2026", "23.12.2026", "31.02.2027", "25:00")
+        assertFalse(restoreIgnoresReplacement.errors.hasErrors)
+        assertNull(restoreIgnoresReplacement.draft!!.ersatzDatumIso)
+        assertNull(restoreIgnoresReplacement.draft!!.ersatzUhrzeitMin)
+    }
 }

@@ -1,5 +1,6 @@
 package de.bananiboii.studienplaner.ui.events
 
+import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.ui.week.WeekLogic
@@ -30,6 +31,20 @@ data class EventFormErrors(
 data class EventValidation(
     val draft: EventDraft?,
     val errors: EventFormErrors,
+)
+
+data class CancelRangeErrors(
+    val von: Boolean = false,
+    val bis: Boolean = false,
+    val ersatzDatum: Boolean = false,
+    val ersatzUhrzeit: Boolean = false,
+) {
+    val hasErrors: Boolean get() = von || bis || ersatzDatum || ersatzUhrzeit
+}
+
+data class CancelRangeValidation(
+    val draft: CancelRangeEdit?,
+    val errors: CancelRangeErrors,
 )
 
 /**
@@ -189,4 +204,48 @@ object EventEditLogic {
     }
 
     fun newEventId(): String = "evt-${UUID.randomUUID()}"
+
+    /**
+     * Prüft die Eingaben für „Ausfall eintragen“ wie im Dialog der Web-App: Von/Bis (leer = Tag des
+     * Termins), umgekehrte Reihenfolge wird getauscht, Ersatztermin nur bei „Fällt aus“ und optional.
+     */
+    fun validateCancelRange(
+        event: Event,
+        cancel: Boolean,
+        vonText: String,
+        bisText: String,
+        ersatzDatumText: String,
+        ersatzUhrzeitText: String,
+    ): CancelRangeValidation {
+        val vonRaw = vonText.trim().ifEmpty { event.date }
+        val bisRaw = bisText.trim().ifEmpty { vonRaw }
+        val vonIso = parseDate(vonRaw)
+        val bisIso = parseDate(bisRaw)
+        var ersatzDatum: String? = null
+        var ersatzUhrzeit: Int? = null
+        val ersatzDatumError = cancel && ersatzDatumText.isNotBlank() &&
+            parseDate(ersatzDatumText).also { ersatzDatum = it } == null
+        val ersatzUhrzeitError = cancel && ersatzUhrzeitText.isNotBlank() &&
+            parseTime(ersatzUhrzeitText).also { ersatzUhrzeit = it } == null
+        val errors = CancelRangeErrors(
+            von = vonIso == null,
+            bis = bisIso == null,
+            ersatzDatum = ersatzDatumError,
+            ersatzUhrzeit = ersatzUhrzeitError,
+        )
+        if (errors.hasErrors) return CancelRangeValidation(draft = null, errors = errors)
+        val first = vonIso!!
+        val last = bisIso!!
+        val (von, bis) = if (last < first) last to first else first to last
+        return CancelRangeValidation(
+            draft = CancelRangeEdit(
+                cancel = cancel,
+                vonIso = von,
+                bisIso = bis,
+                ersatzDatumIso = ersatzDatum,
+                ersatzUhrzeitMin = ersatzUhrzeit,
+            ),
+            errors = errors,
+        )
+    }
 }

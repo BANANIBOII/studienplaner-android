@@ -162,6 +162,157 @@ class UserDataEditsTest {
     }
 
     @Test
+    fun applyCancelRangeMarksOnlyEventsOfLectureInRangeAsCancelledAndKeepsAll() {
+        val now = utcMillis(2026, 12, 23, 9, 0)
+        val reminder = EventReminder(id = "r1", before = 15, title = "Mathe")
+        val events = listOf(
+            Event(id = "e1", name = "Mathe", date = "2026-12-21", start = 480, end = 570, cancelled = null),
+            Event(
+                id = "e2",
+                name = "Mathe",
+                date = "2026-12-22",
+                start = 480,
+                end = 570,
+                room = "A1",
+                desc = "Notiz",
+                topicId = "t1",
+                short = "MA",
+                dozent = "Dr. X",
+                reminders = listOf(reminder),
+            ),
+            Event(id = "e3", name = "Mathe", date = "2026-12-23", start = 600, end = 690, cancelled = false),
+            Event(id = "e4", name = "Mathe", date = "2026-12-24", start = 480, end = 570),
+            Event(id = "e5", name = "Physik", date = "2026-12-22", start = 480, end = 570),
+        )
+        val data = UserData(events = events, updatedAt = 100L)
+
+        val updated = UserDataEdits.applyCancelRange(
+            data,
+            eventId = "e2",
+            edit = CancelRangeEdit(cancel = true, vonIso = "2026-12-22", bisIso = "2026-12-23"),
+            nowMillis = now,
+            newId = "evt-neu",
+        )
+
+        assertEquals(now, updated.updatedAt)
+        assertEquals(5, updated.events.size)
+        assertEquals(listOf("e1", "e2", "e3", "e4", "e5"), updated.events.map { it.id })
+        assertNull(updated.events.first { it.id == "e1" }.cancelled)
+        val e2 = updated.events.first { it.id == "e2" }
+        assertEquals(true, e2.cancelled)
+        assertEquals("A1", e2.room)
+        assertEquals("Notiz", e2.desc)
+        assertEquals("t1", e2.topicId)
+        assertEquals("MA", e2.short)
+        assertEquals("Dr. X", e2.dozent)
+        assertEquals(listOf(reminder), e2.reminders)
+        assertEquals(true, updated.events.first { it.id == "e3" }.cancelled)
+        assertNull(updated.events.first { it.id == "e4" }.cancelled)
+        assertNull(updated.events.first { it.id == "e5" }.cancelled)
+    }
+
+    @Test
+    fun applyCancelRangeSwapsReversedDatesAndRestoreSetsCancelledFalse() {
+        val now = utcMillis(2026, 12, 23, 9, 0)
+        val data = UserData(
+            events = listOf(
+                Event(id = "e1", name = "Mathe", date = "2026-12-21", start = 480, end = 570, cancelled = true),
+                Event(id = "e2", name = "Mathe", date = "2026-12-22", start = 480, end = 570, cancelled = false),
+                Event(id = "e3", name = "Mathe", date = "2026-12-25", start = 480, end = 570, cancelled = null),
+            ),
+            updatedAt = 100L,
+        )
+
+        val cancelled = UserDataEdits.applyCancelRange(
+            data,
+            eventId = "e1",
+            edit = CancelRangeEdit(cancel = true, vonIso = "2026-12-23", bisIso = "2026-12-21"),
+            nowMillis = now,
+        )
+        assertEquals(true, cancelled.events.first { it.id == "e1" }.cancelled)
+        assertEquals(true, cancelled.events.first { it.id == "e2" }.cancelled)
+        assertNull(cancelled.events.first { it.id == "e3" }.cancelled)
+
+        val restored = UserDataEdits.applyCancelRange(
+            cancelled,
+            eventId = "e1",
+            edit = CancelRangeEdit(cancel = false, vonIso = "2026-12-21", bisIso = "2026-12-22"),
+            nowMillis = now + 1000,
+        )
+        assertEquals(now + 1000, restored.updatedAt)
+        assertEquals(false, restored.events.first { it.id == "e1" }.cancelled)
+        assertEquals(false, restored.events.first { it.id == "e2" }.cancelled)
+        assertNull(restored.events.first { it.id == "e3" }.cancelled)
+    }
+
+    @Test
+    fun applyCancelRangeAddsReplacementLikeWebAndSkipsWhenNothingChanges() {
+        val now = utcMillis(2026, 12, 23, 9, 0)
+        val template = Event(
+            id = "e2",
+            name = "Mathe",
+            date = "2026-12-22",
+            start = 480,
+            end = 570,
+            room = "A1",
+            topicId = "t1",
+            cancelled = null,
+        )
+        val data = UserData(events = listOf(template), updatedAt = 100L)
+
+        val withTime = UserDataEdits.applyCancelRange(
+            data,
+            eventId = "e2",
+            edit = CancelRangeEdit(
+                cancel = true,
+                vonIso = "2026-12-22",
+                bisIso = "2026-12-23",
+                ersatzDatumIso = "2027-01-12",
+                ersatzUhrzeitMin = 10 * 60,
+            ),
+            nowMillis = now,
+            newId = "evt-ersatz",
+        )
+        assertEquals(listOf("e2", "evt-ersatz"), withTime.events.map { it.id })
+        assertEquals(true, withTime.events[0].cancelled)
+        val replacement = withTime.events[1]
+        assertEquals("Mathe", replacement.name)
+        assertEquals("2027-01-12", replacement.date)
+        assertEquals(10 * 60, replacement.start)
+        assertEquals(10 * 60 + 90, replacement.end)
+        assertEquals(false, replacement.cancelled)
+        assertEquals("A1", replacement.room)
+        assertEquals("t1", replacement.topicId)
+
+        val cancelledOnly = UserDataEdits.applyCancelRange(
+            data,
+            eventId = "e2",
+            edit = CancelRangeEdit(cancel = true, vonIso = "2026-12-22", bisIso = "2026-12-22", ersatzDatumIso = "2027-01-12"),
+            nowMillis = now,
+            newId = "evt-ersatz2",
+        )
+        assertEquals(480, cancelledOnly.events[1].start)
+        assertEquals(570, cancelledOnly.events[1].end)
+
+        val unchangedRestore = UserDataEdits.applyCancelRange(
+            data,
+            eventId = "e2",
+            edit = CancelRangeEdit(cancel = false, vonIso = "2027-02-01", bisIso = "2027-02-02"),
+            nowMillis = now,
+        )
+        assertSame(data, unchangedRestore)
+        assertSame(
+            data,
+            UserDataEdits.applyCancelRange(
+                data,
+                eventId = "fehlt",
+                edit = CancelRangeEdit(cancel = true, vonIso = "2026-12-22", bisIso = "2026-12-23"),
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
     fun upsertTodoAddsNewTodoAndEditsExistingWithoutLosingFields() {
         val now = utcMillis(2026, 12, 22, 12, 0)
         val existing = todo("t1", done = true).copy(

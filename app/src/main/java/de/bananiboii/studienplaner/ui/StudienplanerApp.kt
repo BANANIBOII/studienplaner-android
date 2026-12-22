@@ -43,6 +43,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.AuthFailure
+import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
@@ -388,6 +389,11 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         eventEditorOpen = false
                                         editingEventId = null
                                     },
+                                    onApplyCancelRange = { eventId, edit ->
+                                        appViewModel.applyCancelRange(eventId, edit)
+                                        eventEditorOpen = false
+                                        editingEventId = null
+                                    },
                                     onSaveTodo = { todo ->
                                         appViewModel.saveTodo(todo)
                                         todoEditorOpen = false
@@ -514,6 +520,7 @@ private fun DataContent(
     onNewTodo: () -> Unit,
     onSaveEvent: (Event) -> Unit,
     onDeleteEvent: (String) -> Unit,
+    onApplyCancelRange: (String, CancelRangeEdit) -> Unit,
     onSaveTodo: (Todo) -> Unit,
     onDeleteTodo: (String) -> Unit,
     calendarOpen: Boolean,
@@ -564,6 +571,7 @@ private fun DataContent(
                     modules = doc.modules,
                     onSave = onSaveEvent,
                     onDelete = onDeleteEvent,
+                    onApplyCancelRange = onApplyCancelRange,
                     onBack = onCloseEventEditor,
                     modifier = Modifier.fillMaxSize(),
                 )

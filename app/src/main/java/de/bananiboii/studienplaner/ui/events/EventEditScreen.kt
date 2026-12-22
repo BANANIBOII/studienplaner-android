@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.ui.components.AppIcon
@@ -44,7 +47,9 @@ import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.EditorActionRow
 import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
 import de.bananiboii.studienplaner.ui.components.NotFoundScreen
+import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
+import de.bananiboii.studienplaner.ui.week.WeekLogic
 
 /**
  * Formular zum Anlegen und Ändern eines Termins (nur diese Felder: Fachtag, Von/Bis, Raum,
@@ -57,6 +62,7 @@ fun EventEditScreen(
     modules: Map<String, Module>,
     onSave: (Event) -> Unit,
     onDelete: (String) -> Unit,
+    onApplyCancelRange: (String, CancelRangeEdit) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -96,6 +102,7 @@ fun EventEditScreen(
     var roomText by rememberSaveable { mutableStateOf(existing?.room.orEmpty()) }
     var noteText by rememberSaveable { mutableStateOf(existing?.desc.orEmpty()) }
     var cancelled by rememberSaveable { mutableStateOf(existing?.cancelled == true) }
+    var outageOpen by rememberSaveable { mutableStateOf(false) }
     var errors by remember { mutableStateOf(EventFormErrors()) }
     var subjectMenuOpen by remember { mutableStateOf(false) }
 
@@ -293,6 +300,25 @@ fun EventEditScreen(
                 )
             }
 
+            if (existing != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(
+                        onClick = { outageOpen = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.event_outage_open))
+                    }
+                    Text(
+                        text = stringResource(R.string.event_outage_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             OutlinedTextField(
                 value = roomText,
                 onValueChange = {
@@ -328,5 +354,197 @@ fun EventEditScreen(
             }
         }
     }
+
+    if (outageOpen && existing != null) {
+        OutageDialog(
+            event = existing,
+            onDismiss = { outageOpen = false },
+            onApply = { edit ->
+                outageOpen = false
+                onApplyCancelRange(existing.id, edit)
+            },
+        )
+    }
+}
+
+/** Dialog „Ausfall eintragen“ wie in der Web-App: Von/Bis, Aktion und optional ein Ersatztermin. */
+@Composable
+private fun OutageDialog(
+    event: Event,
+    onDismiss: () -> Unit,
+    onApply: (CancelRangeEdit) -> Unit,
+) {
+    var cancel by remember { mutableStateOf(true) }
+    var vonText by remember { mutableStateOf(EventEditLogic.formatDateForInput(event.date)) }
+    var bisText by remember { mutableStateOf(EventEditLogic.formatDateForInput(event.date)) }
+    var ersatzDatumText by remember { mutableStateOf("") }
+    var ersatzUhrzeitText by remember { mutableStateOf("") }
+    var errors by remember { mutableStateOf(CancelRangeErrors()) }
+
+    fun clearErrors() {
+        if (errors.hasErrors) errors = CancelRangeErrors()
+    }
+
+    val apply: () -> Unit = {
+        val validation = EventEditLogic.validateCancelRange(
+            event = event,
+            cancel = cancel,
+            vonText = vonText,
+            bisText = bisText,
+            ersatzDatumText = ersatzDatumText,
+            ersatzUhrzeitText = ersatzUhrzeitText,
+        )
+        errors = validation.errors
+        validation.draft?.let(onApply)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.event_outage_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.event_outage_subtitle,
+                        event.name,
+                        WeekLogic.formatTime(event.start),
+                        WeekLogic.formatTime(event.end),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SegmentedOptionRow(
+                    options = listOf(true, false),
+                    selected = cancel,
+                    onSelect = { chosen ->
+                        cancel = chosen
+                        clearErrors()
+                    },
+                    label = { chosen ->
+                        stringResource(
+                            if (chosen) R.string.event_outage_mode_cancel else R.string.event_outage_mode_restore,
+                        )
+                    },
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedTextField(
+                            value = vonText,
+                            onValueChange = {
+                                vonText = it
+                                clearErrors()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.event_outage_from)) },
+                            placeholder = { Text(stringResource(R.string.event_date_hint)) },
+                            isError = errors.von,
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                        if (errors.von) {
+                            Text(
+                                text = stringResource(R.string.event_date_error),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedTextField(
+                            value = bisText,
+                            onValueChange = {
+                                bisText = it
+                                clearErrors()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.event_outage_to)) },
+                            placeholder = { Text(stringResource(R.string.event_date_hint)) },
+                            isError = errors.bis,
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                        if (errors.bis) {
+                            Text(
+                                text = stringResource(R.string.event_date_error),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.event_outage_range_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (cancel) {
+                    Text(
+                        text = stringResource(R.string.event_outage_replacement_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedTextField(
+                                value = ersatzDatumText,
+                                onValueChange = {
+                                    ersatzDatumText = it
+                                    clearErrors()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.event_outage_replacement_date)) },
+                                placeholder = { Text(stringResource(R.string.event_date_hint)) },
+                                isError = errors.ersatzDatum,
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.medium,
+                            )
+                            if (errors.ersatzDatum) {
+                                Text(
+                                    text = stringResource(R.string.event_date_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedTextField(
+                                value = ersatzUhrzeitText,
+                                onValueChange = {
+                                    ersatzUhrzeitText = it
+                                    clearErrors()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.event_outage_replacement_time)) },
+                                placeholder = { Text(stringResource(R.string.event_time_hint)) },
+                                isError = errors.ersatzUhrzeit,
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.medium,
+                            )
+                            if (errors.ersatzUhrzeit) {
+                                Text(
+                                    text = stringResource(R.string.event_time_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = apply) {
+                Text(stringResource(R.string.event_outage_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.event_cancel))
+            }
+        },
+    )
 }
 

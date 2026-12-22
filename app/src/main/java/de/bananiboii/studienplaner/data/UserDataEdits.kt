@@ -6,6 +6,18 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
+ * Eingaben für „Ausfall eintragen“ wie im Dialog der Web-App: Zeitraum [vonIso, bisIso]
+ * (einschließlich), Aktion und optional ein Ersatztermin (nur bei „Fällt aus“).
+ */
+data class CancelRangeEdit(
+    val cancel: Boolean,
+    val vonIso: String,
+    val bisIso: String,
+    val ersatzDatumIso: String? = null,
+    val ersatzUhrzeitMin: Int? = null,
+)
+
+/**
  * Reine Änderungen am Dokument: To-Dos, Termine und Module abhaken/anlegen/ändern,
  * Modulinhalte (Notizen, Themen, Wissenslücken, Links) bearbeiten, Löschen in den Papierkorb,
  * Wiederherstellen und endgültig löschen. Unbekannte Felder und nicht bearbeitete Felder bleiben erhalten.
@@ -34,6 +46,53 @@ object UserDataEdits {
         } else {
             data.events + event
         }
+        return data.copy(events = events, updatedAt = nowMillis)
+    }
+
+    /**
+     * Trägt einen Ausfall-Zeitraum ein wie die Web-App (`cancelrange`) oder nimmt ihn zurück.
+     * Alle Termine derselben Vorlesung (`name`) mit Datum zwischen `von` und `bis` (einschließlich)
+     * bekommen `cancelled = true` bzw. bei „Findet wieder statt“ `cancelled = false`. Die Termine
+     * bleiben erhalten und werden nicht gelöscht. Bei „Fällt aus“ entsteht wie im Web optional
+     * ein Ersatztermin als Kopie des Termins mit neuer `id`, neuem Datum und optional neuer Startzeit.
+     */
+    fun applyCancelRange(
+        data: UserData,
+        eventId: String,
+        edit: CancelRangeEdit,
+        nowMillis: Long,
+        newId: String = "evt-${UUID.randomUUID()}",
+    ): UserData {
+        val template = data.events.firstOrNull { it.id == eventId } ?: return data
+        val von = if (edit.bisIso < edit.vonIso) edit.bisIso else edit.vonIso
+        val bis = if (edit.bisIso < edit.vonIso) edit.vonIso else edit.bisIso
+        val target = edit.cancel
+        var changed = false
+        val events = data.events.map { event ->
+            if (event.name != template.name) return@map event
+            if (event.date.isBlank() || event.date < von || event.date > bis) return@map event
+            if (event.cancelled == target) return@map event
+            changed = true
+            event.copy(cancelled = target)
+        }.toMutableList()
+        if (edit.cancel) {
+            val ersatz = edit.ersatzDatumIso?.trim()?.takeIf { it.isNotEmpty() }
+            if (ersatz != null) {
+                val start = edit.ersatzUhrzeitMin ?: template.start
+                val duration = (template.end - template.start).coerceAtLeast(0)
+                events.add(
+                    template.copy(
+                        id = newId,
+                        date = ersatz,
+                        start = start,
+                        end = start + duration,
+                        cancelled = false,
+                    ),
+                )
+                changed = true
+            }
+        }
+        if (!changed) return data
         return data.copy(events = events, updatedAt = nowMillis)
     }
 

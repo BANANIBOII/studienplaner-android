@@ -268,4 +268,93 @@ class WeekLogicTest {
     fun minutesOfDayUsesLocalTime() {
         assertEquals(12 * 60, WeekLogic.minutesOfDay(millis(2026, 12, 22), utc))
     }
+
+    @Test
+    fun dayInfoReturnsWeekdayWeekNumberOffsetAndTitle() {
+        val today = millis(2026, 12, 22)
+
+        val tuesday = WeekLogic.dayInfo(today, 0, utc)
+        assertEquals("2026-12-22", tuesday.day.iso)
+        assertEquals(1, tuesday.day.weekdayIndex)
+        assertTrue(tuesday.day.isToday)
+        assertEquals("Dienstag, 22.12.", tuesday.title)
+        assertEquals("22.12.2026", tuesday.dateLabel)
+        assertEquals(52, tuesday.weekNumber)
+        assertEquals("KW 52", tuesday.weekLabel)
+        assertEquals(0, tuesday.weekOffset)
+
+        val friday = WeekLogic.dayInfo(today, 3, utc)
+        assertEquals("2026-12-25", friday.day.iso)
+        assertEquals(4, friday.day.weekdayIndex)
+        assertFalse(friday.day.isToday)
+        assertEquals("Freitag, 25.12.", friday.title)
+        assertEquals(0, friday.weekOffset)
+
+        val mondayBefore = WeekLogic.dayInfo(today, -1, utc)
+        assertEquals("2026-12-21", mondayBefore.day.iso)
+        assertEquals(0, mondayBefore.day.weekdayIndex)
+        assertEquals("Montag, 21.12.", mondayBefore.title)
+        assertEquals(0, mondayBefore.weekOffset)
+
+        val nextWeek = WeekLogic.dayInfo(today, 7, utc)
+        assertEquals("2026-12-29", nextWeek.day.iso)
+        assertEquals(1, nextWeek.weekOffset)
+        assertEquals(53, nextWeek.weekNumber)
+        assertEquals("Dienstag, 29.12.", nextWeek.title)
+
+        val inTwoWeeks = WeekLogic.dayInfo(today, 14, utc)
+        assertEquals("2027-01-05", inTwoWeeks.day.iso)
+        assertEquals(2, inTwoWeeks.weekOffset)
+        assertEquals(1, inTwoWeeks.weekNumber)
+
+        val weekBefore = WeekLogic.dayInfo(today, -8, utc)
+        assertEquals("2026-12-14", weekBefore.day.iso)
+        assertEquals(-1, weekBefore.weekOffset)
+    }
+
+    @Test
+    fun scheduleForDayShowsOnlyThatDayAndKeepsCancelledFlag() {
+        val today = millis(2026, 12, 22)
+        val data = UserData(
+            events = listOf(
+                event("mon", date = "2026-12-21"),
+                event("tue", date = "2026-12-22", cancelled = true),
+                event("wed", date = "2026-12-23"),
+            ),
+        )
+
+        val day = WeekLogic.scheduleForDay(data, today, 0, utc)
+        assertEquals("2026-12-22", day.info.iso)
+        assertTrue(day.info.isToday)
+        assertEquals(listOf("tue"), day.events.map { it.id })
+        assertTrue(day.events.single().cancelled)
+
+        val previous = WeekLogic.scheduleForDay(data, today, -1, utc)
+        assertEquals("2026-12-21", previous.info.iso)
+        assertEquals(listOf("mon"), previous.events.map { it.id })
+        assertFalse(previous.events.single().cancelled)
+
+        val empty = WeekLogic.scheduleForDay(data, today, 5, utc)
+        assertEquals("2026-12-27", empty.info.iso)
+        assertTrue(empty.events.isEmpty())
+    }
+
+    @Test
+    fun gridHeightAndPositionsScaleWithDensity() {
+        val range = GridRange(7 * 60, 20 * 60)
+
+        assertEquals(780f, WeekLogic.gridHeightDp(range, 60), 0.001f)
+        assertEquals(624f, WeekLogic.gridHeightDp(range, 48), 0.001f)
+        assertEquals(1092f, WeekLogic.gridHeightDp(range, 84), 0.001f)
+
+        assertEquals(0f, WeekLogic.yDp(7 * 60, range, 60), 0.001f)
+        assertEquals(60f, WeekLogic.yDp(8 * 60, range, 60), 0.001f)
+        assertEquals(48f, WeekLogic.yDp(8 * 60, range, 48), 0.001f)
+        assertEquals(84f, WeekLogic.yDp(8 * 60, range, 84), 0.001f)
+        assertEquals(30f, WeekLogic.yDp(7 * 60 + 30, range, 60), 0.001f)
+
+        assertEquals(52f, WeekLogic.minEventHeightDp(60), 0.001f)
+        assertEquals(41.6f, WeekLogic.minEventHeightDp(48), 0.001f)
+        assertEquals(72.8f, WeekLogic.minEventHeightDp(84), 0.001f)
+    }
 }

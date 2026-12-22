@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -511,12 +512,13 @@ fun DashCardDialog(
                                             onClick = { onAddSection(sectionId) },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         ) {
                                             Text(
                                                 text = cardLabel(sectionId, emptyMap()),
                                                 fontSize = 13.sp,
-                                                maxLines = 1,
+                                                maxLines = 2,
+                                                textAlign = TextAlign.Center,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
@@ -661,6 +663,11 @@ fun cardLabel(id: String, cardTitles: Map<String, String>): String = when (id) {
     TodayLogic.SECTION_COUNT -> stringResource(R.string.dash_card_countdown)
     TodayLogic.SECTION_NEXT -> stringResource(R.string.dash_card_next_deadline)
     TodayLogic.SECTION_COACH -> stringResource(R.string.tab_lerncoach)
+    TodayLogic.SECTION_READY -> stringResource(R.string.dash_card_ready_label)
+    TodayLogic.SECTION_MENSA -> stringResource(R.string.mensa_title)
+    TodayLogic.SECTION_RUECK -> stringResource(R.string.dash_rueck_title)
+    TodayLogic.SECTION_LINKS -> stringResource(R.string.module_links_title)
+    TodayLogic.SECTION_MORE -> stringResource(R.string.dash_card_more)
     else -> if (TodayLogic.isCustomCardId(id)) {
         val cardId = id.removePrefix(TodayLogic.CARD_PREFIX)
         cardTitles[cardId]?.takeIf { it.isNotBlank() } ?: stringResource(R.string.dash_card_own)

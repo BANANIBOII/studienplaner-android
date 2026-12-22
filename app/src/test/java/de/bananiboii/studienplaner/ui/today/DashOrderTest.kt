@@ -2,8 +2,14 @@ package de.bananiboii.studienplaner.ui.today
 
 import de.bananiboii.studienplaner.data.Card
 import de.bananiboii.studienplaner.data.DashCardLayout
+import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.Note
 import de.bananiboii.studienplaner.data.Todo
+import de.bananiboii.studienplaner.data.Topic
 import de.bananiboii.studienplaner.data.UserData
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,11 +97,84 @@ class DashOrderTest {
     fun addableWebSectionsAppearOnlyWhenSaved() {
         val hidden = TodayLogic.dashLayout(UserData(), emptyList(), emptyMap())
         assertEquals(listOf("now", "events", "tasks"), hidden.map { it.id })
-        for (id in listOf("plan", "count", "next", "coach")) {
+        val addable = listOf("plan", "count", "next", "coach", "ready", "mensa", "rueck", "links", "more")
+        for (id in addable) {
             val shown = TodayLogic.dashLayout(UserData(), listOf(id), emptyMap())
             assertTrue(shown.any { it.id == id })
         }
-        assertEquals(listOf("plan", "count", "next", "coach"), TodayLogic.DASH_ADDABLE_SECTIONS)
+        assertEquals(addable, TodayLogic.DASH_ADDABLE_SECTIONS)
+        assertEquals(12, TodayLogic.defaultDashHeight("ready"))
+        assertEquals(8, TodayLogic.defaultDashHeight("mensa"))
+        assertEquals(8, TodayLogic.defaultDashHeight("rueck"))
+    }
+
+    @Test
+    fun cockpitComputesReadinessAndWeekLoadLikeWeb() {
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    color = "#3b82f6",
+                    topics = listOf(
+                        Topic(id = "t1", title = "Ableitung", stand = "fertig"),
+                        Topic(id = "t2", title = "Integral", stand = "offen"),
+                    ),
+                    notes = listOf(Note(id = "n1", date = "2026-12-20", unklar = "Lücke 1\nLücke 2")),
+                ),
+            ),
+            todos = listOf(
+                Todo(id = "k", title = "Klausur", type = "klausur", module = "Mathe", date = "2026-12-24"),
+                Todo(id = "a1", title = "Lernen", type = "todo", date = "2026-12-22", time = "10:00", duration = 90),
+                Todo(id = "a2", title = "Üben", type = "todo", date = "2026-12-22", time = "12:00"),
+            ),
+            events = listOf(Event(id = "e1", name = "Mathe", date = "2026-12-22", start = 480, end = 600)),
+        )
+        val cockpit = TodayLogic.cockpit(data, "2026-12-22")
+        assertNotNull(cockpit)
+        cockpit!!
+        assertEquals(1, cockpit.ready.size)
+        val item = cockpit.ready[0]
+        assertEquals("Mathe", item.name)
+        assertEquals(43, item.score)
+        assertEquals("kritisch", item.status)
+        assertEquals(2, item.days)
+        assertEquals("1 Thema durchgehen", item.next)
+        assertEquals(43, cockpit.avg)
+        assertEquals(7, cockpit.load.size)
+        assertEquals(4.5f, cockpit.load[0].hours, 0.001f)
+        assertFalse(cockpit.load[0].warn)
+        assertEquals(1, cockpit.load[2].exams)
+        assertTrue(cockpit.load[2].warn)
+        assertEquals("2026-12-24", cockpit.warn.single().dateIso)
+        assertNull(TodayLogic.cockpit(UserData(), "2026-12-22"))
+    }
+
+    @Test
+    fun weekReviewCountsFromMondayAndKeepsLastFourDone() {
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    notes = listOf(
+                        Note(id = "n1", date = "2026-12-21"),
+                        Note(id = "n2", date = "2026-12-20"),
+                    ),
+                ),
+            ),
+            todos = listOf(
+                Todo(id = "d1", title = "Erledigt 1", done = true, doneAt = "2026-12-22"),
+                Todo(id = "d2", title = "Erledigt 2", done = true, date = "2026-12-23"),
+                Todo(id = "old", title = "Alt", done = true, date = "2026-12-20"),
+                Todo(id = "open", title = "Offen", date = "2026-12-24"),
+            ),
+            events = listOf(
+                Event(id = "e1", name = "Mathe", date = "2026-12-24", start = 480, end = 600),
+                Event(id = "e2", name = "Alt", date = "2026-12-19", start = 480, end = 600),
+            ),
+        )
+        val review = TodayLogic.weekReview(data, "2026-12-24")
+        assertEquals(2, review.doneCount)
+        assertEquals(1, review.notesCount)
+        assertEquals(1, review.eventsCount)
+        assertEquals(listOf("Erledigt 2", "Erledigt 1"), review.done.map { it.title })
     }
 
     @Test

@@ -1263,6 +1263,8 @@ private fun DataContent(
                             onOpenMensa = onOpenMensa,
                             onOpenCoach = onOpenCoach,
                             dashCards = dashCards,
+                            mensaState = mensaState,
+                            onLoadMensa = onLoadMensa,
                             layoutEdit = layoutEdit,
                             onLayoutCard = onOpenLayoutCard,
                             onEditCustomCard = onEditCustomCard,

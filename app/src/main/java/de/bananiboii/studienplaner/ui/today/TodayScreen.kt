@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.Card
+import de.bananiboii.studienplaner.data.MensaDish
 import de.bananiboii.studienplaner.data.PlanColors
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
@@ -69,8 +73,12 @@ import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.mensa.MensaDayItem
+import de.bananiboii.studienplaner.ui.mensa.MensaLogic
+import de.bananiboii.studienplaner.ui.mensa.MensaUiState
 import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.week.WeekLogic
+import java.util.Locale
 import java.util.TimeZone
 
 @Composable
@@ -88,6 +96,8 @@ fun TodayScreen(
     onOpenMensa: () -> Unit,
     onOpenCoach: () -> Unit = {},
     dashCards: List<DashCardSpec> = TodayLogic.DASH_SECTIONS.map { TodayLogic.newDashCard(it) },
+    mensaState: MensaUiState = MensaUiState(),
+    onLoadMensa: () -> Unit = {},
     layoutEdit: Boolean = false,
     onLayoutCard: (String, Int) -> Unit = { _, _ -> },
     onEditCustomCard: (String) -> Unit = {},
@@ -103,6 +113,8 @@ fun TodayScreen(
     val deadlines = remember(data, todayIso) { TodayLogic.nextDeadlines(data, todayIso) }
     val countdown = remember(data, todayIso) { TodayLogic.countdownGroups(data, todayIso) }
     val coachStats = remember(data, todayIso) { CoachLogic.stats(data, todayIso) }
+    val cockpit = remember(data, todayIso) { TodayLogic.cockpit(data, todayIso) }
+    val weekReview = remember(data, todayIso) { TodayLogic.weekReview(data, todayIso) }
     val chatLabel = stringResource(R.string.chat_open)
     val mensaLabel = stringResource(R.string.mensa_open)
     val scrollState = rememberScrollState()
@@ -121,7 +133,7 @@ fun TodayScreen(
         handledTap = activeTapCount
     }
 
-    val visibleCards = remember(dashCards, overview.nextEvent, data.modules, layoutEdit) {
+    val visibleCards = remember(dashCards, overview.nextEvent, data.modules, data.cards, cockpit, layoutEdit) {
         if (layoutEdit) {
             dashCards
         } else {
@@ -129,9 +141,19 @@ fun TodayScreen(
                 when (card.id) {
                     TodayLogic.SECTION_NOW -> overview.nextEvent != null
                     TodayLogic.SECTION_COACH -> data.modules.isNotEmpty()
+                    TodayLogic.SECTION_READY -> cockpit != null
+                    TodayLogic.SECTION_LINKS -> data.cards.isNotEmpty()
                     else -> true
                 }
             }
+        }
+    }
+
+    // Mensa-Karte lädt die aktuelle Woche, sobald sie im Raster steht (wie `mensaPrefetchNeighbors` im Web).
+    val wantsMensa = visibleCards.any { it.id == TodayLogic.SECTION_MENSA || it.id == TodayLogic.SECTION_MORE }
+    LaunchedEffect(wantsMensa, mensaState.weekOffset) {
+        if (wantsMensa && (mensaState.weekOffset != 0 || (!mensaState.loadedOnce && !mensaState.isLoading))) {
+            onLoadMensa()
         }
     }
 
@@ -198,12 +220,17 @@ fun TodayScreen(
                                     countdown = countdown,
                                     coachToday = coachStats.todayTotal,
                                     coachGoal = coachStats.goal,
+                                    cockpit = cockpit,
+                                    weekReview = weekReview,
+                                    mensaState = mensaState,
+                                    todayIso = todayIso,
                                     editMode = layoutEdit,
                                     onOpenEvent = onOpenEvent,
                                     onOpenTodo = onOpenTodo,
                                     onToggleTodo = onToggleTodo,
                                     onOpenCoach = onOpenCoach,
                                     onEditCustomCard = onEditCustomCard,
+                                    onLoadMensa = onLoadMensa,
                                 )
                             }
                         }
@@ -288,12 +315,17 @@ private fun DashboardCardContent(
     countdown: List<DashCountdownGroup>,
     coachToday: Int,
     coachGoal: Int,
+    cockpit: DashCockpit?,
+    weekReview: DashWeekReview,
+    mensaState: MensaUiState,
+    todayIso: String,
     editMode: Boolean,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
     onToggleTodo: (String) -> Unit,
     onOpenCoach: () -> Unit,
     onEditCustomCard: (String) -> Unit,
+    onLoadMensa: () -> Unit,
 ) {
     when (card.id) {
         TodayLogic.SECTION_NOW -> {
@@ -343,6 +375,40 @@ private fun DashboardCardContent(
             today = coachToday,
             goal = coachGoal,
             onOpenCoach = onOpenCoach,
+        )
+
+        TodayLogic.SECTION_READY -> cockpit?.let { data ->
+            ReadyCard(cockpit = data)
+        }
+
+        TodayLogic.SECTION_MENSA -> MensaCard(
+            state = mensaState,
+            todayIso = todayIso,
+            editMode = editMode,
+            onReload = onLoadMensa,
+        )
+
+        TodayLogic.SECTION_RUECK -> RueckblickCard(
+            review = weekReview,
+            editMode = editMode,
+            onOpenTodo = onOpenTodo,
+        )
+
+        TodayLogic.SECTION_LINKS -> LinksCard(
+            cards = data.cards,
+            editMode = editMode,
+            onEditCustomCard = onEditCustomCard,
+        )
+
+        TodayLogic.SECTION_MORE -> MoreCard(
+            state = mensaState,
+            todayIso = todayIso,
+            review = weekReview,
+            cards = data.cards,
+            editMode = editMode,
+            onOpenTodo = onOpenTodo,
+            onEditCustomCard = onEditCustomCard,
+            onReload = onLoadMensa,
         )
 
         else -> {
@@ -786,6 +852,751 @@ private fun CustomLinkCard(
                 ) {
                     AppIconView(AppIcon.EDIT)
                 }
+            }
+        }
+    }
+}
+
+/** „Klausur-Bereitschaft & Wochenlast“ wie `cockpitUI` der Web-App. */
+@Composable
+private fun ReadyCard(cockpit: DashCockpit) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val dottedDueSuffix = " · "
+    val examSuffix = stringResource(R.string.dash_load_warn_exam)
+    DashboardPanel {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.dash_card_ready),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = cockpit.avg?.let { "$it %" } ?: "–",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.dash_ready_avg_label),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = stringResource(R.string.dash_ready_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (cockpit.ready.isEmpty()) {
+            Text(
+                text = stringResource(R.string.dash_ready_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            cockpit.ready.take(4).forEachIndexed { index, item ->
+                val moduleColor = AppColors.accent(item.colorArgb, dark)
+                val statusColor = AppColors.accent(item.statusColorArgb, dark)
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (index == 0) 0.dp else 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(moduleColor, CircleShape),
+                        )
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, statusColor),
+                        ) {
+                            Text(
+                                text = item.status,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(
+                            text = if (item.days == 0) {
+                                stringResource(R.string.dash_ready_today)
+                            } else {
+                                stringResource(R.string.dash_ready_days, item.days)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((item.score / 100f).coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(statusColor),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.dash_ready_score, item.score, item.next),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (cockpit.ready.size > 4) {
+                Text(
+                    text = stringResource(R.string.dash_ready_more, cockpit.ready.size - 4),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.dash_load_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            cockpit.load.forEach { day ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        val fraction = (day.hours / 8f).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(fraction.coerceAtLeast(0.08f))
+                                .background(
+                                    color = if (day.warn) {
+                                        AppColors.accent(0xFFF43F5EL, dark)
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+                                ),
+                        )
+                    }
+                    Text(
+                        text = day.weekdayShort,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+        val warn = cockpit.warn
+        if (warn.isEmpty()) {
+            Text(
+                text = stringResource(R.string.dash_load_ok),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            val details = warn.joinToString(", ") { day ->
+                buildString {
+                    append(day.weekdayLong)
+                    append(' ')
+                    append(String.format(Locale.GERMANY, "%.1f", day.hours))
+                    append(" h")
+                    if (day.due >= 4) append("$dottedDueSuffix${day.due}")
+                    if (day.exams > 0) append(examSuffix)
+                }
+            }
+            Text(
+                text = stringResource(
+                    if (warn.size == 1) R.string.dash_load_warn_one else R.string.dash_load_warn_many,
+                    warn.size,
+                    details,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** „Mensa“ wie `mensaCardUI` der Web-App: Titel, Datum, Tagesnavigation, Gerichte und Hinweise. */
+@Composable
+private fun MensaCard(
+    state: MensaUiState,
+    todayIso: String,
+    editMode: Boolean,
+    onReload: () -> Unit,
+) {
+    DashboardPanel {
+        MensaContent(
+            state = state,
+            todayIso = todayIso,
+            compact = false,
+            editMode = editMode,
+            onReload = onReload,
+        )
+    }
+}
+
+@Composable
+private fun MensaContent(
+    state: MensaUiState,
+    todayIso: String,
+    compact: Boolean,
+    editMode: Boolean,
+    onReload: () -> Unit,
+) {
+    val days = state.days
+    var selectedIso by rememberSaveable { mutableStateOf("") }
+    var noMeat by rememberSaveable { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val weekFirst = days.firstOrNull()?.info?.iso.orEmpty()
+    val weekLast = days.lastOrNull()?.info?.iso.orEmpty()
+    val inWeek = todayIso.isNotEmpty() && weekFirst.isNotEmpty() && todayIso >= weekFirst && todayIso <= weekLast
+    val defaultTarget = if (inWeek) todayIso else weekFirst
+    val targetIso = if (days.any { it.info.iso == selectedIso }) selectedIso else defaultTarget
+    val index = days.indexOfFirst { it.info.iso == targetIso }
+    val item = days.getOrNull(index)
+    val errorText = stringResource(R.string.dash_mensa_error)
+    val loadingText = stringResource(R.string.dash_mensa_loading)
+    val prevLabel = stringResource(R.string.dash_mensa_prev_day)
+    val nextLabel = stringResource(R.string.dash_mensa_next_day)
+    val externalLabel = stringResource(R.string.dash_mensa_external)
+    val reloadLabel = stringResource(R.string.dash_mensa_reload)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (!compact && item != null) {
+                Text(
+                    text = if (item.info.isToday) {
+                        stringResource(R.string.dash_mensa_title)
+                    } else {
+                        stringResource(R.string.dash_mensa_title_day, item.info.weekdayName)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item != null) {
+                Text(
+                    text = item.info.dateLabel,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            IconButton(
+                onClick = { if (index > 0) selectedIso = days[index - 1].info.iso },
+                enabled = index > 0,
+                modifier = Modifier
+                    .size(36.dp)
+                    .semantics { contentDescription = prevLabel },
+            ) {
+                AppIconView(AppIcon.CHEVRON_LEFT, size = 18.dp)
+            }
+            OutlinedButton(
+                onClick = { selectedIso = "" },
+                modifier = Modifier.height(32.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = if (inWeek) stringResource(R.string.mensa_today) else MensaLogic.WEEKDAYS.first(),
+                    fontSize = 13.sp,
+                )
+            }
+            IconButton(
+                onClick = { if (index >= 0 && index < days.lastIndex) selectedIso = days[index + 1].info.iso },
+                enabled = index in 0 until days.lastIndex,
+                modifier = Modifier
+                    .size(36.dp)
+                    .semantics { contentDescription = nextLabel },
+            ) {
+                AppIconView(AppIcon.CHEVRON_RIGHT, size = 18.dp)
+            }
+            IconButton(
+                onClick = { runCatching { uriHandler.openUri("https://werkswelt.de/?id=mohm") } },
+                modifier = Modifier
+                    .size(36.dp)
+                    .semantics { contentDescription = externalLabel },
+            ) {
+                Text("↗", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            IconButton(
+                onClick = onReload,
+                enabled = !state.isLoading,
+                modifier = Modifier
+                    .size(36.dp)
+                    .semantics { contentDescription = reloadLabel },
+            ) {
+                AppIconView(AppIcon.REFRESH, size = 18.dp)
+            }
+        }
+    }
+
+    val day = item?.data
+    when {
+        day == null || !day.loaded -> {
+            Text(
+                text = if (state.error != null && !state.isLoading) errorText else loadingText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        !day.matchesDate -> {
+            Text(
+                text = stringResource(R.string.dash_mensa_no_data),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        day.dishes.isNotEmpty() -> {
+            val shown = if (noMeat) {
+                day.dishes.filter { dish ->
+                    dish.tags.none { it.trim().lowercase(Locale.ROOT) in MENSA_MEAT_TAGS }
+                }.ifEmpty { day.dishes }
+            } else {
+                day.dishes
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                shown.forEachIndexed { i, dish ->
+                    if (i > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        )
+                    }
+                    DashboardMensaDishRow(dish = dish)
+                }
+            }
+            val symbolsText = stringResource(R.string.dash_mensa_symbols) +
+                if (day.symbols == true) "" else stringResource(R.string.dash_mensa_symbols_none)
+            Text(
+                text = symbolsText,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.dash_mensa_student_prices),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (day.symbols == true) {
+                OutlinedButton(
+                    onClick = { noMeat = !noMeat },
+                    modifier = Modifier.height(32.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (noMeat) R.string.dash_mensa_filter_all else R.string.dash_mensa_filter_no_meat,
+                        ),
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+
+        else -> {
+            Text(
+                text = day.note?.takeIf { it.isNotBlank() } ?: stringResource(R.string.mensa_no_plan),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private val MENSA_MEAT_TAGS = setOf("schwein", "rind", "gefluegel", "fisch", "lamm")
+
+@Composable
+private fun DashboardMensaDishRow(dish: MensaDish) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val accent = AppColors.accent(MensaLogic.dishColorArgb(dish), dark)
+    val price = MensaLogic.primaryPrice(dish.price)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .fillMaxHeight()
+                .background(accent, RoundedCornerShape(2.dp)),
+        )
+        Text(
+            text = dish.label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(72.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = dish.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (dish.allergens.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.mensa_allergens, dish.allergens),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (price.isNotBlank()) {
+            Text(
+                text = price,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** „Diese Woche“ wie `rueckblickCardUI` der Web-App: Zähler und die letzten vier erledigten Aufgaben. */
+@Composable
+private fun RueckblickCard(
+    review: DashWeekReview,
+    editMode: Boolean,
+    onOpenTodo: (String) -> Unit,
+) {
+    DashboardPanel {
+        RueckblickBody(
+            review = review,
+            editMode = editMode,
+            onOpenTodo = onOpenTodo,
+            showTitle = true,
+        )
+    }
+}
+
+@Composable
+private fun RueckblickBody(
+    review: DashWeekReview,
+    editMode: Boolean,
+    onOpenTodo: (String) -> Unit,
+    showTitle: Boolean,
+) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    if (showTitle) {
+        Text(
+            text = stringResource(R.string.dash_rueck_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+    Text(
+        text = stringResource(
+            R.string.dash_rueck_summary,
+            review.doneCount,
+            review.notesCount,
+            review.eventsCount,
+        ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (review.done.isEmpty()) {
+        Text(
+            text = stringResource(R.string.dash_rueck_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        review.done.forEach { done ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !editMode) { onOpenTodo(done.id) }
+                    .padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(AppColors.accent(done.colorArgb, dark), CircleShape),
+                )
+                Text(
+                    text = done.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** „Links“ wie `linksFlowUI`/`linkItemHTML` der Web-App: alle eigenen Karten als Linkfläche. */
+@Composable
+private fun LinksCard(
+    cards: List<Card>,
+    editMode: Boolean,
+    onEditCustomCard: (String) -> Unit,
+) {
+    DashboardPanel {
+        LinksBody(cards = cards, editMode = editMode, onEditCustomCard = onEditCustomCard)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LinksBody(
+    cards: List<Card>,
+    editMode: Boolean,
+    onEditCustomCard: (String) -> Unit,
+) {
+    if (cards.isEmpty()) return
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        maxItemsInEachRow = 2,
+    ) {
+        cards.forEach { card ->
+            LinkTile(
+                card = card,
+                editMode = editMode,
+                onEdit = { onEditCustomCard(card.id) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LinkTile(
+    card: Card,
+    editMode: Boolean,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uriHandler = LocalUriHandler.current
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val fallback = MaterialTheme.colorScheme.primary.toArgb().toLong() and 0xFFFFFFFFL
+    val base = WeekLogic.parseColorArgb(card.color) ?: fallback
+    val accent = AppColors.accent(base, dark)
+    val url = card.url?.trim()?.takeIf { it.isNotEmpty() }
+    val editLabel = stringResource(R.string.module_edit)
+    val openModifier = if (!editMode && url != null) {
+        Modifier.clickable { runCatching { uriHandler.openUri(url) } }
+    } else {
+        Modifier
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(2.dp, accent),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(openModifier),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = card.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val note = card.note?.trim()?.takeIf { it.isNotEmpty() }
+                if (note != null) {
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (url != null) {
+                    Text(
+                        text = "↗ " + url.replace(Regex("^https?://", RegexOption.IGNORE_CASE), ""),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .semantics { contentDescription = editLabel },
+                ) {
+                    AppIconView(AppIcon.EDIT, size = 18.dp)
+                }
+            }
+        }
+    }
+}
+
+/** „Mehr“ wie `moreHTML` der Web-App: Klappen für Mensa, Diese Woche und Links. */
+@Composable
+private fun MoreCard(
+    state: MensaUiState,
+    todayIso: String,
+    review: DashWeekReview,
+    cards: List<Card>,
+    editMode: Boolean,
+    onOpenTodo: (String) -> Unit,
+    onEditCustomCard: (String) -> Unit,
+    onReload: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.dash_more_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        MoreFold(title = stringResource(R.string.mensa_title)) {
+            MensaContent(
+                state = state,
+                todayIso = todayIso,
+                compact = true,
+                editMode = editMode,
+                onReload = onReload,
+            )
+        }
+        MoreFold(title = stringResource(R.string.dash_rueck_title)) {
+            RueckblickBody(
+                review = review,
+                editMode = editMode,
+                onOpenTodo = onOpenTodo,
+                showTitle = false,
+            )
+        }
+        if (cards.isNotEmpty()) {
+            MoreFold(title = stringResource(R.string.module_links_title) + " " + cards.size) {
+                LinksBody(cards = cards, editMode = editMode, onEditCustomCard = onEditCustomCard)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreFold(title: String, content: @Composable () -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            onClick = { open = !open },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                AppIconView(
+                    icon = if (open) AppIcon.CHEVRON_DOWN else AppIcon.CHEVRON_RIGHT,
+                    size = 18.dp,
+                )
+            }
+        }
+        if (open) {
+            DashboardPanel {
+                content()
             }
         }
     }

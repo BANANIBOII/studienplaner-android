@@ -1,8 +1,0 @@
-42229263073ae743393d93918f26e59776fe32169a23f7aa796534c9961b38c8  README.md
-e0479acbfffcd7836a2180daa16c10819e41ec9122d825c0d8c2ea4d2148e9ff  STATUS.md
-3e006408530e1dd7a5c9c5e9eb1be92f247369b03b8c970ae14d1ed60ff479d5  app/src/main/java/de/bananiboii/studienplaner/ui/today/TodayLogic.kt
-5a6be758078cc7256190d1af2a8b74e2908fc78be0346a5868ed3d8cf4d4ebe7  app/src/main/java/de/bananiboii/studienplaner/ui/today/TodayScreen.kt
-ea1390086578fe12a6f574831941b9b4beddfdd8797da0f38280b9fb72dd3f68  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerApp.kt
-807a25617049ea00d0e7f3d158a6afda68a707cce5d2ed4c3a08e8ca12735f24  app/src/main/java/de/bananiboii/studienplaner/ui/components/LayoutDialogs.kt
-447b0eb278b615669499b91a485944a93e7a2cc45c6d3783918d6c9161f932e4  app/src/main/res/values/strings.xml
-09275af4c0c3700c80ded322b7d550606eb8da8fdf042d9d45d27ba0b1e1ccc6  app/src/test/java/de/bananiboii/studienplaner/ui/today/DashOrderTest.kt

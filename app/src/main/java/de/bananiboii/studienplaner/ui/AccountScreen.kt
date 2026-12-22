@@ -8,14 +8,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -36,8 +33,11 @@ import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
 @Composable
 fun AccountScreen(
     session: AuthSession,
-    dataState: UserDataUiState,
-    onCheckData: () -> Unit,
+    dataState: DataUiState,
+    onLoadDocument: () -> Unit,
+    onLocalChange: () -> Unit,
+    onUpload: () -> Unit,
+    onReload: () -> Unit,
     onSignOut: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -121,7 +121,7 @@ fun AccountScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.account_data_title),
@@ -133,41 +133,126 @@ fun AccountScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Text(
+                            text = stringResource(
+                                R.string.data_summary_counts,
+                                dataState.eventCount,
+                                dataState.moduleCount,
+                                dataState.todoCount,
+                                dataState.cardCount,
+                                dataState.trashCount,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.data_updated_at, dataState.updatedAt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val remoteStamp = dataState.remoteUpdatedAt
+                        Text(
+                            text = if (remoteStamp != null) {
+                                stringResource(R.string.data_remote_stamp, remoteStamp)
+                            } else {
+                                stringResource(R.string.data_remote_stamp_none)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (dataState.pendingUpload) {
+                                stringResource(R.string.data_pending)
+                            } else {
+                                stringResource(R.string.data_up_to_date)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (dataState.pendingUpload) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                        Text(
+                            text = dataState.testTodo?.let { todo ->
+                                stringResource(
+                                    R.string.data_test_todo,
+                                    todo.title,
+                                    stringResource(if (todo.done) R.string.data_todo_done else R.string.data_todo_open),
+                                    todo.id,
+                                )
+                            } ?: stringResource(R.string.data_test_todo_none),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+
                         Button(
-                            onClick = onCheckData,
+                            onClick = onLoadDocument,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
-                            enabled = dataState != UserDataUiState.Loading,
+                            enabled = !dataState.busy,
                             shape = MaterialTheme.shapes.medium,
                         ) {
-                            if (dataState == UserDataUiState.Loading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = LocalContentColor.current,
-                                )
-                            } else {
-                                Text(stringResource(R.string.account_check_data))
-                            }
+                            Text(stringResource(R.string.data_action_load))
                         }
-                        when (dataState) {
-                            UserDataUiState.Idle, UserDataUiState.Loading -> Unit
-                            is UserDataUiState.Found -> Text(
-                                text = dataState.updatedAt?.let {
-                                    stringResource(R.string.account_document_found_at, it)
-                                } ?: stringResource(R.string.account_document_found_no_time),
+                        OutlinedButton(
+                            onClick = onLocalChange,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            enabled = !dataState.busy,
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text(stringResource(R.string.data_action_local_change))
+                        }
+                        OutlinedButton(
+                            onClick = onUpload,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            enabled = !dataState.busy,
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text(stringResource(R.string.data_action_upload))
+                        }
+                        OutlinedButton(
+                            onClick = onReload,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            enabled = !dataState.busy,
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text(stringResource(R.string.data_action_reload))
+                        }
+
+                        DataStatusText(dataState.status)
+
+                        if (dataState.conflicts.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.data_conflicts_none),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.data_conflicts_title),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.error,
                             )
-                            UserDataUiState.NotFound -> Text(
-                                text = stringResource(R.string.account_document_not_found),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            is UserDataUiState.Error -> ErrorBanner(
-                                message = stringResource(dataState.failure.messageRes()),
-                            )
+                            dataState.conflicts.forEach { conflict ->
+                                Text(
+                                    text = stringResource(
+                                        R.string.data_conflict_line,
+                                        conflict.kindLabel(),
+                                        conflict.localTitle(),
+                                        conflict.id,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }
@@ -194,6 +279,60 @@ fun AccountScreen(
     }
 }
 
+@Composable
+private fun DataStatusText(status: DataTestStatus) {
+    when (status) {
+        DataTestStatus.Idle -> Text(
+            text = stringResource(R.string.data_status_idle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        DataTestStatus.Working -> Text(
+            text = stringResource(R.string.data_status_working),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        is DataTestStatus.Synced -> Text(
+            text = when {
+                status.uploaded -> stringResource(R.string.data_status_synced_and_uploaded)
+                status.loadedFromServer -> stringResource(R.string.data_status_synced_from_server)
+                else -> stringResource(R.string.data_status_synced_from_cache)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        is DataTestStatus.LocalChangeSet -> Text(
+            text = stringResource(R.string.data_status_local_change),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        is DataTestStatus.Uploaded -> Text(
+            text = stringResource(R.string.data_status_uploaded, status.remoteUpdatedAt ?: "–"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        is DataTestStatus.Reloaded -> if (status.testTodoFound) {
+            val stateText = stringResource(
+                if (status.testTodoDone == true) R.string.data_todo_done else R.string.data_todo_open,
+            )
+            Text(
+                text = stringResource(R.string.data_status_reloaded_found, stateText),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.data_status_reloaded_missing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        is DataTestStatus.Error -> ErrorBanner(
+            message = stringResource(status.failure.messageRes()),
+        )
+    }
+}
+
 @Preview(showBackground = true, widthDp = 360, heightDp = 760)
 @Composable
 private fun AccountScreenPreview() {
@@ -206,8 +345,15 @@ private fun AccountScreenPreview() {
                 userId = "preview",
                 email = "name@beispiel.de",
             ),
-            dataState = UserDataUiState.Found("2026-12-22T10:00:00+00:00"),
-            onCheckData = {},
+            dataState = DataUiState(
+                status = DataTestStatus.Idle,
+                todoCount = 4,
+                testTodo = TestTodoUi(id = "abc123", title = "Android-Test", done = false),
+            ),
+            onLoadDocument = {},
+            onLocalChange = {},
+            onUpload = {},
+            onReload = {},
             onSignOut = {},
             onOpenSettings = {},
         )

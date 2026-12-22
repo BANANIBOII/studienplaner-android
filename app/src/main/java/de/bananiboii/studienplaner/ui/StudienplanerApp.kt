@@ -86,8 +86,11 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
 
             else -> AccountScreen(
                 session = session,
-                dataState = state.dataState,
-                onCheckData = appViewModel::readUserData,
+                dataState = state.data,
+                onLoadDocument = appViewModel::loadDocument,
+                onLocalChange = appViewModel::setLocalTestTodoChange,
+                onUpload = appViewModel::uploadDocument,
+                onReload = appViewModel::reloadDocument,
                 onSignOut = appViewModel::signOut,
                 onOpenSettings = { showSettings = true },
             )

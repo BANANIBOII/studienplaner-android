@@ -8,9 +8,11 @@ Native Android-App für den Studienplaner. Kotlin, Jetpack Compose, Material 3 (
 
 ## Stand
 
-Schritt 2: Anmeldung über Supabase Auth mit demselben Konto wie die Web-App. Die Sitzung wird verschlüsselt gespeichert (Android Keystore, AES-GCM); die Einstellungen enthalten Theme-Auswahl und Abmelden. Nach der Anmeldung gibt es eine Platzhalterseite mit Konto-E-Mail, Abmelden und einem Lesetest für `user_data` (nur lesen). Die App nutzt nur die öffentlichen Werte aus `config.js` der Web-App: Supabase-URL und Anon-Key.
+Schritt 2: Anmeldung über Supabase Auth mit demselben Konto wie die Web-App. Die Sitzung wird verschlüsselt gespeichert (Android Keystore, AES-GCM); die Einstellungen enthalten Theme-Auswahl und Abmelden. Die App nutzt nur die öffentlichen Werte aus `config.js` der Web-App: Supabase-URL und Anon-Key.
 
 Schritt 3: Signierte APK. Die CI baut bei jedem Push auf `main` eine signierte Release-APK, zählt `versionCode` in `version.properties` hoch, prüft Signatur und SHA-256 und veröffentlicht `studienplaner.apk` und `version.json` im öffentlichen Repo `BANANIBOII/studienplaner-updates`. Die App prüft Updates noch nicht selbst; das kommt in einem späteren Schritt.
+
+Schritt 4: Daten lesen, zusammenführen, schreiben. Die App liest `user_data` in ein Kotlin-Datenmodell (feldgleich zum JSON der Web-App), führt lokal und Cloud über einen gemeinsamen Stand zusammen, speichert lokal zwischen (offline lesbar) und schreibt mit `updated_at`-Prüfung zurück. Auf der Platzhalterseite gibt es dafür einen schlichten Funktionstest. Bildschirme folgen später.
 
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
@@ -18,10 +20,21 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 
 - `data/SupabaseConfig.kt` – öffentliche URL und Anon-Key aus `config.js`
 - `data/SupabaseAuthApi.kt` – Supabase Auth (REST) und Lesen von `user_data` (PostgREST)
-- `data/AuthRepository.kt` – Sitzung, Auffrischen, Abmelden
+- `data/AuthRepository.kt` – Sitzung, Auffrischen, Abmelden, `runAuthorized`
 - `data/SessionStore.kt` – verschlüsselte Sitzung (Android Keystore, AES-GCM)
 - `ui/LoginScreen.kt`, `ui/AccountScreen.kt`, `ui/SettingsScreen.kt` – Bildschirme
 - `ui/StudienplanerViewModel.kt` – Zustand und Abläufe
+
+## Daten (Schritt 4)
+
+- `data/UserDataModels.kt` – Kotlin-Datenmodell: `events`, `modules` (Farbe, Archiv, Note, ECTS, Themen, Notizen, Wissenslücken, Links), `todos` (To-Do, Abgabe, Klausur), `cards`, `trash`, `settings`. Jedes Objekt hat `extras` für unbekannte Felder; sie bleiben beim Zurückschreiben erhalten.
+- `data/UserDataJson.kt` – Lesen und Schreiben des Dokuments `user_data.data` (feldgleich zur Web-App) und Vergleich von JSON-Werten.
+- `data/UserDataMerge.kt` – Drei-Wege-Abgleich wie die Web-App (`mergeDocs`, `mergeModules`, `mergeList`): gemeinsamer Stand (`base`), Änderung je Eintrag, Modul-Zusammenführung pro Notiz/Thema, leerer Modulblock überschreibt nie einen vollen, gelöschte Einträge wandern nur bei unveränderter Gegenseite. Haben beide Seiten denselben Eintrag unterschiedlich geändert, bleibt der lokale Stand und die andere Fassung wird als `MergeConflict` gemeldet und auf der Platzhalterseite angezeigt.
+- `data/UserDataRepository.kt` – Ablauf: Zeitstempel lesen (sparsam), Dokument laden, mit `base` und lokalem Stand zusammenführen, nur bei Bedarf hochladen, Basisstand und `updated_at` merken. Lokale Änderungen bleiben als `pendingUpload` gespeichert und werden beim nächsten Abgleich nachgereicht (auch offline lesbar).
+- `data/UserDataApi.kt`, `data/SupabaseUserDataApi.kt` – PostgREST-Zugriff auf `user_data`. Schreiben nutzt `updated_at` als Prüfung: `PATCH ... &updated_at=eq.<erwartet>` mit `Prefer: return=representation`; kommt keine Zeile zurück, wurde neu gelesen und neu zusammengeführt (kein blindes Überschreiben). Neuanlage per `INSERT`; bei Konflikt ebenfalls neu lesen.
+- Lokaler Zwischenspeicher: app-private SharedPreferences `studienplaner_android_userdata_v1`, Schlüssel `android_userdata_v1_<userId>`, eigenes Hüllformat `de.bananiboii.studienplaner.android.userdata` (Version 1) mit `doc`, `base`, `remoteStamp`, `pendingUpload`. Das kollidiert nicht mit den Web-App-Schlüsseln (`studienplaner-v1`, `studienplaner-sync-base` usw.); das Dokument selbst ist absichtlich dasselbe JSON wie in der Cloud.
+- Funktionstest auf der Platzhalterseite (`ui/AccountScreen.kt`): „Dokument laden“ (Server + lokaler Stand, zusammenführen, Ausstehendes hochladen), „Änderung lokal setzen“ (legt ein Test-To-Do „Android-Test“ an oder schaltet es um, nur lokal), „Hochladen“, „Wieder laden“ (lädt neu vom Server und zeigt, ob das Test-To-Do dort steht). Konflikte und Server-`updated_at` werden angezeigt.
+- Tests: `app/src/test/.../UserDataJsonTest.kt`, `UserDataMergeTest.kt`, `UserDataRepositoryTest.kt`.
 
 ## Signierung und Veröffentlichung
 

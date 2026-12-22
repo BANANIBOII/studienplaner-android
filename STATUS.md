@@ -19,13 +19,23 @@
 - [x] Unit-Tests für Anmeldung, Sitzung, Auffrischen und Abmelden
 - [ ] Gerätetest: Anmeldung mit eigenem Konto, falsche Daten, Flugmodus, Neustart, Abmelden, Dokument prüfen
 
-## Schritt 3 – Signierte APK (aktuell)
+## Schritt 3 – Signierte APK (erledigt)
 - [x] Signierschlüssel (PKCS12, RSA 4096, 30 Jahre) erzeugt, nur als Secrets im privaten App-Repo hinterlegt
 - [x] Öffentliches Update-Repo `BANANIBOII/studienplaner-updates` mit `README.md`, `studienplaner.apk`, `version.json`
 - [x] Deploy-Key mit Schreibrecht nur für das Update-Repo
 - [x] CI: Unit-Tests, signierte Release-APK, Signatur-, versionCode- und SHA-256-Prüfung, Veröffentlichung im Update-Repo, versionCode-Rückschreiben mit `[skip ci]`
-- [ ] Update-Prüfung in der App (eigener späterer Schritt)
+- [x] Update-Prüfung in der App (eigener späterer Schritt)
+
+## Schritt 4 – Daten lesen, zusammenführen, schreiben (aktuell)
+- [x] `user_data` vollständig in ein Kotlin-Datenmodell abbilden: `events`, `modules` (Farbe, Archiv, Note, ECTS, Themen, Notizen, Wissenslücken, Links), `todos` (To-Do, Abgabe, Klausur), `cards`, `trash`, `settings`; unbekannte Felder bleiben erhalten
+- [x] Zusammenführen wie die Web-App: gemeinsamer Stand, Vergleich je Element, Konflikte erkennen und anzeigen statt still überschreiben
+- [x] Schreiben mit `updated_at`-Prüfung; bei Konflikt neu lesen und neu zusammenführen
+- [x] Lokaler Zwischenspeicher mit eigenem Schlüssel und Format (offline lesbar, reicht Änderungen nach)
+- [x] Platzhalterseite: Dokument laden, Änderung an einem Test-To-Do lokal setzen, hochladen, wieder laden
+- [x] Unit-Tests für JSON-Abbildung, Merge und Ablauf (inkl. offline, Konflikt, unbekannte Felder)
+- [x] `versionCode` auf 4 erhöht
+- [ ] Gerätetest mit eigenem Konto: nacheinander laden, lokal ändern, hochladen, wieder laden; danach in der Web-App prüfen, ob das Test-To-Do „Android-Test“ sichtbar ist
 
 ## Später
-- Stundenplan-Bildschirme, Fächer, Daten und Synchronisation
+- Stundenplan-Bildschirme, Fächer, echte Datenansichten und Konflikt-Auflösung in der Oberfläche
 - Update-Prüfung in der App

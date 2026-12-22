@@ -13,5 +13,6 @@ fun AuthFailure.messageRes(): Int = when (this) {
     AuthFailure.NO_NETWORK -> R.string.error_no_network
     AuthFailure.SESSION_EXPIRED -> R.string.error_session_expired
     AuthFailure.SERVER -> R.string.error_server
+    AuthFailure.SYNC_CONFLICT -> R.string.error_sync_conflict
     AuthFailure.UNKNOWN -> R.string.error_unknown
 }

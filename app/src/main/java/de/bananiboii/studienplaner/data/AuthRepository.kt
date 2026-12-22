@@ -3,6 +3,11 @@ package de.bananiboii.studienplaner.data
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+data class AuthorizedResult<T>(
+    val session: AuthSession,
+    val value: T,
+)
+
 class AuthRepository(
     private val api: AuthApi,
     private val sessionStore: SessionStore,
@@ -42,15 +47,26 @@ class AuthRepository(
     }
 
     suspend fun readUserData(session: AuthSession): UserDataOutcome {
-        var active = ensureFresh(session)
-        val lookup = try {
+        val authorized = runAuthorized(session) { active ->
             api.fetchUserDataUpdatedAt(active.accessToken, active.userId)
+        }
+        return UserDataOutcome(session = authorized.session, lookup = authorized.value)
+    }
+
+    /**
+     * Führt einen Serveraufruf mit gültiger Sitzung aus: erst auffrischen, falls nötig;
+     * lehnt der Server das Token ab (401), einmal auffrischen und erneut versuchen.
+     */
+    suspend fun <T> runAuthorized(session: AuthSession, block: suspend (AuthSession) -> T): AuthorizedResult<T> {
+        var active = ensureFresh(session)
+        val value = try {
+            block(active)
         } catch (e: AuthException) {
             if (e.failure != AuthFailure.SESSION_EXPIRED) throw e
             active = refresh(active)
-            api.fetchUserDataUpdatedAt(active.accessToken, active.userId)
+            block(active)
         }
-        return UserDataOutcome(session = active, lookup = lookup)
+        return AuthorizedResult(session = active, value = value)
     }
 
     private suspend fun ensureFresh(session: AuthSession): AuthSession =

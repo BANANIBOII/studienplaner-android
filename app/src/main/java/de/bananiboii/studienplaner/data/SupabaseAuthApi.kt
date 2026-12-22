@@ -26,7 +26,7 @@ private val JsonMediaType = "application/json; charset=utf-8".toMediaType()
 private val EmptyRequestBody = ByteArray(0).toRequestBody(null)
 private val SupabaseJson = Json { ignoreUnknownKeys = true }
 
-private fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
+internal fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(15, TimeUnit.SECONDS)
     .readTimeout(20, TimeUnit.SECONDS)
     .writeTimeout(20, TimeUnit.SECONDS)

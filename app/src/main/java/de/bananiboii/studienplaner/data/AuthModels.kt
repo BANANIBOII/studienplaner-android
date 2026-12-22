@@ -26,6 +26,7 @@ enum class AuthFailure {
     NO_NETWORK,
     SESSION_EXPIRED,
     SERVER,
+    SYNC_CONFLICT,
     UNKNOWN,
 }
 

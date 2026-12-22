@@ -8,7 +8,7 @@ Native Android-App für den Studienplaner. Sie teilt die Daten mit der Web-App u
 - **Woche**: Wochenraster mit Terminen, Uhrzeiten an der Zeitachse, roter Jetzt-Linie, Räumen und Farben
 - **Kalender**: Monatsansicht mit den Einträgen je Tag
 - **Module**: Noten, ECTS, Themen, Notizen, Wissenslücken und Links
-- **Lerncoach**: fällige Karten wiederholen und offene Wissenslücken ansehen
+- **Lerncoach**: fällige Karten abfragen und wiederholen (Frage, Antwort, „Gewusst“/„Nochmal“ mit Warteschlange), Themen je Modul mit Fortschritt, offene Wissenslücken sowie Statistik mit Wiederholungen, Trefferquote und 14-Tage-Verlauf
 - **KI-Chat**: Chat mit dem Assistenten über die Supabase-Funktion `ki-chat`; der Verlauf liegt in `ki_chat` und wird mit der Web-App geteilt
 - **Mensa**: Speiseplan der Woche über die Supabase-Funktion `mensa`, mit Preisen, Kennzeichnungen und Allergenen; die zuletzt geladene Woche bleibt offline lesbar
 - **Aufgaben und Termine**: anlegen, bearbeiten, als entfallen markieren, abhaken und löschen

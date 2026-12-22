@@ -70,12 +70,80 @@
     <string name="coach_title">Lerncoach</string>
     <string name="coach_open">Lerncoach öffnen</string>
     <string name="coach_empty">Heute ist nichts zu wiederholen. Schau später wieder rein.</string>
-    <string name="coach_due_title">Heute wiederholen</string>
+    <string name="coach_tab_practice">Üben</string>
+    <string name="coach_tab_topics">Themen</string>
+    <string name="coach_tab_stats">Statistik</string>
     <string name="coach_gaps_title">Offene Wissenslücken</string>
     <string name="coach_no_subject">Ohne Fach</string>
     <string name="coach_untitled">Ohne Titel</string>
     <string name="coach_known">Gewusst</string>
     <string name="coach_again">Nochmal</string>
+    <string name="coach_question_label">Frage</string>
+    <string name="coach_answer_label">Antwort</string>
+    <string name="coach_show_answer">Antwort zeigen</string>
+    <string name="coach_no_answer">Keine Antwort hinterlegt.</string>
+    <string name="coach_queue_title">Warteschlange</string>
+    <string name="coach_queue_remaining">Noch %1$d in der Warteschlange</string>
+    <string name="coach_queue_done">%1$d von %2$d erledigt</string>
+    <string name="coach_requeued">Kommt am Ende der Warteschlange noch einmal.</string>
+    <string name="coach_practice_done_title">Fertig für heute</string>
+    <plurals name="coach_practice_done_text">
+        <item quantity="one">Du hast %1$d Karte wiederholt. Die nächsten Termine sind geplant.</item>
+        <item quantity="other">Du hast %1$d Karten wiederholt. Die nächsten Termine sind geplant.</item>
+    </plurals>
+    <string name="coach_card_missing">Diese Karte gibt es nicht mehr.</string>
+    <string name="coach_next">Weiter</string>
+    <string name="coach_topics_empty">Noch keine Themen in den Modulen. Lege Themen in einem Modul an, dann erscheinen sie hier.</string>
+    <string name="coach_topics_progress">%1$d von %2$d Themen fertig</string>
+    <string name="coach_topics_confidence">%1$d sicher · %2$d wackelig · %3$d zum Üben</string>
+    <string name="coach_topic_state_open">Offen</string>
+    <string name="coach_topic_state_progress">Dran</string>
+    <string name="coach_topic_state_done">Abgeschlossen</string>
+    <string name="coach_confidence_secure">Sicher</string>
+    <string name="coach_confidence_wobbly">Wackelig</string>
+    <string name="coach_confidence_practice">Üben</string>
+    <string name="coach_topic_due_today">heute fällig</string>
+    <plurals name="coach_topic_due_in">
+        <item quantity="one">in %1$d Tag</item>
+        <item quantity="other">in %1$d Tagen</item>
+    </plurals>
+    <string name="coach_topic_quote">%1$d/%2$d richtig</string>
+    <plurals name="coach_topic_gaps">
+        <item quantity="one">%1$d Lücke</item>
+        <item quantity="other">%1$d Lücken</item>
+    </plurals>
+    <string name="coach_stat_due">Heute fällig</string>
+    <string name="coach_stat_reviews">Wiederholungen (14 Tage)</string>
+    <string name="coach_stat_quote">Trefferquote</string>
+    <string name="coach_stat_quote_detail">%1$d von %2$d richtig · aus %3$s</string>
+    <string name="coach_stat_quote_empty">Noch keine Trefferquote erfasst.</string>
+    <string name="coach_history_title">Verlauf</string>
+    <string name="coach_history_today">%1$d von %2$d heute</string>
+    <string name="coach_history_week">%1$d in 7 Tagen</string>
+    <string name="coach_history_week_streak">%1$d in 7 Tagen · %2$s Serie</string>
+    <plurals name="coach_streak_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <string name="coach_history_restart">Neustart heute: 1 kleine Einheit reicht, um die Serie wieder zu starten.</string>
+    <string name="coach_history_bar_description">%1$s, %2$s: %3$s</string>
+    <plurals name="coach_units">
+        <item quantity="one">%1$d Einheit</item>
+        <item quantity="other">%1$d Einheiten</item>
+    </plurals>
+    <plurals name="coach_topics_count">
+        <item quantity="one">%1$d Thema</item>
+        <item quantity="other">%1$d Themen</item>
+    </plurals>
+    <string-array name="coach_weekdays_short">
+        <item>Mo</item>
+        <item>Di</item>
+        <item>Mi</item>
+        <item>Do</item>
+        <item>Fr</item>
+        <item>Sa</item>
+        <item>So</item>
+    </string-array>
 
     <string name="chat_title">KI-Chat</string>
     <string name="chat_open">KI-Chat öffnen</string>

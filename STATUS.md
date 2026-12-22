@@ -169,6 +169,18 @@
 - [x] `versionCode` auf 18 erhöht (CI)
 - [ ] Gerätetest: neues App-Symbol (rund, eckig, adaptiv), Zeitachse und mitlaufende rote Jetzt-Linie im Stundenplan, Termin als entfallen markieren und in Stundenplan, Heute und Kalender prüfen, in der Web-App Gegenprobe für „entfällt“ und die neuen Erinnerungseinstellungen, Test-Erinnerungen und echte Modul-/Fristen-Erinnerungen prüfen; UI wurde nicht visuell geprüft
 
+## Schritt 19 – Lerncoach (erledigt)
+- [x] Lerncoach mit drei Bereichen: Üben, Themen und Statistik (oben umschaltbar)
+- [x] Üben: Abfrage der heute fälligen Karten mit Frage, „Antwort zeigen“, Antwort und „Gewusst“/„Nochmal“; Warteschlange mit Fortschritt, „Nochmal“ hängt die Karte hinten an, „Gewusst“ nimmt sie heraus, danach „Fertig für heute“
+- [x] Kartenlogik unverändert: Felder `module`, `nextReview`, `wdhIv`; „Gewusst“ 3/7/21 Tage, „Nochmal“ 1 Tag; keine Formatänderung; jede bewertete Wiederholung zählt zusätzlich als Einheit im vorhandenen `lernLog` des Kartenfachs (wie die Lernbalken der Web-App, 60 Tage)
+- [x] Themen: je nicht archiviertem Modul die Liste der Themen mit Fortschrittsbalken, „x von y Themen fertig“, Stand, Sicherheit, nächster Wiederholung, Trefferquote und offenen Lücken; offene Wissenslücken bleiben erreichbar
+- [x] Statistik: heute fällige Karten, Wiederholungen der letzten 14 Tage, Trefferquote aus den Themen, Tagesziel aus `settings.coachGoal`, „heute“, 7 Tage, Serie und 14-Tage-Verlauf (Balken) aus `lernLog`, `wiederholt` und abgehakten Notizen wie in der Web-App
+- [x] Ruhige Darstellung mit gemeinsamen Bausteinen, große Knöpfe (48 dp), helle und dunkle Farben
+- [x] Nur Lerncoach geändert (`CoachLogic.kt`, `LearningCoachScreen.kt`, `strings.xml`, `CoachLogicTest.kt`); Module, Stundenplan und Einstellungen unangetastet
+- [x] Unit-Tests für Üben-Warteschlange, Themenfortschritt, Statistik/Verlauf/Serie/Trefferquote und `lernLog` (`CoachLogicTest`)
+- [x] `versionCode` auf 19 erhöht (CI)
+- [ ] Gerätetest: Lerncoach öffnen, Üben mit „Antwort zeigen“, „Gewusst“ und „Nochmal“ (Karte kommt ans Ende der Warteschlange, Fortschritt stimmt), Themen je Modul mit Fortschritt und Metadaten, Statistik mit fälligen Karten, Wiederholungen, Trefferquote, Verlauf und Serie, Gegenprobe in der Web-App (`nextReview`, `wdhIv`, `lernLog`); UI wurde nicht visuell geprüft
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), Konflikt-Auflösung in der Oberfläche
-- Weitere Lücken aus dem Web-Abgleich (Lerncoach-Themen/Notizen, Zoom und Ansichten im Stundenplan, Einstellungen, Import/Export, Sync-Push und Konfliktanzeige)
+- Weitere Lücken aus dem Web-Abgleich (Lerncoach: Klausur-Bereitschaft, Lernplan/Lernblöcke, „Später“, Lernstand-Übernahme aus dem KI-Abschluss, Notizen/Protokolle, Tagesziel in den Einstellungen; Zoom und Ansichten im Stundenplan, Einstellungen, Import/Export, Sync-Push und Konfliktanzeige)

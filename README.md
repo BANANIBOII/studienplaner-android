@@ -14,6 +14,8 @@ Schritt 3: Signierte APK. Die CI baut bei jedem Push auf `main` eine signierte R
 
 Schritt 4: Daten lesen, zusammenführen, schreiben. Die App liest `user_data` in ein Kotlin-Datenmodell (feldgleich zum JSON der Web-App), führt lokal und Cloud über einen gemeinsamen Stand zusammen, speichert lokal zwischen (offline lesbar) und schreibt mit `updated_at`-Prüfung zurück. Auf der Platzhalterseite gibt es dafür einen schlichten Funktionstest. Bildschirme folgen später.
 
+Schritt 5: Oberfläche mit unterer Leiste (Heute, Woche, Module, Einstellungen) und der Wochenansicht. Die Wochenansicht zeigt die Termine aus `events` als Wochenraster mit Fachname, Uhrzeit, Raum und Modulfarbe, wechselt die Woche per Pfeil und Wischen und hebt den heutigen Tag hervor. Kopfzeile mit Wochendatum und Aktualisieren-Knopf; ohne Verbindung wird der Zwischenspeicher angezeigt, ohne Zwischenspeicher erscheint „Erneut versuchen“. Nur Lesen, keine Bearbeitung.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -33,8 +35,18 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `data/UserDataRepository.kt` – Ablauf: Zeitstempel lesen (sparsam), Dokument laden, mit `base` und lokalem Stand zusammenführen, nur bei Bedarf hochladen, Basisstand und `updated_at` merken. Lokale Änderungen bleiben als `pendingUpload` gespeichert und werden beim nächsten Abgleich nachgereicht (auch offline lesbar).
 - `data/UserDataApi.kt`, `data/SupabaseUserDataApi.kt` – PostgREST-Zugriff auf `user_data`. Schreiben nutzt `updated_at` als Prüfung: `PATCH ... &updated_at=eq.<erwartet>` mit `Prefer: return=representation`; kommt keine Zeile zurück, wurde neu gelesen und neu zusammengeführt (kein blindes Überschreiben). Neuanlage per `INSERT`; bei Konflikt ebenfalls neu lesen.
 - Lokaler Zwischenspeicher: app-private SharedPreferences `studienplaner_android_userdata_v1`, Schlüssel `android_userdata_v1_<userId>`, eigenes Hüllformat `de.bananiboii.studienplaner.android.userdata` (Version 1) mit `doc`, `base`, `remoteStamp`, `pendingUpload`. Das kollidiert nicht mit den Web-App-Schlüsseln (`studienplaner-v1`, `studienplaner-sync-base` usw.); das Dokument selbst ist absichtlich dasselbe JSON wie in der Cloud.
-- Funktionstest auf der Platzhalterseite (`ui/AccountScreen.kt`): „Dokument laden“ (Server + lokaler Stand, zusammenführen, Ausstehendes hochladen), „Änderung lokal setzen“ (legt ein Test-To-Do „Android-Test“ an oder schaltet es um, nur lokal), „Hochladen“, „Wieder laden“ (lädt neu vom Server und zeigt, ob das Test-To-Do dort steht). Konflikte und Server-`updated_at` werden angezeigt.
+- Die Funktionstest-Knöpfe aus Schritt 4 sind entfernt; Abgleich- und Schreiblogik in `UserDataRepository` bleiben für spätere Schreibschritte erhalten.
 - Tests: `app/src/test/.../UserDataJsonTest.kt`, `UserDataMergeTest.kt`, `UserDataRepositoryTest.kt`.
+
+## Oberfläche (Schritt 5)
+
+- `ui/StudienplanerApp.kt` – untere Leiste mit vier Reitern (Heute, Woche, Module, Einstellungen), Material You mit Systemfarben (ab Android 12), hell und dunkel; Konto über Einstellungen erreichbar
+- `ui/week/WeekLogic.kt` – reine Rechenlogik: Kalenderwoche (ISO), Datumsbereich, Rasterzeitraum, Spaltenlayout bei Überschneidungen, Modulfarben mit Standard `#64748b`
+- `ui/week/WeekScreen.kt` – Wochenraster mit Wochenwechsel per Pfeil und Wischen, Heute-Hervorhebung, Kopfzeile mit Wochendatum und Aktualisieren-Knopf, Hinweis bei veraltetem Zwischenspeicher
+- `ui/PlaceholderScreen.kt` – Platzhalter für Heute und Module
+- `ui/SettingsScreen.kt`, `ui/AccountScreen.kt` – Theme-Auswahl, Konto (E-Mail, Datenstand auf dem Gerät, Abmelden)
+- `ui/components/AppIcons.kt` – eigene Symbole für die Reiter und Pfeile
+- Tests: `app/src/test/.../ui/week/WeekLogicTest.kt`
 
 ## Signierung und Veröffentlichung
 

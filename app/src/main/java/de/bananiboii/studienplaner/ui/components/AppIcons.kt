@@ -1,0 +1,105 @@
+package de.bananiboii.studienplaner.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+
+enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT }
+
+/** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
+@Composable
+fun AppIconView(icon: AppIcon, modifier: Modifier = Modifier) {
+    val tint = LocalContentColor.current
+    Canvas(modifier = modifier.size(24.dp)) {
+        drawIcon(icon, tint)
+    }
+}
+
+private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
+    val u = size.minDimension / 24f
+    val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    fun p(x: Float, y: Float) = Offset(x * u, y * u)
+    when (icon) {
+        AppIcon.TODAY -> {
+            drawCircle(color = tint, radius = 8.5f * u, center = p(12f, 12f), style = stroke)
+            drawLine(tint, p(12f, 7f), p(12f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 12f), p(15.5f, 13.8f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.WEEK -> {
+            drawRoundRect(
+                color = tint,
+                topLeft = p(4f, 5f),
+                size = Size(16f * u, 14f * u),
+                cornerRadius = CornerRadius(2.5f * u, 2.5f * u),
+                style = stroke,
+            )
+            drawLine(tint, p(4f, 10f), p(20f, 10f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(9.3f, 5f), p(9.3f, 19f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(14.7f, 5f), p(14.7f, 19f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.MODULES -> {
+            drawRoundRect(
+                color = tint,
+                topLeft = p(5f, 4f),
+                size = Size(14f * u, 16f * u),
+                cornerRadius = CornerRadius(2.5f * u, 2.5f * u),
+                style = stroke,
+            )
+            drawLine(tint, p(9f, 4f), p(9f, 20f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 9f), p(16f, 9f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 13f), p(16f, 13f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.SETTINGS -> {
+            drawLine(tint, p(4f, 7f), p(20f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4f, 12f), p(20f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4f, 17f), p(20f, 17f), stroke.width, StrokeCap.Round)
+            drawCircle(tint, radius = 2.2f * u, center = p(9f, 7f))
+            drawCircle(tint, radius = 2.2f * u, center = p(15f, 12f))
+            drawCircle(tint, radius = 2.2f * u, center = p(8.5f, 17f))
+        }
+
+        AppIcon.REFRESH -> {
+            drawArc(
+                color = tint,
+                startAngle = -50f,
+                sweepAngle = 275f,
+                useCenter = false,
+                topLeft = p(5f, 5f),
+                size = Size(14f * u, 14f * u),
+                style = stroke,
+            )
+            val head = Path().apply {
+                moveTo(7.1f * u, 8.9f * u)
+                lineTo(5.1f * u, 6.9f * u)
+                lineTo(8.0f * u, 5.4f * u)
+                close()
+            }
+            drawPath(head, tint)
+        }
+
+        AppIcon.CHEVRON_LEFT -> {
+            drawLine(tint, p(14.5f, 6.5f), p(9f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(9f, 12f), p(14.5f, 17.5f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.CHEVRON_RIGHT -> {
+            drawLine(tint, p(9.5f, 6.5f), p(15f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(15f, 12f), p(9.5f, 17.5f), stroke.width, StrokeCap.Round)
+        }
+    }
+}

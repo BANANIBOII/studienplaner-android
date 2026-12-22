@@ -4,7 +4,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.random.Random
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
@@ -35,46 +34,6 @@ class UserDataRepository(
     private val syncMutex = Mutex()
 
     fun loadCached(userId: String): LocalUserData? = localStore.load(userId)
-
-    /**
-     * Setzt eine Änderung an einem To-Do nur lokal: legt beim ersten Mal ein Test-To-Do
-     * "Android-Test" an, danach wird es umgeschaltet (offen/erledigt).
-     * Der Stand bleibt als ausstehende Änderung im Zwischenspeicher und wird beim nächsten Abgleich hochgeladen.
-     */
-    fun setTestTodoChange(userId: String): LocalUserData {
-        val now = clock()
-        val cached = localStore.load(userId)
-        val current = cached?.doc ?: UserData()
-        val existing = current.todos.firstOrNull { it.title == TEST_TODO_TITLE }
-        val todos: List<Todo> = if (existing != null) {
-            current.todos.map { todo ->
-                if (todo.id == existing.id) todo.copy(done = !todo.done, doneAt = null) else todo
-            }
-        } else {
-            current.todos + Todo(
-                id = generateLocalId(now),
-                title = TEST_TODO_TITLE,
-                type = "todo",
-                module = "",
-                priority = "mittel",
-                date = isoLocalDate(now),
-                endDate = "",
-                time = "",
-                duration = 60,
-                done = false,
-            )
-        }
-        val doc = current.copy(todos = todos, updatedAt = now)
-        val updated = LocalUserData(
-            doc = doc,
-            base = cached?.base,
-            remoteStamp = cached?.remoteStamp,
-            pendingUpload = true,
-            lastSyncAtMillis = cached?.lastSyncAtMillis,
-        )
-        localStore.save(userId, updated)
-        return updated
-    }
 
     /** Abgleich mit der Cloud; lokale ausstehende Änderungen werden dabei hochgeladen. */
     suspend fun sync(session: AuthSession): UserDataSyncResult = syncLocked(session, forceFetch = false)
@@ -281,14 +240,4 @@ internal fun isoUtcTimestamp(millis: Long): String {
     val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
     format.timeZone = TimeZone.getTimeZone("UTC")
     return format.format(Date(millis))
-}
-
-internal fun isoLocalDate(millis: Long): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
-
-internal fun generateLocalId(nowMillis: Long): String {
-    val chars = "abcdefghijklmnopqrstuvwxyz0123456789"
-    val random = StringBuilder()
-    repeat(8) { random.append(chars[Random.nextInt(chars.length)]) }
-    return random.toString() + nowMillis.toString(36)
 }

@@ -3,8 +3,6 @@ package de.bananiboii.studienplaner.data
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-const val TEST_TODO_TITLE = "Android-Test"
-
 /**
  * Kotlin-Abbild des Dokuments in `user_data.data` (feldgleich zum JSON der Web-App).
  * Unbekannte Felder bleiben in `extras` erhalten und werden beim Schreiben wieder ausgegeben.
@@ -18,9 +16,7 @@ data class UserData(
     val settings: Settings = Settings(),
     val updatedAt: Long = 0L,
     val extras: JsonObject = JsonObject(emptyMap()),
-) {
-    fun testTodo(): Todo? = todos.firstOrNull { it.title == TEST_TODO_TITLE }
-}
+)
 
 data class Event(
     val id: String,

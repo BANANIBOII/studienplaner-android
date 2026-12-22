@@ -28,41 +28,43 @@
     <string name="error_sync_conflict">Die Daten wurden gleichzeitig auf einem anderen Gerät geändert. Bitte erneut versuchen.</string>
     <string name="error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
 
-    <string name="account_headline">Dein Konto</string>
-    <string name="account_text">Du bist angemeldet. Stundenplan und Fächer folgen in den nächsten Schritten.</string>
-    <string name="account_email_label">Angemeldet als</string>
-    <string name="account_data_title">Funktionstest Daten</string>
-    <string name="account_data_text">Dokument laden, eine Änderung an einem To-Do lokal setzen, hochladen und wieder laden. Noch ohne Gestaltung, nur zum Prüfen.</string>
-    <string name="data_summary_counts">Dokument: %1$d Termine · %2$d Module · %3$d To-Dos · %4$d Karten · %5$d im Papierkorb</string>
-    <string name="data_updated_at">Zuletzt geändert (updatedAt): %1$d</string>
-    <string name="data_remote_stamp">Server-Stand (updated_at): %1$s</string>
-    <string name="data_remote_stamp_none">Server-Stand (updated_at): noch keiner</string>
-    <string name="data_pending">Lokal geändert, noch nicht hochgeladen.</string>
-    <string name="data_up_to_date">Alles hochgeladen.</string>
-    <string name="data_test_todo">Test-To-Do „%1$s“: %2$s (id %3$s)</string>
-    <string name="data_test_todo_none">Kein Test-To-Do „Android-Test“ im Dokument.</string>
-    <string name="data_todo_open">offen</string>
-    <string name="data_todo_done">erledigt</string>
-    <string name="data_action_load">Dokument laden</string>
-    <string name="data_action_local_change">Änderung lokal setzen</string>
-    <string name="data_action_upload">Hochladen</string>
-    <string name="data_action_reload">Wieder laden</string>
-    <string name="data_status_idle">Noch nichts geladen. Ein vorhandener lokaler Zwischenspeicher wird beim Start angezeigt.</string>
-    <string name="data_status_working">Bitte warten …</string>
-    <string name="data_status_synced_from_cache">Aus dem lokalen Zwischenspeicher gelesen, Server unverändert.</string>
-    <string name="data_status_synced_from_server">Vom Server geladen und zusammengeführt.</string>
-    <string name="data_status_synced_and_uploaded">Mit dem Server abgeglichen und hochgeladen.</string>
-    <string name="data_status_local_change">Änderung lokal gesetzt (noch nicht hochgeladen). Jetzt „Hochladen“ drücken.</string>
-    <string name="data_status_uploaded">Hochgeladen. Server-Stand: %1$s. Jetzt „Wieder laden“ drücken.</string>
-    <string name="data_status_reloaded_found">Vom Server neu geladen. Test-To-Do steht auf dem Server: ja (%1$s).</string>
-    <string name="data_status_reloaded_missing">Vom Server neu geladen. Test-To-Do steht auf dem Server: nein.</string>
-    <string name="data_conflicts_title">Konflikte beim letzten Abgleich (andere Fassung nicht still überschrieben):</string>
-    <string name="data_conflicts_none">Keine Konflikte beim letzten Abgleich.</string>
-    <string name="data_conflict_line">• %1$s „%2$s“ (id %3$s): Stand dieses Geräts behalten, andere Fassung gemerkt.</string>
+    <string name="tab_today">Heute</string>
+    <string name="tab_week">Woche</string>
+    <string name="tab_modules">Module</string>
+    <string name="tab_settings">Einstellungen</string>
+
+    <string name="week_title">Woche</string>
+    <string name="week_refresh">Daten aktualisieren</string>
+    <string name="week_prev">Vorherige Woche</string>
+    <string name="week_next">Nächste Woche</string>
+    <string name="week_current">Aktuelle Woche</string>
+    <string name="week_empty">Keine Termine in dieser Woche.</string>
+    <string name="week_offline_cached">Offline – angezeigt wird der zuletzt gespeicherte Stand.</string>
+
+    <string name="placeholder_today_title">Heute</string>
+    <string name="placeholder_today_text">Dein Tagesüberblick folgt in einem der nächsten Schritte.</string>
+    <string name="placeholder_modules_title">Module</string>
+    <string name="placeholder_modules_text">Die Modulverwaltung folgt in einem der nächsten Schritte.</string>
+
+    <string name="data_loading">Daten werden geladen …</string>
+    <string name="load_error_title">Daten konnten nicht geladen werden</string>
+    <string name="load_error_offline_title">Keine Verbindung</string>
+    <string name="load_error_offline_text">Es besteht keine Verbindung zum Server und auf diesem Gerät sind noch keine Daten gespeichert. Sobald du wieder online bist, kannst du es erneut versuchen.</string>
+    <string name="action_retry">Erneut versuchen</string>
 
     <string name="settings_title">Einstellungen</string>
     <string name="settings_back">Zurück</string>
-    <string name="settings_account_title">Konto</string>
-    <string name="settings_signed_out">Du bist nicht angemeldet.</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
+    <string name="settings_open_account">Konto öffnen</string>
+
+    <string name="account_title">Konto</string>
+    <string name="account_signed_in_as">Angemeldet als</string>
+    <string name="account_data_title">Daten auf diesem Gerät</string>
+    <string name="account_data_counts">%1$d Termine · %2$d Module · %3$d Aufgaben · %4$d Karten</string>
+    <string name="account_updated_at">Stand: %1$s</string>
+    <string name="account_sync_ok">Mit dem Server abgeglichen</string>
+    <string name="account_sync_loading">Wird abgeglichen …</string>
+    <string name="account_sync_stale">Nur Zwischenspeicher – letzter Abgleich nicht möglich</string>
+    <string name="account_data_none">Noch keine Daten geladen.</string>
     <string name="action_sign_out">Abmelden</string>
 </resources>

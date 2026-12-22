@@ -1,15 +1,26 @@
 package de.bananiboii.studienplaner.ui
 
 import android.app.Activity
+import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -24,26 +35,48 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
+import de.bananiboii.studienplaner.ui.components.AppIcon
+import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
+import de.bananiboii.studienplaner.ui.week.WeekScreen
+
+private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon) {
+    TODAY(R.string.tab_today, AppIcon.TODAY),
+    WEEK(R.string.tab_week, AppIcon.WEEK),
+    MODULES(R.string.tab_modules, AppIcon.MODULES),
+    SETTINGS(R.string.tab_settings, AppIcon.SETTINGS),
+}
 
 @Composable
 fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val context = LocalContext.current
     val themeStore = remember { ThemePreferenceStore(context) }
     var themeMode by remember { mutableStateOf(themeStore.load()) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var selectedTabName by rememberSaveable { mutableStateOf(AppTab.WEEK.name) }
+    var showAccount by rememberSaveable { mutableStateOf(false) }
+    var showLoginSettings by rememberSaveable { mutableStateOf(false) }
     val uiState by appViewModel.uiState.collectAsState()
+    val selectedTab = AppTab.valueOf(selectedTabName)
 
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
+    }
+
+    val onThemeModeChange: (ThemeMode) -> Unit = { mode ->
+        themeMode = mode
+        themeStore.save(mode)
     }
 
     // Status- und Navigationsleiste passend zum gewählten Theme einfärben (helle/dunkle Symbole).
@@ -63,37 +96,219 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
         when {
             !state.restored -> LoadingScreen()
 
-            showSettings -> SettingsScreen(
-                themeMode = themeMode,
-                onThemeModeChange = { mode ->
-                    themeMode = mode
-                    themeStore.save(mode)
-                },
-                session = session,
-                onBack = { showSettings = false },
-                onSignOut = {
-                    appViewModel.signOut()
-                    showSettings = false
-                },
+            session == null -> {
+                if (showLoginSettings) {
+                    SettingsScreen(
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
+                        session = null,
+                        onOpenAccount = {},
+                        onSignOut = {},
+                        onBack = { showLoginSettings = false },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
+                    )
+                } else {
+                    LoginScreen(
+                        isSigningIn = state.isSigningIn,
+                        authMessage = state.authMessage,
+                        onSignIn = appViewModel::signIn,
+                        onOpenSettings = { showLoginSettings = true },
+                    )
+                }
+            }
+
+            else -> {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    bottomBar = {
+                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                            AppTab.entries.forEach { tab ->
+                                NavigationBarItem(
+                                    selected = selectedTab == tab && !(tab == AppTab.SETTINGS && showAccount),
+                                    onClick = {
+                                        showAccount = false
+                                        selectedTabName = tab.name
+                                    },
+                                    icon = { AppIconView(tab.icon) },
+                                    label = {
+                                        Text(
+                                            text = stringResource(tab.labelRes),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    ) {
+                        when (selectedTab) {
+                            AppTab.SETTINGS -> if (showAccount) {
+                                AccountScreen(
+                                    session = session,
+                                    dataState = state.data,
+                                    onBack = { showAccount = false },
+                                    onSignOut = {
+                                        showAccount = false
+                                        appViewModel.signOut()
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                SettingsScreen(
+                                    themeMode = themeMode,
+                                    onThemeModeChange = onThemeModeChange,
+                                    session = session,
+                                    onOpenAccount = { showAccount = true },
+                                    onSignOut = { appViewModel.signOut() },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            else -> DataContent(
+                                tab = selectedTab,
+                                data = state.data,
+                                onRetry = appViewModel::refreshData,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DataContent(
+    tab: AppTab,
+    data: DataUiState,
+    onRetry: () -> Unit,
+) {
+    val doc = data.doc
+    val error = data.error
+    when {
+        doc != null -> when (tab) {
+            AppTab.WEEK -> {
+                val staleMessage = error?.let { failure ->
+                    if (failure == AuthFailure.NO_NETWORK) {
+                        stringResource(R.string.week_offline_cached)
+                    } else {
+                        stringResource(failure.messageRes())
+                    }
+                }
+                WeekScreen(
+                    data = doc,
+                    isRefreshing = data.isLoading,
+                    staleMessage = staleMessage,
+                    onRefresh = onRetry,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            AppTab.TODAY -> PlaceholderScreen(
+                title = stringResource(R.string.placeholder_today_title),
+                text = stringResource(R.string.placeholder_today_text),
+                modifier = Modifier.fillMaxSize(),
             )
 
-            session == null -> LoginScreen(
-                isSigningIn = state.isSigningIn,
-                authMessage = state.authMessage,
-                onSignIn = appViewModel::signIn,
-                onOpenSettings = { showSettings = true },
+            AppTab.MODULES -> PlaceholderScreen(
+                title = stringResource(R.string.placeholder_modules_title),
+                text = stringResource(R.string.placeholder_modules_text),
+                modifier = Modifier.fillMaxSize(),
             )
 
-            else -> AccountScreen(
-                session = session,
-                dataState = state.data,
-                onLoadDocument = appViewModel::loadDocument,
-                onLocalChange = appViewModel::setLocalTestTodoChange,
-                onUpload = appViewModel::uploadDocument,
-                onReload = appViewModel::reloadDocument,
-                onSignOut = appViewModel::signOut,
-                onOpenSettings = { showSettings = true },
+            AppTab.SETTINGS -> Unit
+        }
+
+        error != null -> DataErrorScreen(failure = error, onRetry = onRetry)
+        else -> DataLoadingScreen()
+    }
+}
+
+@Composable
+private fun DataLoadingScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            CircularProgressIndicator()
+            Text(
+                text = stringResource(R.string.data_loading),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun DataErrorScreen(
+    failure: AuthFailure,
+    onRetry: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Surface(
+            modifier = Modifier.size(64.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.errorContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = "!",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = if (failure == AuthFailure.NO_NETWORK) {
+                stringResource(R.string.load_error_offline_title)
+            } else {
+                stringResource(R.string.load_error_title)
+            },
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = if (failure == AuthFailure.NO_NETWORK) {
+                stringResource(R.string.load_error_offline_text)
+            } else {
+                stringResource(failure.messageRes())
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(
+            onClick = onRetry,
+            modifier = Modifier.height(48.dp),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text(stringResource(R.string.action_retry))
         }
     }
 }

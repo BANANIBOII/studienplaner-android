@@ -26,7 +26,7 @@
 - [x] CI: Unit-Tests, signierte Release-APK, Signatur-, versionCode- und SHA-256-Prüfung, Veröffentlichung im Update-Repo, versionCode-Rückschreiben mit `[skip ci]`
 - [x] Update-Prüfung in der App (eigener späterer Schritt)
 
-## Schritt 4 – Daten lesen, zusammenführen, schreiben (aktuell)
+## Schritt 4 – Daten lesen, zusammenführen, schreiben (erledigt)
 - [x] `user_data` vollständig in ein Kotlin-Datenmodell abbilden: `events`, `modules` (Farbe, Archiv, Note, ECTS, Themen, Notizen, Wissenslücken, Links), `todos` (To-Do, Abgabe, Klausur), `cards`, `trash`, `settings`; unbekannte Felder bleiben erhalten
 - [x] Zusammenführen wie die Web-App: gemeinsamer Stand, Vergleich je Element, Konflikte erkennen und anzeigen statt still überschreiben
 - [x] Schreiben mit `updated_at`-Prüfung; bei Konflikt neu lesen und neu zusammenführen
@@ -36,6 +36,17 @@
 - [x] `versionCode` auf 5 erhöht
 - [ ] Gerätetest mit eigenem Konto: nacheinander laden, lokal ändern, hochladen, wieder laden; danach in der Web-App prüfen, ob das Test-To-Do „Android-Test“ sichtbar ist
 
+## Schritt 5 – Oberfläche und Wochenansicht (aktuell)
+- [x] Untere Leiste mit vier Reitern: Heute, Woche, Module, Einstellungen; Material You mit Systemfarben, hell und dunkel, deutsche Beschriftungen
+- [x] Test-Knöpfe von der Platzhalterseite entfernt; Konto über Einstellungen erreichbar (E-Mail, Datenstand, Abmelden)
+- [x] Wochenansicht: Wochenraster mit Fachname, Uhrzeit, Raum und Modulfarbe aus `events` und `modules`; leere Wochen sauber angezeigt
+- [x] Wochenwechsel per Pfeil und Wischen, heutiger Tag hervorgehoben, Kopfzeile mit Wochendatum und Aktualisieren-Knopf
+- [x] Offline mit Zwischenspeicher: Hinweis mit „Erneut versuchen“; offline ohne Zwischenspeicher: Meldung „Keine Verbindung“ mit „Erneut versuchen“
+- [x] Nur Lesen: keine Bearbeiten-Dialoge, keine neuen Termine, kein Schreiben, kein KI-Chat, kein Mensa
+- [x] Unit-Tests für die Wochenlogik (`WeekLogicTest`)
+- [x] `versionCode` auf 6 erhöht (CI)
+- [ ] Gerätetest: Reiter, Wischen und Pfeile, Heute-Hervorhebung, leere Woche, Aktualisieren, Flugmodus mit und ohne Zwischenspeicher, Konto über Einstellungen, keine Test-Knöpfe
+
 ## Später
-- Stundenplan-Bildschirme, Fächer, echte Datenansichten und Konflikt-Auflösung in der Oberfläche
+- Weitere Bildschirme (Heute, Module), Bearbeiten von Terminen, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
 - Update-Prüfung in der App

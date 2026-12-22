@@ -1,0 +1,267 @@
+package de.bananiboii.studienplaner.ui.week
+
+import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.UserData
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+data class GridRange(val startMin: Int, val endMin: Int)
+
+data class WeekDayInfo(
+    val iso: String,
+    val weekdayIndex: Int,
+    val dayOfMonth: Int,
+    val month: Int,
+    val year: Int,
+    val isToday: Boolean,
+)
+
+data class WeekInfo(
+    val mondayMillis: Long,
+    val weekNumber: Int,
+    val days: List<WeekDayInfo>,
+    val rangeLabel: String,
+    val weekLabel: String,
+)
+
+data class PositionedEvent(
+    val id: String,
+    val title: String,
+    val startMin: Int,
+    val endMin: Int,
+    val timeLabel: String,
+    val room: String?,
+    val colorArgb: Long,
+    val lane: Int,
+    val lanes: Int,
+    val cancelled: Boolean,
+)
+
+data class DaySchedule(
+    val info: WeekDayInfo,
+    val events: List<PositionedEvent>,
+)
+
+data class WeekSchedule(
+    val info: WeekInfo,
+    val days: List<DaySchedule>,
+    val range: GridRange,
+    val hasEvents: Boolean,
+)
+
+/**
+ * Reine Rechenlogik für die Wochenansicht (ohne Compose und ohne Android-Klassen).
+ * Termine sind wie in der Web-App Minuten seit Mitternacht; `name` ist der Modulname,
+ * die Farbe kommt aus `modules[name].color` (Standard wie in der Web-App #64748b).
+ */
+object WeekLogic {
+    const val DEFAULT_START_MIN = 8 * 60
+    const val DEFAULT_END_MIN = 18 * 60
+    const val FALLBACK_COLOR = 0xFF64748BL
+    val WEEKDAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+
+    private fun calendarAtNoon(millis: Long, timeZone: TimeZone): Calendar {
+        val cal = Calendar.getInstance(timeZone, Locale.GERMANY)
+        cal.timeInMillis = millis
+        cal.set(Calendar.HOUR_OF_DAY, 12)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal
+    }
+
+    fun addDays(millis: Long, days: Int, timeZone: TimeZone = TimeZone.getDefault()): Long {
+        val cal = calendarAtNoon(millis, timeZone)
+        cal.add(Calendar.DAY_OF_MONTH, days)
+        return cal.timeInMillis
+    }
+
+    /** Bezugszeitpunkt der Woche: Montag, 12:00 Ortszeit (vermeidet Probleme mit Sommer-/Winterzeit). */
+    fun mondayOf(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): Long {
+        val cal = calendarAtNoon(millis, timeZone)
+        val shift = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        cal.add(Calendar.DAY_OF_MONTH, -shift)
+        return cal.timeInMillis
+    }
+
+    fun isoDate(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): String {
+        val cal = calendarAtNoon(millis, timeZone)
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
+    }
+
+    fun startOfWeekForOffset(todayMillis: Long, weekOffset: Int, timeZone: TimeZone = TimeZone.getDefault()): Long =
+        addDays(mondayOf(todayMillis, timeZone), weekOffset * 7, timeZone)
+
+    fun weekInfo(todayMillis: Long, weekOffset: Int, timeZone: TimeZone = TimeZone.getDefault()): WeekInfo {
+        val monday = startOfWeekForOffset(todayMillis, weekOffset, timeZone)
+        val todayIso = isoDate(todayMillis, timeZone)
+        val cal = calendarAtNoon(monday, timeZone)
+        cal.firstDayOfWeek = Calendar.MONDAY
+        cal.minimalDaysInFirstWeek = 4
+        val weekNumber = cal.get(Calendar.WEEK_OF_YEAR)
+        val days = (0..6).map { offset ->
+            val dayMillis = addDays(monday, offset, timeZone)
+            val dayCal = calendarAtNoon(dayMillis, timeZone)
+            val iso = isoDate(dayMillis, timeZone)
+            WeekDayInfo(
+                iso = iso,
+                weekdayIndex = offset,
+                dayOfMonth = dayCal.get(Calendar.DAY_OF_MONTH),
+                month = dayCal.get(Calendar.MONTH) + 1,
+                year = dayCal.get(Calendar.YEAR),
+                isToday = iso == todayIso,
+            )
+        }
+        return WeekInfo(
+            mondayMillis = monday,
+            weekNumber = weekNumber,
+            days = days,
+            rangeLabel = formatRange(days.first(), days.last()),
+            weekLabel = "KW $weekNumber",
+        )
+    }
+
+    fun formatRange(first: WeekDayInfo, last: WeekDayInfo): String {
+        val start = if (first.month == last.month && first.year == last.year) {
+            String.format(Locale.US, "%02d.%02d.", first.dayOfMonth, first.month)
+        } else {
+            String.format(Locale.US, "%02d.%02d.%04d", first.dayOfMonth, first.month, first.year)
+        }
+        val end = String.format(Locale.US, "%02d.%02d.%04d", last.dayOfMonth, last.month, last.year)
+        return "$start – $end"
+    }
+
+    fun formatTime(minutes: Int): String {
+        val clamped = minutes.coerceIn(0, 24 * 60)
+        return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
+    }
+
+    /** Zeitraum des Rasters: Standard 8–18 Uhr, erweitert sich auf ganze Stunden um alle Termine. */
+    fun gridRange(events: List<Event>): GridRange {
+        var start = DEFAULT_START_MIN
+        var end = DEFAULT_END_MIN
+        events.forEach { event ->
+            if (event.end > event.start) {
+                val s = event.start.coerceIn(0, 24 * 60)
+                val e = event.end.coerceIn(0, 24 * 60)
+                if (e > s) {
+                    start = minOf(start, (s / 60) * 60)
+                    end = maxOf(end, ((e + 59) / 60) * 60)
+                }
+            }
+        }
+        start = start.coerceIn(0, 23 * 60)
+        end = end.coerceIn(start + 60, 24 * 60)
+        return GridRange(startMin = start, endMin = end)
+    }
+
+    fun parseColorArgb(hex: String?): Long? {
+        val raw = hex?.trim()?.removePrefix("#") ?: return null
+        if (raw.length != 3 && raw.length != 6 && raw.length != 8) return null
+        if (!raw.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return null
+        val expanded = if (raw.length == 3) raw.map { "$it$it" }.joinToString("") else raw
+        val value = expanded.toLongOrNull(16) ?: return null
+        return if (raw.length == 8) value else 0xFF000000L or value
+    }
+
+    fun moduleColorArgb(moduleName: String, modules: Map<String, Module>): Long =
+        parseColorArgb(modules[moduleName]?.color) ?: FALLBACK_COLOR
+
+    /**
+     * Ordnet die Termine eines Tages in Spalten an (gleich wie `layout` der Web-App):
+     * überlappende Termine stehen nebeneinander, sonst volle Breite.
+     */
+    fun layoutDay(
+        events: List<Event>,
+        modules: Map<String, Module>,
+        range: GridRange,
+    ): List<PositionedEvent> {
+        val clipped = events.mapNotNull { event ->
+            if (event.end <= event.start) return@mapNotNull null
+            val start = maxOf(event.start, range.startMin)
+            val end = minOf(event.end, range.endMin)
+            if (end <= start) null else ClippedEvent(event, start, end)
+        }.sortedWith(compareBy<ClippedEvent> { it.start }.thenByDescending { it.end })
+
+        val result = ArrayList<PositionedEvent>(clipped.size)
+        var index = 0
+        while (index < clipped.size) {
+            val group = ArrayList<ClippedEvent>()
+            var groupEnd = -1
+            while (index < clipped.size) {
+                val item = clipped[index]
+                if (group.isNotEmpty() && item.start >= groupEnd) break
+                group.add(item)
+                groupEnd = maxOf(groupEnd, item.end)
+                index += 1
+            }
+            val laneEnds = ArrayList<Int>()
+            val lanesFor = IntArray(group.size)
+            group.forEachIndexed { idx, item ->
+                var placed = -1
+                for (lane in laneEnds.indices) {
+                    if (laneEnds[lane] <= item.start) {
+                        laneEnds[lane] = item.end
+                        placed = lane
+                        break
+                    }
+                }
+                if (placed == -1) {
+                    laneEnds.add(item.end)
+                    placed = laneEnds.size - 1
+                }
+                lanesFor[idx] = placed
+            }
+            val laneCount = laneEnds.size
+            group.forEachIndexed { idx, item ->
+                val event = item.event
+                result.add(
+                    PositionedEvent(
+                        id = event.id,
+                        title = event.name,
+                        startMin = item.start,
+                        endMin = item.end,
+                        timeLabel = formatTime(item.start),
+                        room = event.room?.trim()?.takeIf { it.isNotEmpty() },
+                        colorArgb = moduleColorArgb(event.name, modules),
+                        lane = lanesFor[idx],
+                        lanes = laneCount,
+                        cancelled = event.cancelled == true,
+                    ),
+                )
+            }
+        }
+        return result
+    }
+
+    fun scheduleForWeek(
+        data: UserData,
+        todayMillis: Long,
+        weekOffset: Int,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): WeekSchedule {
+        val info = weekInfo(todayMillis, weekOffset, timeZone)
+        val range = gridRange(data.events)
+        val eventsByDate = data.events.filter { it.date.isNotBlank() }.groupBy { it.date }
+        val days = info.days.map { day ->
+            val dayEvents = eventsByDate[day.iso].orEmpty()
+            DaySchedule(info = day, events = layoutDay(dayEvents, data.modules, range))
+        }
+        return WeekSchedule(
+            info = info,
+            days = days,
+            range = range,
+            hasEvents = days.any { it.events.isNotEmpty() },
+        )
+    }
+
+    private data class ClippedEvent(val event: Event, val start: Int, val end: Int)
+}

@@ -14,6 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
+private const val TEST_TODO = "Test-To-Do"
+
+private fun UserData.findTestTodo(): Todo? = todos.firstOrNull { it.title == TEST_TODO }
+
 class UserDataRepositoryTest {
 
     private val session = AuthSession(
@@ -43,6 +47,39 @@ class UserDataRepositoryTest {
     private fun todo(id: String, title: String, done: Boolean = false) = Todo(
         id = id, title = title, type = "todo", priority = "mittel", date = "2026-12-22", time = "", duration = 60, done = done,
     )
+
+    private fun localTestTodoChange(userId: String = "user-1"): LocalUserData {
+        val cached = store.load(userId)
+        val current = cached?.doc ?: UserData()
+        val existing = current.findTestTodo()
+        val todos: List<Todo> = if (existing != null) {
+            current.todos.map { todo ->
+                if (todo.id == existing.id) todo.copy(done = !todo.done, doneAt = null) else todo
+            }
+        } else {
+            current.todos + Todo(
+                id = "testtodo${now.toString(36)}",
+                title = TEST_TODO,
+                type = "todo",
+                module = "",
+                priority = "mittel",
+                date = "2026-12-22",
+                endDate = "",
+                time = "",
+                duration = 60,
+                done = false,
+            )
+        }
+        val updated = LocalUserData(
+            doc = current.copy(todos = todos, updatedAt = now),
+            base = cached?.base,
+            remoteStamp = cached?.remoteStamp,
+            pendingUpload = true,
+            lastSyncAtMillis = cached?.lastSyncAtMillis,
+        )
+        store.save(userId, updated)
+        return updated
+    }
 
     private fun remoteTodoDoc(vararg todos: Todo, updatedAt: Long = 100L) = UserData(
         todos = todos.toList(),
@@ -99,10 +136,10 @@ class UserDataRepositoryTest {
         val realStamp = first.remoteUpdatedAt
         now += 1000
 
-        val local = repository.setTestTodoChange("user-1")
+        val local = localTestTodoChange()
         assertTrue(local.pendingUpload)
-        val testTodo = local.doc.testTodo()!!
-        assertEquals(TEST_TODO_TITLE, testTodo.title)
+        val testTodo = local.doc.findTestTodo()!!
+        assertEquals(TEST_TODO, testTodo.title)
         assertFalse(testTodo.done)
         assertEquals(2, local.doc.todos.size)
         assertEquals(now, local.doc.updatedAt)
@@ -117,7 +154,7 @@ class UserDataRepositoryTest {
         }
         val offlineCache = store.load("user-1")!!
         assertTrue(offlineCache.pendingUpload)
-        assertNotNull(offlineCache.doc.testTodo())
+        assertNotNull(offlineCache.doc.findTestTodo())
 
         api.offline = false
         val upload = repository.sync(session)
@@ -126,23 +163,23 @@ class UserDataRepositoryTest {
         assertEquals(realStamp, api.updateExpectedStamps.single())
         val stored = api.remoteDoc()!!
         assertEquals(2, stored.todos.size)
-        val remoteTest = stored.testTodo()!!
+        val remoteTest = stored.findTestTodo()!!
         assertEquals(testTodo.id, remoteTest.id)
         assertFalse(remoteTest.done)
 
         val reload = repository.reloadFromServer(session)
         assertTrue(reload.loadedFromServer)
         assertFalse(reload.uploaded)
-        val reloadedTest = reload.doc.testTodo()
+        val reloadedTest = reload.doc.findTestTodo()
         assertNotNull(reloadedTest)
         assertFalse(reloadedTest!!.done)
 
         now += 1000
-        val toggled = repository.setTestTodoChange("user-1")
-        assertTrue(toggled.doc.testTodo()!!.done)
+        val toggled = localTestTodoChange()
+        assertTrue(toggled.doc.findTestTodo()!!.done)
         val upload2 = repository.sync(session)
         assertTrue(upload2.uploaded)
-        assertTrue(api.remoteDoc()!!.testTodo()!!.done)
+        assertTrue(api.remoteDoc()!!.findTestTodo()!!.done)
     }
 
     @Test
@@ -150,8 +187,8 @@ class UserDataRepositoryTest {
         api.putRemote(remoteTodoDoc(todo("real", "Real")))
         repository.sync(session)
         now += 1000
-        val local = repository.setTestTodoChange("user-1")
-        val testId = local.doc.testTodo()!!.id
+        val local = localTestTodoChange()
+        val testId = local.doc.findTestTodo()!!.id
 
         val currentRemote = api.remoteDoc()!!
         api.putRemote(currentRemote.copy(todos = currentRemote.todos + todo("web", "Von Web"), updatedAt = 200L))
@@ -164,7 +201,7 @@ class UserDataRepositoryTest {
         assertTrue(ids.containsAll(listOf("real", "web", testId)))
         val remote = api.remoteDoc()!!
         assertTrue(remote.todos.any { it.title == "Von Web" })
-        assertNotNull(remote.testTodo())
+        assertNotNull(remote.findTestTodo())
         assertTrue(remote.todos.any { it.id == "real" })
     }
 
@@ -173,7 +210,7 @@ class UserDataRepositoryTest {
         api.putRemote(remoteTodoDoc(todo("real", "Real")))
         repository.sync(session)
         now += 1000
-        repository.setTestTodoChange("user-1")
+        localTestTodoChange()
 
         var injected = false
         api.beforeUpdate = {
@@ -190,10 +227,10 @@ class UserDataRepositoryTest {
         assertEquals(2, api.updateCalls)
         assertTrue(result.uploaded)
         assertTrue(result.doc.todos.any { it.id == "web" })
-        assertNotNull(result.doc.testTodo())
+        assertNotNull(result.doc.findTestTodo())
         val remote = api.remoteDoc()!!
         assertTrue(remote.todos.any { it.id == "web" })
-        assertNotNull(remote.testTodo())
+        assertNotNull(remote.findTestTodo())
         assertEquals(result.remoteUpdatedAt, api.stamp)
     }
 
@@ -202,7 +239,7 @@ class UserDataRepositoryTest {
         api.putRemote(remoteTodoDoc(todo("real", "Real")))
         repository.sync(session)
         now += 1000
-        repository.setTestTodoChange("user-1")
+        localTestTodoChange()
         api.failUpdates = true
 
         try {
@@ -215,8 +252,8 @@ class UserDataRepositoryTest {
         assertEquals(UserDataRepository.MAX_WRITE_ATTEMPTS, api.updateCalls)
         val cached = store.load("user-1")!!
         assertTrue(cached.pendingUpload)
-        assertNotNull(cached.doc.testTodo())
-        assertNull(api.remoteDoc()!!.testTodo())
+        assertNotNull(cached.doc.findTestTodo())
+        assertNull(api.remoteDoc()!!.findTestTodo())
     }
 
     @Test
@@ -235,7 +272,7 @@ class UserDataRepositoryTest {
         api.putRemote(remote)
         now += 1000
 
-        val local = repository.setTestTodoChange("user-1")
+        val local = localTestTodoChange()
         assertTrue(local.pendingUpload)
         assertEquals("WiSe 2026/27", local.doc.settings.semester)
 
@@ -247,12 +284,12 @@ class UserDataRepositoryTest {
         assertEquals(5, result.doc.settings.coachGoal)
         assertTrue(result.doc.events.any { it.id == "e1" })
         assertTrue(result.doc.todos.any { it.id == "real" })
-        assertNotNull(result.doc.testTodo())
+        assertNotNull(result.doc.findTestTodo())
 
         val remoteAfter = api.remoteDoc()!!
         assertEquals("SoSe 2027", remoteAfter.settings.semester)
         assertEquals("e1", remoteAfter.events.single().id)
-        assertNotNull(remoteAfter.testTodo())
+        assertNotNull(remoteAfter.findTestTodo())
     }
 
     @Test
@@ -268,7 +305,7 @@ class UserDataRepositoryTest {
         api.stamp = "2026-12-22T00:00:00.000+00:00"
         repository.sync(session)
         now += 1000
-        repository.setTestTodoChange("user-1")
+        localTestTodoChange()
 
         val result = repository.sync(session)
 
@@ -277,7 +314,7 @@ class UserDataRepositoryTest {
         assertEquals("bleibt", textOf(out.extras["customRoot"]))
         assertTrue(out.extras.containsKey("geraetStand"))
         assertNotNull(out.modules.getValue("Mathe").extras["customModule"])
-        assertNotNull(out.testTodo())
+        assertNotNull(out.findTestTodo())
     }
 
     @Test
@@ -354,13 +391,13 @@ class UserDataRepositoryTest {
         assertFalse(cached.base!!.extras.containsKey("geraetStand"))
 
         now += 1000
-        repository.setTestTodoChange("user-1")
+        localTestTodoChange()
         val upload = repository.sync(session)
         assertTrue(upload.uploaded)
         val stored = api.remoteDoc()!!
         assertTrue(stored.extras.containsKey("geraetStand"))
         assertEquals("tr1", stored.trash.single().id)
-        assertNotNull(stored.testTodo())
+        assertNotNull(stored.findTestTodo())
     }
 
     @Test

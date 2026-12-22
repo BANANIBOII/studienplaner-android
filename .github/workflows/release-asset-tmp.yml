@@ -1,0 +1,34 @@
+name: Release Asset
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: APK holen und pruefen
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/studienplaner-1.0.0.apk" "https://raw.githubusercontent.com/BANANIBOII/studienplaner-updates/main/studienplaner.apk"
+          echo "2bb6eb3214bcac3b393a9f24f5d11d938f0563a156dea870c2004684b54ee781  $RUNNER_TEMP/studienplaner-1.0.0.apk" | sha256sum -c -
+      - name: Release-Asset ersetzen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.0 "$RUNNER_TEMP/studienplaner-1.0.0.apk" --clobber --repo BANANIBOII/studienplaner-android
+          gh release view v1.0.0 --repo BANANIBOII/studienplaner-android --json assets --jq '.assets[] | "\(.name) \(.size) \(.digest)"'
+      - name: Temp-Workflow entfernen
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase origin main
+          git rm -q .github/workflows/release-asset-tmp.yml
+          git commit -m "Temp: Release-Workflow entfernen [skip ci]"
+          git push origin HEAD:main

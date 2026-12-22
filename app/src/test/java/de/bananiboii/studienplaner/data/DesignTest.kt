@@ -1,5 +1,8 @@
 package de.bananiboii.studienplaner.data
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,9 +55,8 @@ class DesignTest {
         assertEquals(colors, DesignColors.fromStorage(colors.toStorageJson()))
         assertEquals(DesignColors(), DesignColors.fromStorage("kaputt"))
         assertEquals(DesignColors(), DesignColors.fromStorage(null))
-        assertEquals("#aabbcc", (colors.toJson()["dark"] as kotlinx.serialization.json.JsonObject)["accent"]?.let {
-            (it as kotlinx.serialization.json.JsonPrimitive).contentOrNull
-        })
+        val darkJson = colors.toJson()["dark"] as JsonObject
+        assertEquals("#aabbcc", (darkJson["accent"] as JsonPrimitive).contentOrNull)
     }
 
     @Test

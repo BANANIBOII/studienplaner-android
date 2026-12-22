@@ -92,6 +92,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val uiState by appViewModel.uiState.collectAsState()
     val updateState by appViewModel.updateState.collectAsState()
+    val reminderSettings by appViewModel.reminderSettings.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
     val darkTheme = when (themeMode) {
@@ -135,6 +136,11 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         onDownloadUpdate = appViewModel::downloadUpdate,
                         onInstallUpdate = appViewModel::installUpdate,
                         onOpenInstallSettings = appViewModel::openInstallPermissionSettings,
+                        reminderSettings = reminderSettings,
+                        onRemindersEnabledChange = appViewModel::setRemindersEnabled,
+                        onReminderTimeChange = appViewModel::setReminderTime,
+                        onReminderLeadChange = appViewModel::setReminderLead,
+                        onTestReminder = appViewModel::scheduleTestReminder,
                         onBack = { showLoginSettings = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -266,6 +272,11 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         onDownloadUpdate = appViewModel::downloadUpdate,
                                         onInstallUpdate = appViewModel::installUpdate,
                                         onOpenInstallSettings = appViewModel::openInstallPermissionSettings,
+                                        reminderSettings = reminderSettings,
+                                        onRemindersEnabledChange = appViewModel::setRemindersEnabled,
+                                        onReminderTimeChange = appViewModel::setReminderTime,
+                                        onReminderLeadChange = appViewModel::setReminderLead,
+                                        onTestReminder = appViewModel::scheduleTestReminder,
                                         onSignOut = {
                                             showAccount = false
                                             showTrash = false

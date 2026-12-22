@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.bananiboii.studienplaner.BuildConfig
+import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.AuthException
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthRepository
@@ -29,6 +30,11 @@ import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
+import de.bananiboii.studienplaner.reminders.ReminderLead
+import de.bananiboii.studienplaner.reminders.ReminderNotifications
+import de.bananiboii.studienplaner.reminders.ReminderPreferenceStore
+import de.bananiboii.studienplaner.reminders.ReminderScheduler
+import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.coach.CardReviewResult
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
@@ -79,6 +85,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     private val updateRepository = UpdateRepository()
     private val updatePreferences = UpdatePreferenceStore(application)
     private val updateInstaller = UpdateInstaller(application)
+    private val reminderPreferences = ReminderPreferenceStore(application)
+    private val reminderScheduler = ReminderScheduler(application)
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
@@ -86,7 +94,11 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     private val _updateState = MutableStateFlow(UpdateUiState())
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
+    private val _reminderSettings = MutableStateFlow(reminderPreferences.loadSettings())
+    val reminderSettings: StateFlow<ReminderSettings> = _reminderSettings.asStateFlow()
+
     init {
+        ReminderNotifications.ensureChannel(application)
         viewModelScope.launch {
             val session = try {
                 authRepository.restoreSession()
@@ -100,6 +112,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                     data = session?.let { active -> cachedState(active.userId) } ?: DataUiState(),
                 )
             }
+            scheduleRemindersFromState()
             if (session != null) {
                 loadData(session, force = false)
             }
@@ -132,6 +145,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                         data = cachedState(session.userId),
                     )
                 }
+                scheduleRemindersFromState()
                 loadData(session, force = false)
             } catch (e: AuthException) {
                 _uiState.update { it.copy(isSigningIn = false, authMessage = e.failure) }
@@ -151,6 +165,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 data = DataUiState(),
             )
         }
+        reminderScheduler.cancelAll()
         viewModelScope.launch {
             authRepository.signOut(session)
         }
@@ -335,6 +350,54 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    /** Schaltet die lokalen Erinnerungen ein oder aus und plant die Alarme neu. */
+    fun setRemindersEnabled(enabled: Boolean) {
+        val current = _reminderSettings.value
+        if (current.enabled == enabled) return
+        updateReminderSettings(current.copy(enabled = enabled))
+    }
+
+    /** Ändert die feste Uhrzeit der Erinnerungen (Minuten seit Mitternacht). */
+    fun setReminderTime(minutes: Int) {
+        val normalized = minutes.coerceIn(0, 23 * 60 + 59)
+        val current = _reminderSettings.value
+        if (current.timeMinutes == normalized) return
+        updateReminderSettings(current.copy(timeMinutes = normalized))
+    }
+
+    /** Ändert die zusätzliche Vorlaufzeit (aus, am Vortag oder 1 Stunde vorher). */
+    fun setReminderLead(lead: ReminderLead) {
+        val current = _reminderSettings.value
+        if (current.lead == lead) return
+        updateReminderSettings(current.copy(lead = lead))
+    }
+
+    /** Plant eine Test-Erinnerung in etwa einer Minute. */
+    fun scheduleTestReminder() {
+        val app = getApplication<Application>()
+        reminderScheduler.scheduleTestReminder(
+            title = app.getString(R.string.reminder_test_title),
+            text = app.getString(R.string.reminder_test_text),
+        )
+    }
+
+    private fun updateReminderSettings(settings: ReminderSettings) {
+        val normalized = settings.normalized()
+        _reminderSettings.value = normalized
+        reminderPreferences.saveSettings(normalized)
+        scheduleRemindersFromState()
+    }
+
+    private fun scheduleRemindersFromState() {
+        val state = _uiState.value
+        val doc = state.data.doc
+        if (state.session == null || doc == null) {
+            reminderScheduler.cancelAll()
+        } else {
+            reminderScheduler.reschedule(doc, _reminderSettings.value)
+        }
+    }
+
     /** Manuelle Update-Suche aus den Einstellungen. */
     fun checkForUpdates() {
         val phase = _updateState.value.phase
@@ -484,6 +547,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 )
             }
         }
+        scheduleRemindersFromState()
         return true
     }
 
@@ -514,6 +578,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                     )
                 }
             }
+            scheduleRemindersFromState()
         } catch (e: AuthException) {
             handleDataError(session, e.failure)
         } catch (_: Exception) {
@@ -531,6 +596,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                     data = DataUiState(),
                 )
             }
+            reminderScheduler.cancelAll()
         } else {
             _uiState.update { state ->
                 val pending = state.data.pendingUpload

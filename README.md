@@ -30,6 +30,8 @@ Schritt 11: Update-Prüfung. Die App lädt `version.json` aus dem öffentlichen 
 
 Schritt 12: Lerncoach, schlichte Fassung. Über ein Symbol oben in „Heute“ öffnet sich der Lerncoach. Er zeigt fällige Karten aus `cards` nach Fach gruppiert mit Anzahl je Fach sowie offene Wissenslücken. „Gewusst“ und „Nochmal“ setzen `nextReview` und `wdhIv` der Karte wie in der Web-App: Stufen 3, 7, 21 Tage, „Nochmal“ 1 Tag. Ist nichts fällig, erscheint eine kurze ruhige Meldung. Kein KI-Chat, keine Prognose, keine Statistiken.
 
+Schritt 13: Erinnerungen auf dem Gerät. Die App plant lokale Benachrichtigungen für Termine und Aufgaben: standardmäßig am Tag davor und am Tag selbst, jeweils zur festen Uhrzeit (Standard 08:00). In den Einstellungen lassen sich Erinnerungen ein- und ausschalten, die Uhrzeit ändern und die Vorlaufzeit wählen (Aus, Am Vortag, 1 Stunde vorher). Fehlt die Benachrichtigungs-Berechtigung, erscheint ein verständlicher Hinweis mit Knopf; ab Android 13 fragt die App die Berechtigung beim Aktivieren oder Testen ab. Eine Test-Erinnerung kommt in etwa einer Minute. Nach einem Neustart setzt ein Boot-Empfänger die gespeicherten Erinnerungen wieder. Abgehakte Aufgaben sowie vergangene und abgesagte Termine erzeugen keine Erinnerung. Alles läuft nur lokal, ohne Web-Push und ohne Supabase-Funktion.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -134,6 +136,17 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/components/AppIcons.kt` – Lerncoach-Symbol
 - `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Route und Kartenbewertung über den vorhandenen Weg (sofort lokal, dann Upload mit Merge und `updated_at`)
 - Tests: `app/src/test/.../ui/coach/CoachLogicTest.kt`, erweiterte `UserDataJsonTest.kt`
+
+## Erinnerungen (Schritt 13)
+
+- `reminders/ReminderModels.kt`, `reminders/ReminderLogic.kt` – reine Planung: Erinnerung am Tag davor und am Tag selbst zur festen Uhrzeit (Standard 08:00), Vorlaufzeit Aus/Am Vortag/1 Stunde vorher, Filter für erledigte Aufgaben sowie vergangene und abgesagte Termine, JSON-Ablage für den Alarmstand
+- `reminders/ReminderPreferences.kt` – Einstellungen und geplanter Alarmstand in app-privaten SharedPreferences
+- `reminders/ReminderScheduler.kt`, `reminders/ReminderReceiver.kt`, `reminders/ReminderNotifications.kt` – AlarmManager, Benachrichtigungskanal, Anzeige, Berechtigungsprüfung, Öffnen der Android-Einstellungen, Test-Erinnerung in etwa einer Minute
+- `reminders/ReminderBootReceiver.kt` – setzt gespeicherte Erinnerungen nach Neustart oder App-Update wieder
+- `ui/components/ReminderSettingsCard.kt`, `ui/SettingsScreen.kt` – Schalter, Uhrzeit, Vorlaufzeit, Berechtigungshinweis und Test-Erinnerung in den Einstellungen
+- `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Einstellungen als Zustand, Neuplanung bei Daten- und Einstellungsänderungen, Abmelden beendet lokale Erinnerungen
+- `AndroidManifest.xml`, `res/drawable/ic_notification.xml` – `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, exakte Alarme, Empfänger und kleines Benachrichtigungssymbol
+- Tests: `app/src/test/.../reminders/ReminderLogicTest.kt`
 
 ## Signierung und Veröffentlichung
 

@@ -245,4 +245,25 @@
     <string name="updates_error_download">Download fehlgeschlagen. Bitte versuche es erneut.</string>
     <string name="updates_error_checksum">Prüfsumme stimmt nicht. Die Datei wird nicht installiert.</string>
     <string name="updates_error_install">Installation konnte nicht geöffnet werden.</string>
+
+    <string name="reminders_title">Erinnerungen</string>
+    <string name="reminders_enabled_title">Auf diesem Gerät erinnern</string>
+    <string name="reminders_enabled_text">Lokale Benachrichtigungen für Termine und Aufgaben. Standard: am Tag davor und am Tag selbst.</string>
+    <string name="reminders_time_label">Uhrzeit</string>
+    <string name="reminders_time_hint">Feste Uhrzeit für die Erinnerung am Tag selbst und am Vortag.</string>
+    <string name="reminders_time_picker_title">Uhrzeit für Erinnerungen</string>
+    <string name="reminders_lead_label">Vorlaufzeit</string>
+    <string name="reminders_lead_text">Zusätzliche Erinnerung vor dem Termin. Die Erinnerung am Tag selbst bleibt.</string>
+    <string name="reminders_lead_off">Aus</string>
+    <string name="reminders_lead_day_before">Am Vortag</string>
+    <string name="reminders_lead_one_hour">1 Stunde vorher</string>
+    <string name="reminders_test">Test-Erinnerung (in 1 Minute)</string>
+    <string name="reminders_test_scheduled">Test-Erinnerung geplant. Sie kommt in etwa einer Minute.</string>
+    <string name="reminders_permission_hint">Benachrichtigungen sind nicht erlaubt. Ohne Berechtigung können keine Erinnerungen angezeigt werden.</string>
+    <string name="reminders_permission_allow">Benachrichtigungen erlauben</string>
+    <string name="reminders_open_settings">In den Einstellungen öffnen</string>
+    <string name="reminder_channel_name">Erinnerungen</string>
+    <string name="reminder_channel_description">Erinnerungen an Termine und Aufgaben</string>
+    <string name="reminder_test_title">Test-Erinnerung</string>
+    <string name="reminder_test_text">Erinnerungen funktionieren auf diesem Gerät.</string>
 </resources>

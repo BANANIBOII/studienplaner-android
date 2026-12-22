@@ -32,6 +32,9 @@ import de.bananiboii.studienplaner.data.UpdateError
 import de.bananiboii.studienplaner.data.UpdatePhase
 import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.infoOrNull
+import de.bananiboii.studienplaner.reminders.ReminderLead
+import de.bananiboii.studienplaner.reminders.ReminderSettings
+import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.ThemeCard
 
 @Composable
@@ -49,6 +52,11 @@ fun SettingsScreen(
     onDownloadUpdate: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
     onOpenInstallSettings: () -> Unit = {},
+    reminderSettings: ReminderSettings = ReminderSettings(),
+    onRemindersEnabledChange: (Boolean) -> Unit = {},
+    onReminderTimeChange: (Int) -> Unit = {},
+    onReminderLeadChange: (ReminderLead) -> Unit = {},
+    onTestReminder: () -> Unit = {},
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
@@ -156,6 +164,13 @@ fun SettingsScreen(
             ThemeCard(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
+            )
+            ReminderSettingsCard(
+                settings = reminderSettings,
+                onEnabledChange = onRemindersEnabledChange,
+                onTimeChange = onReminderTimeChange,
+                onLeadChange = onReminderLeadChange,
+                onTestReminder = onTestReminder,
             )
             UpdateSection(
                 updateState = updateState,

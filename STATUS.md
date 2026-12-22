@@ -118,5 +118,17 @@
 - [x] `versionCode` auf 13 erhöht (CI)
 - [ ] Gerätetest: Lerncoach über „Heute“ öffnen, Gruppen und Anzahl je Fach prüfen, „Gewusst“ (3/7/21 Tage) und „Nochmal“ (1 Tag) testen, Wissenslücken sehen, leere Meldung prüfen, danach in der Web-App denselben Stand prüfen
 
+## Schritt 13 – Erinnerungen auf dem Gerät (erledigt)
+- [x] Lokale Benachrichtigungen für Termine und Aufgaben: Standard am Tag davor und am Tag selbst zur festen Uhrzeit (08:00)
+- [x] Uhrzeit einstellbar; Vorlaufzeit wählbar: Aus, Am Vortag, 1 Stunde vorher
+- [x] Einstellungen: Schalter für Erinnerungen, Uhrzeit und Vorlaufzeit; verständlicher Hinweis bei fehlender Berechtigung mit Knopf; ab Android 13 wird die Berechtigung abgefragt
+- [x] Test-Erinnerung in etwa einer Minute über die Einstellungen
+- [x] Neustart: Boot-Empfänger setzt die gespeicherten Erinnerungen wieder
+- [x] Abgehakte Aufgaben sowie vergangene und abgesagte Termine lösen keine Erinnerung mehr aus
+- [x] Nur lokal am Gerät; kein Web-Push, keine Supabase-Funktion
+- [x] Unit-Tests für Erinnerungsplanung und Ablage (`ReminderLogicTest`)
+- [x] `versionCode` auf 14 erhöht (CI)
+- [ ] Gerätetest: Einstellungen öffnen (Schalter, Uhrzeit, Vorlaufzeit), Test-Erinnerung in ein paar Minuten, Berechtigung erlauben und ablehnen (Hinweis + Knopf), Termin/Aufgabe für morgen und heute prüfen, Aufgabe abhaken und Termin in die Vergangenheit legen (keine Erinnerung), Handy neu starten und Erinnerungen prüfen
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche

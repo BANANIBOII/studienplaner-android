@@ -1,0 +1,71 @@
+package de.bananiboii.studienplaner.data
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+class AuthRepository(
+    private val api: AuthApi,
+    private val sessionStore: SessionStore,
+    private val clock: () -> Long = { System.currentTimeMillis() / 1000L },
+) {
+    private val refreshMutex = Mutex()
+
+    suspend fun restoreSession(): AuthSession? {
+        val stored = sessionStore.load() ?: return null
+        if (!stored.needsRefresh(clock())) return stored
+        return try {
+            refreshLocked(stored)
+        } catch (e: AuthException) {
+            if (e.failure == AuthFailure.SESSION_EXPIRED) {
+                sessionStore.clear()
+                null
+            } else {
+                // Kein Netz oder Serverfehler: lokal angemeldet bleiben und später erneut versuchen.
+                stored
+            }
+        }
+    }
+
+    suspend fun signIn(email: String, password: String): AuthSession {
+        val session = api.signInWithPassword(email.trim(), password)
+        sessionStore.save(session)
+        return session
+    }
+
+    suspend fun signOut(session: AuthSession) {
+        sessionStore.clear()
+        try {
+            api.signOut(session.accessToken)
+        } catch (_: Exception) {
+            // Lokal ist abgemeldet; die Server-Abmeldung ist best effort.
+        }
+    }
+
+    suspend fun readUserData(session: AuthSession): UserDataOutcome {
+        var active = ensureFresh(session)
+        val lookup = try {
+            api.fetchUserDataUpdatedAt(active.accessToken, active.userId)
+        } catch (e: AuthException) {
+            if (e.failure != AuthFailure.SESSION_EXPIRED) throw e
+            active = refresh(active)
+            api.fetchUserDataUpdatedAt(active.accessToken, active.userId)
+        }
+        return UserDataOutcome(session = active, lookup = lookup)
+    }
+
+    private suspend fun ensureFresh(session: AuthSession): AuthSession =
+        if (session.needsRefresh(clock())) refresh(session) else session
+
+    private suspend fun refresh(session: AuthSession): AuthSession = try {
+        refreshMutex.withLock { refreshLocked(session) }
+    } catch (e: AuthException) {
+        if (e.failure == AuthFailure.SESSION_EXPIRED) sessionStore.clear()
+        throw e
+    }
+
+    private suspend fun refreshLocked(session: AuthSession): AuthSession {
+        val refreshed = api.refreshSession(session)
+        sessionStore.save(refreshed)
+        return refreshed
+    }
+}

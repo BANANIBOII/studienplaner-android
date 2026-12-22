@@ -17,6 +17,7 @@ jobs:
           cat .sync/p* | tr -d '\n\r ' | base64 -d > /tmp/bundle.xz
           echo "$(cat .sync/tar.sha256)  /tmp/bundle.xz" | sha256sum -c -
           xz -dc /tmp/bundle.xz > /tmp/mod21.patch
+          python3 -c "p='app/src/main/java/de/bananiboii/studienplaner/ui/events/EventEditScreen.kt'; s=open(p).read().rstrip('\n')+'\n'; open(p,'w').write(s)"
           patch -p1 --batch --forward < /tmp/mod21.patch
           sha256sum -c .sync/files.sha256
           rm -rf .sync .github/workflows/plan-sync-tmp.yml

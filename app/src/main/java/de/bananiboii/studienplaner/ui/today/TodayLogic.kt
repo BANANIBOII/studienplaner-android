@@ -1,5 +1,6 @@
 package de.bananiboii.studienplaner.ui.today
 
+import de.bananiboii.studienplaner.data.DashCardLayout
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.PlanColors
 import de.bananiboii.studienplaner.data.Todo
@@ -53,6 +54,39 @@ data class TodayOverview(
     val hasTasks: Boolean,
 )
 
+/** Eine Karte im Dashboard-Raster: id, Spalte/Zeile und Breite/Höhe in Rasterzellen (12 Spalten). */
+data class DashCardSpec(
+    val id: String,
+    val c: Int = 1,
+    val r: Int = 1,
+    val w: Int = 12,
+    val h: Int = 6,
+)
+
+/** Nächste Frist (Klausur oder Abgabe) für die gleichnamige Dashboard-Karte der Web-App. */
+data class DashDeadline(
+    val id: String,
+    val title: String,
+    val group: DueGroup,
+    val days: Int,
+    val big: String,
+    val dateLabel: String,
+    val time: String?,
+)
+
+/** Ein offener Eintrag in der Countdown-Karte der Web-App. */
+data class DashCountdownItem(
+    val id: String,
+    val title: String,
+    val days: Int?,
+    val hasDate: Boolean,
+)
+
+data class DashCountdownGroup(
+    val group: DueGroup,
+    val items: List<DashCountdownItem>,
+)
+
 /**
  * Reine Rechenlogik für den Heute-Bildschirm: Termine des Tages in zeitlicher Reihenfolge,
  * nächster Termin, fällige Aufgaben der nächsten Tage (To-Do, Abgabe, Klausur).
@@ -63,12 +97,211 @@ object TodayLogic {
     const val SECTION_NOW = "now"
     const val SECTION_EVENTS = "events"
     const val SECTION_TASKS = "tasks"
+    const val SECTION_PLAN = "plan"
+    const val SECTION_COUNT = "count"
+    const val SECTION_NEXT = "next"
+    const val SECTION_COACH = "coach"
+    const val DASH_COLS = 12
+    const val CARD_PREFIX = "card-"
+
+    /** Vorhandene Dashboard-Abschnitte der App; sie bleiben immer im Raster. */
     val DASH_SECTIONS = listOf(SECTION_NOW, SECTION_EVENTS, SECTION_TASKS)
+
+    /** Weitere Dashboard-Abschnitte der Web-App, die über „+ Karte“ hinzugefügt werden können. */
+    val DASH_ADDABLE_SECTIONS = listOf(SECTION_PLAN, SECTION_COUNT, SECTION_NEXT, SECTION_COACH)
 
     /** Reihenfolge der Dashboard-Abschnitte wie `dashOrder` der Web-App: bekannte zuerst, fehlende hinten. */
     fun dashSectionOrder(raw: List<String>): List<String> {
         val known = raw.filter { it in DASH_SECTIONS }.distinct()
         return known + DASH_SECTIONS.filter { it !in known }
+    }
+
+    fun customCardId(cardId: String): String = CARD_PREFIX + cardId
+
+    fun isCustomCardId(id: String): Boolean = id.startsWith(CARD_PREFIX)
+
+    fun clampDashWidth(width: Int): Int = width.coerceIn(1, DASH_COLS)
+
+    fun defaultDashWidth(id: String): Int = DASH_COLS
+
+    /** Standardhöhe in Rasterzeilen (40 px) wie die Karten der Web-App. */
+    fun defaultDashHeight(id: String): Int = when (id) {
+        SECTION_NOW -> 4
+        SECTION_EVENTS -> 8
+        SECTION_TASKS -> 10
+        SECTION_PLAN -> 20
+        SECTION_COUNT -> 8
+        SECTION_NEXT -> 4
+        SECTION_COACH -> 10
+        else -> if (isCustomCardId(id)) 3 else 6
+    }
+
+    fun newDashCard(id: String): DashCardSpec =
+        DashCardSpec(id = id, w = defaultDashWidth(id), h = defaultDashHeight(id))
+
+    /**
+     * Sichtbare Dashboard-Karten: die drei vorhandenen Abschnitte, hinzugefügte Web-Abschnitte
+     * (sobald sie in `dashOrder` oder `layouts.dash` stehen) und alle eigenen Karten (`cards`).
+     */
+    fun dashVisibleCards(
+        data: UserData,
+        savedOrder: List<String>,
+        savedLayouts: Map<String, DashCardLayout>,
+    ): List<String> {
+        val optional = DASH_ADDABLE_SECTIONS.filter { it in savedOrder || savedLayouts.containsKey(it) }
+        val custom = data.cards
+            .map { customCardId(it.id) }
+            .filter { it.length > CARD_PREFIX.length }
+            .distinct()
+        return DASH_SECTIONS + optional + custom
+    }
+
+    /**
+     * Karten in gespeicherter Reihenfolge mit Breite aus `layouts.dash` (oder Standardbreite 12).
+     * Alte `dashOrder`-Listen ohne Breiten funktionieren weiter; fehlende Karten kommen hinten dazu.
+     * Karten aus dem Web-Raster ohne Eintrag in `dashOrder` werden nach Zeile/Spalte einsortiert.
+     */
+    fun dashLayout(
+        data: UserData,
+        savedOrder: List<String>,
+        savedLayouts: Map<String, DashCardLayout>,
+    ): List<DashCardSpec> {
+        val visible = dashVisibleCards(data, savedOrder, savedLayouts)
+        val known = visible.toSet()
+        val ordered = savedOrder.filter { it in known }.distinct()
+        val remaining = visible.filter { it !in ordered }
+        val positioned = remaining
+            .filter { savedLayouts.containsKey(it) }
+            .sortedWith(compareBy({ savedLayouts[it]?.r ?: 1 }, { savedLayouts[it]?.c ?: 1 }))
+        val rest = remaining.filter { !savedLayouts.containsKey(it) }
+        val items = (ordered + positioned + rest).map { id ->
+            val saved = savedLayouts[id]
+            DashCardSpec(
+                id = id,
+                c = 1,
+                r = 1,
+                w = clampDashWidth(saved?.w ?: defaultDashWidth(id)),
+                h = (saved?.h ?: defaultDashHeight(id)).coerceAtLeast(1),
+            )
+        }
+        return placeDashCards(items)
+    }
+
+    /** Ordnet Karten im 12-Spalten-Raster von oben links an (wie `placeLayout` der Web-App). */
+    fun placeDashCards(items: List<DashCardSpec>): List<DashCardSpec> {
+        val occupied = HashSet<Long>()
+        fun cell(c: Int, r: Int): Long = (r.toLong() shl 8) or c.toLong()
+        fun free(c: Int, r: Int, w: Int, h: Int): Boolean {
+            for (rr in r until r + h) {
+                for (cc in c until c + w) {
+                    if (occupied.contains(cell(cc, rr))) return false
+                }
+            }
+            return true
+        }
+        return items.map { item ->
+            val w = clampDashWidth(item.w)
+            val h = item.h.coerceAtLeast(1)
+            var r = 1
+            var c = 1
+            var placed = false
+            while (!placed) {
+                var cc = 1
+                while (cc <= DASH_COLS - w + 1) {
+                    if (free(cc, r, w, h)) {
+                        c = cc
+                        placed = true
+                        break
+                    }
+                    cc += 1
+                }
+                if (!placed) r += 1
+            }
+            for (rr in r until r + h) {
+                for (cc in c until c + w) occupied.add(cell(cc, rr))
+            }
+            item.copy(c = c, r = r, w = w, h = h)
+        }
+    }
+
+    /** „Nächste Frist“ wie im Web: offene Klausuren und Abgaben ab heute, nach Datum sortiert. */
+    fun nextDeadlines(data: UserData, todayIso: String, limit: Int = 3): List<DashDeadline> {
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        return data.todos.mapNotNull { todo ->
+            if (todo.done) return@mapNotNull null
+            val group = groupOf(todo.type)
+            if (group != DueGroup.ABGABE && group != DueGroup.KLAUSUR) return@mapNotNull null
+            val rawDate = todo.date?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val due = normalizeIsoDate(rawDate) ?: return@mapNotNull null
+            if (due < today) return@mapNotNull null
+            val days = daysBetweenIso(today, due) ?: return@mapNotNull null
+            DashDeadline(
+                id = todo.id,
+                title = todo.title.trim().ifEmpty { "Ohne Titel" },
+                group = group,
+                days = days,
+                big = when (days) {
+                    0 -> "Heute"
+                    1 -> "Morgen"
+                    else -> days.toString()
+                },
+                dateLabel = formatDotDate(due),
+                time = todo.time?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        }
+            .sortedWith(
+                compareBy<DashDeadline> { it.days }
+                    .thenBy { it.time ?: "99:99" }
+                    .thenBy { it.title.lowercase(Locale.GERMANY) },
+            )
+            .take(limit.coerceAtLeast(0))
+    }
+
+    /** „Countdown“ wie im Web: je Art die nächsten drei offenen Einträge, nach Frist sortiert. */
+    fun countdownGroups(data: UserData, todayIso: String, perGroup: Int = 3): List<DashCountdownGroup> {
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        return listOf(DueGroup.TODO, DueGroup.ABGABE, DueGroup.KLAUSUR).map { group ->
+            val items = data.todos.mapNotNull { todo ->
+                if (todo.done || groupOf(todo.type) != group) return@mapNotNull null
+                val rawDate = todo.date?.trim()?.takeIf { it.isNotEmpty() }
+                val due = rawDate?.let { normalizeIsoDate(it) ?: return@mapNotNull null }
+                if (due != null && due < today) return@mapNotNull null
+                DashCountdownItem(
+                    id = todo.id,
+                    title = todo.title.trim().ifEmpty { "Ohne Titel" },
+                    days = due?.let { daysBetweenIso(today, it) },
+                    hasDate = due != null,
+                )
+            }
+                .sortedWith(
+                    compareBy<DashCountdownItem> { if (it.hasDate) 0 else 1 }
+                        .thenBy { it.days ?: Int.MAX_VALUE }
+                        .thenBy { it.title.lowercase(Locale.GERMANY) },
+                )
+                .take(perGroup.coerceAtLeast(0))
+            DashCountdownGroup(group = group, items = items)
+        }
+    }
+
+    private fun daysBetweenIso(fromIso: String, toIso: String): Int? {
+        val from = parseIsoToCalendar(fromIso) ?: return null
+        val to = parseIsoToCalendar(toIso) ?: return null
+        return ((to.timeInMillis - from.timeInMillis) / 86_400_000L).toInt()
+    }
+
+    private fun formatDotDate(isoDate: String): String {
+        val calendar = parseIsoToCalendar(isoDate)
+        return if (calendar == null) {
+            isoDate
+        } else {
+            String.format(
+                Locale.US,
+                "%02d.%02d.%04d",
+                calendar.get(Calendar.DAY_OF_MONTH),
+                calendar.get(Calendar.MONTH) + 1,
+                calendar.get(Calendar.YEAR),
+            )
+        }
     }
 
     private const val DEFAULT_TODO_COLOR = 0xFF60A5FAL

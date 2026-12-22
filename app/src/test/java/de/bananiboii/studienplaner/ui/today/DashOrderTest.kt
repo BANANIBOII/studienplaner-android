@@ -1,6 +1,12 @@
 package de.bananiboii.studienplaner.ui.today
 
+import de.bananiboii.studienplaner.data.Card
+import de.bananiboii.studienplaner.data.DashCardLayout
+import de.bananiboii.studienplaner.data.Todo
+import de.bananiboii.studienplaner.data.UserData
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DashOrderTest {
@@ -20,5 +26,146 @@ class DashOrderTest {
             listOf("events", "now", "tasks"),
             TodayLogic.dashSectionOrder(listOf("events")),
         )
+    }
+
+    @Test
+    fun oldSavedOrderWithoutWidthsKeepsWorking() {
+        val cards = TodayLogic.dashLayout(UserData(), listOf("tasks", "unbekannt", "tasks", "now"), emptyMap())
+        assertEquals(listOf("tasks", "now", "events"), cards.map { it.id })
+        assertTrue(cards.all { it.w == 12 })
+        assertEquals(listOf(12, 12, 12), cards.map { it.w })
+    }
+
+    @Test
+    fun savedWidthsFromLayoutsDashAreUsed() {
+        val layouts = mapOf(
+            "now" to DashCardLayout(c = 1, r = 1, w = 7, h = 4),
+            "events" to DashCardLayout(c = 8, r = 1, w = 5, h = 8),
+        )
+        val cards = TodayLogic.dashLayout(UserData(), listOf("now", "events", "tasks"), layouts)
+        assertEquals(listOf("now", "events", "tasks"), cards.map { it.id })
+        assertEquals(7, cards[0].w)
+        assertEquals(5, cards[1].w)
+        assertEquals(1, cards[0].r)
+        assertEquals(1, cards[0].c)
+        assertEquals(8, cards[1].c)
+        assertEquals(9, cards[2].r)
+        assertEquals(12, cards[2].w)
+    }
+
+    @Test
+    fun webLayoutWithoutOrderSortsByRowAndColumn() {
+        val layouts = mapOf(
+            "tasks" to DashCardLayout(c = 1, r = 2, w = 12, h = 4),
+            "events" to DashCardLayout(c = 1, r = 1, w = 12, h = 4),
+        )
+        val cards = TodayLogic.dashLayout(UserData(), emptyList(), layouts)
+        assertEquals(listOf("events", "tasks", "now"), cards.map { it.id })
+    }
+
+    @Test
+    fun placementUsesTwelveColumns() {
+        val placed = TodayLogic.placeDashCards(
+            listOf(
+                DashCardSpec(id = "a", w = 7, h = 4),
+                DashCardSpec(id = "b", w = 5, h = 4),
+                DashCardSpec(id = "c", w = 12, h = 4),
+                DashCardSpec(id = "d", w = 6, h = 2),
+                DashCardSpec(id = "e", w = 6, h = 2),
+            ),
+        )
+        assertEquals(listOf(1, 8, 1, 1, 7), placed.map { it.c })
+        assertEquals(listOf(1, 1, 5, 9, 9), placed.map { it.r })
+        assertEquals(listOf(7, 5, 12, 6, 6), placed.map { it.w })
+    }
+
+    @Test
+    fun widthsAreClampedToOneToTwelve() {
+        assertEquals(1, TodayLogic.clampDashWidth(0))
+        assertEquals(1, TodayLogic.clampDashWidth(-3))
+        assertEquals(12, TodayLogic.clampDashWidth(99))
+        assertEquals(9, TodayLogic.clampDashWidth(9))
+    }
+
+    @Test
+    fun addableWebSectionsAppearOnlyWhenSaved() {
+        val hidden = TodayLogic.dashLayout(UserData(), emptyList(), emptyMap())
+        assertEquals(listOf("now", "events", "tasks"), hidden.map { it.id })
+        for (id in listOf("plan", "count", "next", "coach")) {
+            val shown = TodayLogic.dashLayout(UserData(), listOf(id), emptyMap())
+            assertTrue(shown.any { it.id == id })
+        }
+        assertEquals(listOf("plan", "count", "next", "coach"), TodayLogic.DASH_ADDABLE_SECTIONS)
+    }
+
+    @Test
+    fun customCardsAppearInGrid() {
+        val data = UserData(cards = listOf(Card(id = "c1", title = "Moodle", url = "https://moodle.example")))
+        val cards = TodayLogic.dashLayout(data, listOf("now", "events", "tasks"), emptyMap())
+        assertEquals(listOf("now", "events", "tasks", "card-c1"), cards.map { it.id })
+        assertEquals(12, cards.last().w)
+        assertEquals("card-c1", TodayLogic.customCardId("c1"))
+        assertTrue(TodayLogic.isCustomCardId("card-c1"))
+        assertFalse(TodayLogic.isCustomCardId("now"))
+    }
+
+    @Test
+    fun nextDeadlinesListsOnlyOpenExamsAndSubmissionsFromToday() {
+        val data = UserData(
+            todos = listOf(
+                Todo(id = "a", title = "Abgabe 1", type = "abgabe", date = "2026-12-24"),
+                Todo(id = "k", title = "Klausur", type = "klausur", date = "2026-12-22", time = "10:00"),
+                Todo(id = "old", title = "Alt", type = "klausur", date = "2026-12-21"),
+                Todo(id = "done", title = "Fertig", type = "klausur", date = "2026-12-23", done = true),
+                Todo(id = "t", title = "To-Do", type = "todo", date = "2026-12-22"),
+                Todo(id = "nodate", title = "Ohne Datum", type = "klausur"),
+            ),
+        )
+        val list = TodayLogic.nextDeadlines(data, "2026-12-22")
+        assertEquals(listOf("k", "a"), list.map { it.id })
+        assertEquals(0, list[0].days)
+        assertEquals("Heute", list[0].big)
+        assertEquals("22.12.2026", list[0].dateLabel)
+        assertEquals(DueGroup.KLAUSUR, list[0].group)
+        assertEquals(2, list[1].days)
+        assertEquals("2", list[1].big)
+        assertEquals(DueGroup.ABGABE, list[1].group)
+        assertEquals("24.12.2026", list[1].dateLabel)
+    }
+
+    @Test
+    fun countdownGroupsTakeNextThreeOpenEntries() {
+        val data = UserData(
+            todos = listOf(
+                Todo(id = "t1", title = "T1", type = "todo", date = "2026-12-22"),
+                Todo(id = "t2", title = "T2", type = "todo", date = "2026-12-23"),
+                Todo(id = "t3", title = "T3", type = "todo", date = "2026-12-24"),
+                Todo(id = "t4", title = "T4", type = "todo", date = "2026-12-25"),
+                Todo(id = "t5", title = "T5 ohne Datum", type = "todo"),
+                Todo(id = "told", title = "Alt", type = "todo", date = "2026-12-20"),
+                Todo(id = "tdone", title = "Fertig", type = "todo", date = "2026-12-22", done = true),
+                Todo(id = "k1", title = "K1", type = "klausur", date = "2026-12-22"),
+            ),
+        )
+        val groups = TodayLogic.countdownGroups(data, "2026-12-22")
+        assertEquals(listOf(DueGroup.TODO, DueGroup.ABGABE, DueGroup.KLAUSUR), groups.map { it.group })
+        assertEquals(listOf("t1", "t2", "t3"), groups[0].items.map { it.id })
+        assertTrue(groups[1].items.isEmpty())
+        assertEquals(listOf("k1"), groups[2].items.map { it.id })
+        assertEquals(0, groups[0].items[0].days)
+        assertTrue(groups[0].items[0].hasDate)
+
+        val withNoDate = TodayLogic.countdownGroups(
+            UserData(
+                todos = listOf(
+                    Todo(id = "n", title = "Ohne", type = "todo"),
+                    Todo(id = "d", title = "Mit", type = "todo", date = "2026-12-23"),
+                ),
+            ),
+            "2026-12-22",
+        )
+        assertEquals(listOf("d", "n"), withNoDate[0].items.map { it.id })
+        assertEquals(null, withNoDate[0].items[1].days)
+        assertFalse(withNoDate[0].items[1].hasDate)
     }
 }

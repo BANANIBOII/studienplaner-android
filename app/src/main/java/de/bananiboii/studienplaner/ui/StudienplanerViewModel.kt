@@ -13,6 +13,7 @@ import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.BackupJson
 import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CancelRangeEdit
+import de.bananiboii.studienplaner.data.DashCardLayout
 import de.bananiboii.studienplaner.data.DeviceStand
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
@@ -60,6 +61,8 @@ import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
 import de.bananiboii.studienplaner.ui.mensa.MensaLogic
 import de.bananiboii.studienplaner.ui.mensa.MensaUiState
+import de.bananiboii.studienplaner.ui.today.DashCardSpec
+import de.bananiboii.studienplaner.ui.today.TodayLogic
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -160,7 +163,13 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     val historyState: StateFlow<HistoryUiState> = _historyState.asStateFlow()
 
     private data class HistEntry(val snapshot: String, val label: String, val tab: String, val ts: Long)
-    private data class LayEntry(val prevOrder: List<String>, val label: String, val tab: String, val ts: Long)
+    private data class LayEntry(
+        val prevOrder: List<String>,
+        val prevLayouts: Map<String, DashCardLayout>,
+        val label: String,
+        val tab: String,
+        val ts: Long,
+    )
     private val histStack = ArrayDeque<HistEntry>()
     private val futStack = ArrayDeque<HistEntry>()
     private val layStack = ArrayDeque<LayEntry>()
@@ -396,7 +405,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             layStack.removeLast()
             publishHistory(message = lastLay.label, targetTab = lastLay.tab)
             runLocalEdit(session, current, record = false) { doc, _ ->
-                DeviceStand.withField(doc, DeviceStand.FIELD_DASH_ORDER, DeviceStand.dashOrderValue(lastLay.prevOrder))
+                DeviceStand.withDashLayout(doc, lastLay.prevOrder, lastLay.prevLayouts)
             }
             return
         }
@@ -436,30 +445,116 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
-    /** Speichert die Reihenfolge der Dashboard-Abschnitte wie „Übernehmen“ im Web (`dashOrder`). */
-    fun setDashOrder(order: List<String>) {
+    private fun currentDashCards(doc: UserData): List<DashCardSpec> =
+        TodayLogic.dashLayout(doc, DeviceStand.dashOrder(doc), DeviceStand.dashLayouts(doc))
+
+    private fun dashLayoutMap(cards: List<DashCardSpec>): Map<String, DashCardLayout> =
+        cards.associate { it.id to DashCardLayout(c = it.c, r = it.r, w = it.w, h = it.h) }
+
+    /**
+     * Speichert Reihenfolge (`dashOrder`) und Raster (`layouts.dash`) wie „Layout bearbeiten“ im Web
+     * und legt vorher einen Layout-Schritt für „Rückgängig“ an.
+     */
+    private fun saveDashLayout(label: String, transform: (List<DashCardSpec>) -> List<DashCardSpec>) {
         val session = _uiState.value.session ?: return
         val current = _uiState.value.data.doc ?: return
-        val previous = DeviceStand.dashOrder(current)
-        if (previous == order) return
-        layStack.addLast(LayEntry(previous, "Karten sortiert", activeTab, System.currentTimeMillis()))
+        val before = currentDashCards(current)
+        val after = TodayLogic.placeDashCards(transform(before))
+        val order = after.map { it.id }
+        val layouts = dashLayoutMap(after)
+        val prevOrder = DeviceStand.dashOrder(current)
+        val prevLayouts = DeviceStand.dashLayouts(current)
+        if (order == prevOrder && layouts == prevLayouts) return
+        layStack.addLast(LayEntry(prevOrder, prevLayouts, label, activeTab, System.currentTimeMillis()))
         if (layStack.size > HistoryLogic.HISTORY_MAX) layStack.removeFirst()
         publishHistory()
         runLocalEdit(session, current, record = false) { doc, _ ->
-            DeviceStand.withField(doc, DeviceStand.FIELD_DASH_ORDER, DeviceStand.dashOrderValue(order))
+            DeviceStand.withDashLayout(doc, order, layouts)
         }
     }
 
-    /** „Zurücksetzen“ im Layout-Modus wie `layreset` der Web-App: Reihenfolge leeren. */
+    /** Speichert die Reihenfolge der Dashboard-Karten wie „Übernehmen“ im Web (`dashOrder` + Raster). */
+    fun setDashOrder(order: List<String>) {
+        saveDashLayout("Karten sortiert") { cards ->
+            val byId = cards.associateBy { it.id }
+            val ordered = order.mapNotNull { byId[it] }.distinctBy { it.id }
+            val missing = cards.filter { card -> ordered.none { it.id == card.id } }
+            ordered + missing
+        }
+    }
+
+    /** Ändert die Breite einer Dashboard-Karte in Spalten (1–12) wie das Ziehen am Rand im Web. */
+    fun setDashCardWidth(cardId: String, width: Int) {
+        val clamped = TodayLogic.clampDashWidth(width)
+        saveDashLayout("Layout verschoben") { cards ->
+            cards.map { card -> if (card.id == cardId) card.copy(w = clamped) else card }
+        }
+    }
+
+    /** „+ Karte“: fügt einen weiteren Dashboard-Abschnitt der Web-App als Karte hinzu. */
+    fun addDashSection(sectionId: String) {
+        if (sectionId !in TodayLogic.DASH_ADDABLE_SECTIONS) return
+        saveDashLayout("Layout verschoben") { cards ->
+            if (cards.any { it.id == sectionId }) cards else cards + TodayLogic.newDashCard(sectionId)
+        }
+    }
+
+    /** „+ Karte“ wie im Web: legt eine eigene Karte (Link/Notiz) an und hängt sie ans Raster an. */
+    fun addCustomCard(title: String, url: String, note: String, color: String) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return
+        applyLocalEdit { doc, now ->
+            val (withCard, _) = UserDataEdits.addCard(
+                data = doc,
+                title = cleanTitle,
+                url = UserDataEdits.cardUrl(url),
+                note = note.trim(),
+                color = color,
+                nowMillis = now,
+            )
+            val cards = TodayLogic.placeDashCards(currentDashCards(withCard))
+            DeviceStand.withDashLayout(withCard, cards.map { it.id }, dashLayoutMap(cards))
+        }
+    }
+
+    /** „Karte bearbeiten“ wie im Web: Titel, Link, Notiz und Farbe einer eigenen Karte ändern. */
+    fun saveCustomCard(cardId: String, title: String, url: String, note: String, color: String) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateCard(
+                data = doc,
+                cardId = cardId,
+                title = cleanTitle,
+                url = UserDataEdits.cardUrl(url),
+                note = note.trim(),
+                color = color,
+                nowMillis = now,
+            )
+        }
+    }
+
+    /** „Löschen“ bei einer eigenen Karte wie im Web: in den Papierkorb und aus dem Raster nehmen. */
+    fun deleteCustomCard(cardId: String) {
+        applyLocalEdit { doc, now ->
+            val withTrash = UserDataEdits.deleteCard(doc, cardId, now)
+            if (withTrash === doc) return@applyLocalEdit doc
+            val cards = TodayLogic.placeDashCards(currentDashCards(withTrash))
+            DeviceStand.withDashLayout(withTrash, cards.map { it.id }, dashLayoutMap(cards))
+        }
+    }
+
+    /** „Zurücksetzen“ im Layout-Modus wie `layreset` der Web-App: Reihenfolge und Raster leeren. */
     fun resetDashOrder() {
         val session = _uiState.value.session ?: return
         val current = _uiState.value.data.doc ?: return
-        val previous = DeviceStand.dashOrder(current)
-        layStack.addLast(LayEntry(previous, "Layout zurückgesetzt", activeTab, System.currentTimeMillis()))
+        val previousOrder = DeviceStand.dashOrder(current)
+        val previousLayouts = DeviceStand.dashLayouts(current)
+        layStack.addLast(LayEntry(previousOrder, previousLayouts, "Layout zurückgesetzt", activeTab, System.currentTimeMillis()))
         if (layStack.size > HistoryLogic.HISTORY_MAX) layStack.removeFirst()
         publishHistory()
         runLocalEdit(session, current, record = false) { doc, _ ->
-            DeviceStand.withField(doc, DeviceStand.FIELD_DASH_ORDER, DeviceStand.dashOrderValue(emptyList()))
+            DeviceStand.clearDashLayout(doc)
         }
     }
 

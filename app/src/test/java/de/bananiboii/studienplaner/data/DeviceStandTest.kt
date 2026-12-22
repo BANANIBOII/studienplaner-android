@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.data
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -57,6 +58,82 @@ class DeviceStandTest {
         assertEquals(listOf("events"), DeviceStand.dashOrder(reordered))
         assertEquals("left", DeviceStand.navSide(reordered))
         assertEquals(1.3f, DeviceStand.zoomY(reordered) ?: 0f, 0.0001f)
+    }
+
+    @Test
+    fun dashLayoutsReadFromLayoutsDashAndClampValues() {
+        val doc = UserData(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    put("dashOrder", JsonArray(listOf(JsonPrimitive("now"), JsonPrimitive("tasks"))))
+                    putJsonObject("layouts") {
+                        putJsonObject("plan") {
+                            put("c", 1); put("r", 1); put("w", 12); put("h", 24)
+                        }
+                        putJsonObject("dash") {
+                            putJsonObject("now") {
+                                put("c", 9); put("r", 2); put("w", 7); put("h", 4)
+                            }
+                            putJsonObject("card-c1") {
+                                put("c", 1); put("r", 1); put("w", 99); put("h", 0)
+                            }
+                        }
+                    }
+                }
+            },
+        )
+        val layouts = DeviceStand.dashLayouts(doc)
+        assertEquals(listOf("now", "card-c1"), layouts.keys.toList())
+        val now = layouts.getValue("now")
+        assertEquals(6, now.c)
+        assertEquals(2, now.r)
+        assertEquals(7, now.w)
+        assertEquals(4, now.h)
+        val custom = layouts.getValue("card-c1")
+        assertEquals(1, custom.c)
+        assertEquals(12, custom.w)
+        assertEquals(1, custom.h)
+    }
+
+    @Test
+    fun withDashLayoutWritesOrderAndGridAndKeepsOtherFields() {
+        val doc = UserData(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    put("zoomY", 1.3)
+                    put("navSide", "left")
+                    putJsonObject("layouts") {
+                        putJsonObject("plan") {
+                            put("c", 1); put("r", 1); put("w", 12); put("h", 24)
+                        }
+                    }
+                }
+            },
+        )
+        val updated = DeviceStand.withDashLayout(
+            data = doc,
+            order = listOf("tasks", "now"),
+            layouts = mapOf(
+                "tasks" to DashCardLayout(c = 1, r = 1, w = 7, h = 10),
+                "now" to DashCardLayout(c = 8, r = 1, w = 5, h = 4),
+            ),
+        )
+        assertEquals(listOf("tasks", "now"), DeviceStand.dashOrder(updated))
+        val layouts = DeviceStand.dashLayouts(updated)
+        assertEquals(7, layouts.getValue("tasks").w)
+        assertEquals(8, layouts.getValue("now").c)
+        assertEquals(1.3f, DeviceStand.zoomY(updated) ?: 0f, 0.0001f)
+        assertEquals("left", DeviceStand.navSide(updated))
+        val stand = DeviceStand.stand(updated)
+        val rawOrder = stand["dashOrder"] as JsonArray
+        assertTrue(rawOrder.all { it is JsonPrimitive })
+        assertTrue((stand["layouts"] as JsonObject).containsKey("plan"))
+
+        val cleared = DeviceStand.clearDashLayout(updated)
+        assertTrue(DeviceStand.dashLayouts(cleared).isEmpty())
+        assertTrue(DeviceStand.dashOrder(cleared).isEmpty())
+        assertEquals("left", DeviceStand.navSide(cleared))
+        assertTrue((DeviceStand.stand(cleared)["layouts"] as JsonObject).containsKey("plan"))
     }
 
     @Test

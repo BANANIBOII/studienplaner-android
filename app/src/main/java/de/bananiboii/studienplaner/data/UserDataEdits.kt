@@ -545,6 +545,72 @@ object UserDataEdits {
         )
     }
 
+    /**
+     * „+ Karte“ wie im Web: legt eine eigene Karte (`cards`) mit Titel, Link, Notiz und Farbe an
+     * und liefert das geänderte Dokument samt neuer id.
+     */
+    fun addCard(
+        data: UserData,
+        title: String,
+        url: String,
+        note: String,
+        color: String,
+        nowMillis: Long,
+    ): Pair<UserData, String> {
+        val id = newId("card")
+        val card = Card(id = id, title = title.trim(), url = url, note = note, color = color)
+        return data.copy(cards = data.cards + card, updatedAt = nowMillis) to id
+    }
+
+    /** „Karte bearbeiten“ wie im Web: ändert Titel, Link, Notiz und Farbe; übrige Felder bleiben erhalten. */
+    fun updateCard(
+        data: UserData,
+        cardId: String,
+        title: String,
+        url: String,
+        note: String,
+        color: String,
+        nowMillis: Long,
+    ): UserData {
+        if (data.cards.none { it.id == cardId }) return data
+        return data.copy(
+            cards = data.cards.map { card ->
+                if (card.id == cardId) {
+                    card.copy(title = title.trim(), url = url, note = note, color = color)
+                } else {
+                    card
+                }
+            },
+            updatedAt = nowMillis,
+        )
+    }
+
+    /** „Löschen“ einer eigenen Karte wie im Web: ab in den Papierkorb (`type = "card"`). */
+    fun deleteCard(data: UserData, cardId: String, nowMillis: Long): UserData {
+        val card = data.cards.firstOrNull { it.id == cardId } ?: return data
+        val item = TrashItem(
+            id = newTrashId(),
+            type = "card",
+            data = UserDataJson.cardToJson(card),
+            extra = null,
+            deletedAt = nowMillis,
+        )
+        return data.copy(
+            cards = data.cards.filterNot { it.id == cardId },
+            trash = data.trash + item,
+            updatedAt = nowMillis,
+        )
+    }
+
+    /** Link wie im Web: ohne Angabe leer, sonst bei fehlendem Schema mit `https://` davor. */
+    fun cardUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val hasScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        return if (hasScheme) trimmed else "https://$trimmed"
+    }
+
     private fun newId(prefix: String): String = "$prefix-${UUID.randomUUID()}"
 
     private fun newTrashId(): String = "trash-${UUID.randomUUID()}"

@@ -94,8 +94,11 @@ import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.AppSideBar
 import de.bananiboii.studienplaner.ui.components.AppTopBar
+import de.bananiboii.studienplaner.ui.components.DashCardDialog
 import de.bananiboii.studienplaner.ui.components.LayoutBar
+import de.bananiboii.studienplaner.ui.components.LayoutCardDialog
 import de.bananiboii.studienplaner.ui.components.LayoutOrderDialog
+import de.bananiboii.studienplaner.ui.components.cardLabel
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
 import de.bananiboii.studienplaner.ui.components.ProfileMenuDialog
 import de.bananiboii.studienplaner.ui.components.ProfileSync
@@ -109,6 +112,7 @@ import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
 import de.bananiboii.studienplaner.ui.modules.ModuleEditScreen
 import de.bananiboii.studienplaner.ui.modules.ModulesScreen
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
+import de.bananiboii.studienplaner.ui.today.DashCardSpec
 import de.bananiboii.studienplaner.ui.today.TodayLogic
 import de.bananiboii.studienplaner.ui.today.TodayScreen
 import de.bananiboii.studienplaner.ui.todos.TodoEditScreen
@@ -169,6 +173,10 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var quickReminderOpen by rememberSaveable { mutableStateOf(false) }
     var layoutEdit by rememberSaveable { mutableStateOf(false) }
     var layoutOrderOpen by rememberSaveable { mutableStateOf(false) }
+    var layoutCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    var layoutCardWidth by rememberSaveable { mutableStateOf(TodayLogic.DASH_COLS) }
+    var cardEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeTapCount by rememberSaveable { mutableStateOf(0) }
     var lastRootBack by remember { mutableStateOf(0L) }
     val uiState by appViewModel.uiState.collectAsState()
@@ -286,7 +294,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
             else -> {
                 val overlayOpen = showSettings || chatOpen || mensaOpen || modulesOpen ||
                     selectedModuleName != null || eventEditorOpen || todoEditorOpen || moduleEditorOpen ||
-                    searchOpen || quickMenuOpen || quickReminderOpen || layoutOrderOpen
+                    searchOpen || quickMenuOpen || quickReminderOpen || layoutOrderOpen ||
+                    layoutCardId != null || cardEditorOpen
                 val profileSync = when {
                     state.data.uploadFailed || state.data.error != null -> ProfileSync.ERROR
                     state.data.isLoading || state.data.pendingUpload -> ProfileSync.BUSY
@@ -304,10 +313,13 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     WeekLogic.dayTopbarSub(WeekLogic.dayInfo(System.currentTimeMillis(), 0, timeZone))
                 }
                 val navLeft = state.data.doc?.let { DeviceStand.isNavLeft(it) } == true
-                val dashOrder = remember(state.data.doc) {
-                    TodayLogic.dashSectionOrder(
-                        state.data.doc?.let { DeviceStand.dashOrder(it) } ?: emptyList(),
-                    )
+                val dashCards = remember(state.data.doc) {
+                    state.data.doc?.let { doc ->
+                        TodayLogic.dashLayout(doc, DeviceStand.dashOrder(doc), DeviceStand.dashLayouts(doc))
+                    } ?: emptyList()
+                }
+                val cardTitles = remember(state.data.doc) {
+                    state.data.doc?.cards?.associate { it.id to it.title }.orEmpty()
                 }
 
                 val signOut: () -> Unit = {
@@ -330,6 +342,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     quickMenuOpen = false
                     quickReminderOpen = false
                     layoutOrderOpen = false
+                    layoutCardId = null
+                    cardEditorOpen = false
+                    editingCardId = null
                     layoutEdit = false
                     appViewModel.signOut()
                 }
@@ -352,6 +367,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     searchOpen = false
                     quickMenuOpen = false
                     layoutOrderOpen = false
+                    layoutCardId = null
+                    cardEditorOpen = false
+                    editingCardId = null
                 }
                 val selectTab: (AppTab) -> Unit = { tab ->
                     selectedTabName = tab.name
@@ -441,6 +459,14 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                 onOrder = { layoutOrderOpen = true },
                                 onReset = appViewModel::resetDashOrder,
                                 onDone = { layoutEdit = false },
+                                onAddCard = if (selectedTab == AppTab.DASHBOARD) {
+                                    {
+                                        editingCardId = null
+                                        cardEditorOpen = true
+                                    }
+                                } else {
+                                    null
+                                },
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             )
                         }
@@ -668,7 +694,17 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         todoEditorOpen = false
                                         editingTodoId = null
                                     },
-                                    dashOrder = dashOrder,
+                                    dashCards = dashCards,
+                                    layoutEdit = layoutEdit,
+                                    onOpenCoach = { selectTab(AppTab.LERNCOACH) },
+                                    onOpenLayoutCard = { cardId, width ->
+                                        layoutCardId = cardId
+                                        layoutCardWidth = width
+                                    },
+                                    onEditCustomCard = { cardId ->
+                                        editingCardId = cardId
+                                        cardEditorOpen = true
+                                    },
                                     activeTapCount = activeTapCount,
                                     zoomValue = planZoomValue,
                                     onZoomCommit = onPlanZoomCommit,
@@ -866,13 +902,75 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
 
                 if (layoutOrderOpen) {
                     LayoutOrderDialog(
-                        order = dashOrder,
+                        order = dashCards.map { it.id },
+                        cardTitles = cardTitles,
                         onDismiss = { layoutOrderOpen = false },
                         onApply = { order ->
                             layoutOrderOpen = false
                             appViewModel.setDashOrder(order)
                         },
                     )
+                }
+
+                val openLayoutCard = layoutCardId?.let { id -> dashCards.firstOrNull { it.id == id } }
+                if (openLayoutCard != null) {
+                    LayoutCardDialog(
+                        cardLabel = cardLabel(openLayoutCard.id, cardTitles),
+                        width = layoutCardWidth,
+                        onDismiss = { layoutCardId = null },
+                        onApply = { width ->
+                            layoutCardId = null
+                            appViewModel.setDashCardWidth(openLayoutCard.id, width)
+                        },
+                    )
+                }
+
+                if (cardEditorOpen) {
+                    val editorDoc = state.data.doc
+                    val editingId = editingCardId
+                    val editingCard = editingId?.let { id -> editorDoc?.cards?.firstOrNull { it.id == id } }
+                    if (editingId == null || editingCard != null) {
+                        val addedIds = dashCards.map { it.id }.toSet()
+                        DashCardDialog(
+                            editingCardId = editingId,
+                            initialTitle = editingCard?.title.orEmpty(),
+                            initialUrl = editingCard?.url,
+                            initialNote = editingCard?.note,
+                            initialColor = editingCard?.color,
+                            availableSections = if (editingId == null) {
+                                TodayLogic.DASH_ADDABLE_SECTIONS.filter { it !in addedIds }
+                            } else {
+                                emptyList()
+                            },
+                            onAddSection = { sectionId ->
+                                cardEditorOpen = false
+                                editingCardId = null
+                                appViewModel.addDashSection(sectionId)
+                            },
+                            onDismiss = {
+                                cardEditorOpen = false
+                                editingCardId = null
+                            },
+                            onSave = { title, url, note, color ->
+                                if (editingId == null) {
+                                    appViewModel.addCustomCard(title, url, note, color)
+                                } else {
+                                    appViewModel.saveCustomCard(editingId, title, url, note, color)
+                                }
+                                cardEditorOpen = false
+                                editingCardId = null
+                            },
+                            onDelete = if (editingId != null) {
+                                {
+                                    appViewModel.deleteCustomCard(editingId)
+                                    cardEditorOpen = false
+                                    editingCardId = null
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -1060,7 +1158,11 @@ private fun DataContent(
     todoEditorOpen: Boolean,
     editingTodoId: String?,
     onCloseTodoEditor: () -> Unit,
-    dashOrder: List<String>,
+    dashCards: List<DashCardSpec>,
+    layoutEdit: Boolean,
+    onOpenCoach: () -> Unit,
+    onOpenLayoutCard: (String, Int) -> Unit,
+    onEditCustomCard: (String) -> Unit,
     activeTapCount: Int,
     zoomValue: Float,
     onZoomCommit: (Float) -> Unit,
@@ -1159,7 +1261,11 @@ private fun DataContent(
                             onNewEvent = onOpenNewEvent,
                             onOpenChat = onOpenChat,
                             onOpenMensa = onOpenMensa,
-                            sectionOrder = dashOrder,
+                            onOpenCoach = onOpenCoach,
+                            dashCards = dashCards,
+                            layoutEdit = layoutEdit,
+                            onLayoutCard = onOpenLayoutCard,
+                            onEditCustomCard = onEditCustomCard,
                             activeTapCount = activeTapCount,
                             modifier = Modifier.fillMaxSize(),
                         )

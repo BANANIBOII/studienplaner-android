@@ -5,6 +5,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -743,5 +744,71 @@ class UserDataEditsTest {
         val deleted = UserDataEdits.deleteModuleLink(updated, "Mathe", "l1", now + 3000)
         assertEquals(listOf("l2"), deleted.modules.getValue("Mathe").links?.map { it.id })
         assertSame(deleted, UserDataEdits.deleteModuleLink(deleted, "Mathe", "fehlt", now + 4000))
+    }
+
+    @Test
+    fun customCardsCanBeAddedEditedAndMovedToTrash() {
+        val now = utcMillis(2026, 12, 22, 21, 30)
+        val data = UserData(updatedAt = 100L)
+        val (added, id) = UserDataEdits.addCard(
+            data = data,
+            title = "  Moodle ",
+            url = "https://moodle.example",
+            note = "Kurs",
+            color = "#60a5fa",
+            nowMillis = now,
+        )
+        assertEquals(now, added.updatedAt)
+        val card = added.cards.single()
+        assertEquals(id, card.id)
+        assertEquals("Moodle", card.title)
+        assertEquals("https://moodle.example", card.url)
+        assertEquals("Kurs", card.note)
+        assertEquals("#60a5fa", card.color)
+
+        val withExtra = added.copy(
+            cards = listOf(
+                added.cards.single().copy(
+                    module = "Mathe",
+                    nextReview = "2026-12-23",
+                    wdhIv = 3,
+                    extras = JsonObject(mapOf("keep" to JsonPrimitive("ja"))),
+                ),
+            ),
+        )
+        val updatedDoc = UserDataEdits.updateCard(
+            data = withExtra,
+            cardId = id,
+            title = "Moodle neu",
+            url = "https://neu.example",
+            note = "",
+            color = "#22c55e",
+            nowMillis = now + 1000,
+        )
+        val updatedCard = updatedDoc.cards.single()
+        assertEquals("Moodle neu", updatedCard.title)
+        assertEquals("https://neu.example", updatedCard.url)
+        assertEquals("", updatedCard.note)
+        assertEquals("#22c55e", updatedCard.color)
+        assertEquals("Mathe", updatedCard.module)
+        assertEquals("2026-12-23", updatedCard.nextReview)
+        assertEquals(3, updatedCard.wdhIv)
+        assertEquals("ja", updatedCard.extras["keep"]?.let { (it as JsonPrimitive).contentOrNull })
+        assertSame(withExtra, UserDataEdits.updateCard(withExtra, "fehlt", "X", "", "", "", now))
+
+        val deleted = UserDataEdits.deleteCard(updatedDoc, id, now + 2000)
+        assertTrue(deleted.cards.isEmpty())
+        assertEquals(now + 2000, deleted.updatedAt)
+        val trash = deleted.trash.single()
+        assertEquals("card", trash.type)
+        assertEquals(now + 2000, trash.deletedAt)
+        val trashData = trash.data as JsonObject
+        assertEquals(id, (trashData["id"] as JsonPrimitive).contentOrNull)
+        assertEquals("Moodle neu", (trashData["title"] as JsonPrimitive).contentOrNull)
+        assertSame(updatedDoc, UserDataEdits.deleteCard(updatedDoc, "fehlt", now))
+
+        assertEquals("https://moodle.example", UserDataEdits.cardUrl("moodle.example"))
+        assertEquals("http://x.de", UserDataEdits.cardUrl(" http://x.de "))
+        assertEquals("", UserDataEdits.cardUrl("   "))
     }
 }

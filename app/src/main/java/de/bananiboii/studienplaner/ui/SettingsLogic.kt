@@ -1,0 +1,52 @@
+package de.bananiboii.studienplaner.ui
+
+/**
+ * Suche und Gruppen der Einstellungen wie in der Web-App (`SETTINGS_LIST`): jede Gruppe hat
+ * Titel, Beschreibung und Stichwörter; die Suche prüft, ob der eingegebene Text darin vorkommt.
+ */
+object SettingsLogic {
+    const val SECTION_ACCOUNT = "account"
+    const val SECTION_APPEARANCE = "appearance"
+    const val SECTION_REMINDERS = "reminders"
+    const val SECTION_BACKUP = "backup"
+    const val SECTION_UPDATES = "updates"
+
+    data class Section(val key: String, val keywords: String)
+
+    val SECTIONS = listOf(
+        Section(
+            SECTION_ACCOUNT,
+            "konto account e-mail email angemeldet papierkorb trash abmelden anmelden daten gerät anbieter cloud",
+        ),
+        Section(
+            SECTION_APPEARANCE,
+            "darstellung erscheinungsbild design farbe farben hell dunkel system modus glas material 3 papier " +
+                "expressiv vorlage vorlagen preset akzent hintergrund karte text rote linie uhrzeit",
+        ),
+        Section(
+            SECTION_REMINDERS,
+            "erinnerungen erinnerung benachrichtigung benachrichtigungen module modul fristen morgens uhrzeit " +
+                "vorlauf test lokale alarme",
+        ),
+        Section(
+            SECTION_BACKUP,
+            "sicherung daten backup export import json kopie vollständige wiederherstellen datei überschreiben cloud sync",
+        ),
+        Section(
+            SECTION_UPDATES,
+            "updates update version aktualisieren installation herunterladen apk",
+        ),
+    )
+
+    /** Leere Suche zeigt alles; sonst muss der Text in den Stichwörtern der Gruppe vorkommen. */
+    fun matches(query: String, sectionKey: String): Boolean {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return true
+        val section = SECTIONS.firstOrNull { it.key == sectionKey } ?: return false
+        return section.keywords.lowercase().contains(q)
+    }
+
+    /** Gruppen, die bei dieser Suche sichtbar bleiben (in der Reihenfolge der Einstellungen). */
+    fun visibleSections(query: String): List<String> =
+        SECTIONS.filter { matches(query, it.key) }.map { it.key }
+}

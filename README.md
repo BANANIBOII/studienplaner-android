@@ -15,6 +15,8 @@ Native Android-App für den Studienplaner. Sie teilt die Daten mit der Web-App u
 - **Papierkorb**: Gelöschtes wiederherstellen oder endgültig löschen
 - **Erinnerungen**: lokale Benachrichtigungen für Termine und Aufgaben, Modul-Erinnerungen und Fristen am Morgen mit den Einstellungen der Web-App
 - **Entfällt**: Termine als ausgefallen markieren; sie erscheinen wie im Web durchgestrichen und werden mit der Web-App geteilt
+- **Einstellungen**: Suche über alle Bereiche; Hell/Dunkel/System; Design-Auswahl der Web-App („Glas“, „Material 3“, „Papier“, „Expressiv“) mit den 15 Vorlagen, eigenen Vorlagen und Farbwahl je Modus (Akzent, Hintergrund, Karte, Text, rote Linie) wie im Web (`look`, `colors`, nur auf diesem Gerät)
+- **Sicherung**: Backup als JSON über den Android-Dateidialog speichern und mit Rückfrage wiederherstellen (Teile: Stundenplan/Module/Aufgaben/Karten, Design, Einstellungen), dazu eine vollständige Kopie; Format `studienplaner-backup` der Web-App, danach Abgleich über `user_data`
 - **Updates**: Die App sucht und installiert neue Versionen.
 
 ## Daten mit der Web-App

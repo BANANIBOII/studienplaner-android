@@ -9,6 +9,8 @@ import de.bananiboii.studienplaner.data.AuthException
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthRepository
 import de.bananiboii.studienplaner.data.AuthSession
+import de.bananiboii.studienplaner.data.BackupJson
+import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
@@ -67,6 +69,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 data class DataUiState(
     val doc: UserData? = null,
@@ -468,6 +471,21 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, now ->
             UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setFristenTime(it, minutes) }
         }
+    }
+
+    /** Speichert das aktuelle Design als eigene Vorlage (wie „Aktuelles Design speichern“ im Web). */
+    fun saveDesignPreset(name: String, colors: JsonObject) {
+        applyLocalEdit { doc, now -> UserDataEdits.saveDesignPreset(doc, name, colors, now) }
+    }
+
+    /** Löscht eine eigene Design-Vorlage (wie im Web). */
+    fun deleteDesignPreset(presetId: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.deleteDesignPreset(doc, presetId, now) }
+    }
+
+    /** Spielt gewählte Teile eines Backups ein; danach wird wie gewohnt mit der Cloud abgeglichen. */
+    fun importBackup(parts: BackupParts, chosen: Set<String>) {
+        applyLocalEdit { doc, now -> BackupJson.applyToDoc(doc, parts, chosen, now) }
     }
 
     /** Plant eine Test-Erinnerung in etwa einer Minute. */

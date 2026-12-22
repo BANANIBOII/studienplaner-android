@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,19 +14,29 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.BuildConfig
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.AppLook
 import de.bananiboii.studienplaner.data.AuthSession
+import de.bananiboii.studienplaner.data.BackupParts
+import de.bananiboii.studienplaner.data.DesignColors
+import de.bananiboii.studienplaner.data.DeviceDesign
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.UpdateError
 import de.bananiboii.studienplaner.data.UpdatePhase
 import de.bananiboii.studienplaner.data.UpdateUiState
+import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.infoOrNull
 import de.bananiboii.studienplaner.reminders.NotifyModuleOption
 import de.bananiboii.studienplaner.reminders.NotifySettings
@@ -33,6 +44,8 @@ import de.bananiboii.studienplaner.reminders.ReminderLead
 import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.AppearanceCard
+import de.bananiboii.studienplaner.ui.components.BackupCard
 import de.bananiboii.studienplaner.ui.components.ModuleReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.SectionTitle
@@ -67,10 +80,30 @@ fun SettingsScreen(
     onModuleNotifyLeadChange: (String, Int?) -> Unit = { _, _ -> },
     onFristenEnabledChange: (Boolean) -> Unit = {},
     onFristenTimeChange: (Int) -> Unit = {},
+    design: DeviceDesign = DeviceDesign(),
+    onLookChange: (AppLook) -> Unit = {},
+    onColorsChange: (DesignColors) -> Unit = {},
+    onSaveDesignPreset: (String) -> Unit = {},
+    onDeleteDesignPreset: (String) -> Unit = {},
+    backupDoc: UserData? = null,
+    onImportBackup: (BackupParts, Set<String>) -> Unit = { _, _ -> },
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
     }
+
+    var query by remember { mutableStateOf("") }
+    val darkMode = when (themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val showAccount = session != null && SettingsLogic.matches(query, SettingsLogic.SECTION_ACCOUNT)
+    val showAppearance = SettingsLogic.matches(query, SettingsLogic.SECTION_APPEARANCE)
+    val showReminders = SettingsLogic.matches(query, SettingsLogic.SECTION_REMINDERS)
+    val showBackup = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_BACKUP)
+    val showUpdates = SettingsLogic.matches(query, SettingsLogic.SECTION_UPDATES)
+    val anything = showAccount || showAppearance || showReminders || showBackup || showUpdates
 
     Column(modifier = modifier.fillMaxSize()) {
         if (onBack != null) {
@@ -95,7 +128,41 @@ fun SettingsScreen(
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
-            if (session != null) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!anything) {
+                Text(
+                    text = stringResource(R.string.settings_search_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (showAppearance) {
+                ThemeCard(
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
+                )
+                AppearanceCard(
+                    darkMode = darkMode,
+                    look = design.look,
+                    colors = design.colors,
+                    customPresets = backupDoc?.settings?.presets.orEmpty(),
+                    onLookChange = onLookChange,
+                    onColorsChange = onColorsChange,
+                    onSavePreset = onSaveDesignPreset,
+                    onDeletePreset = onDeleteDesignPreset,
+                )
+            }
+
+            if (showAccount) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(text = stringResource(R.string.account_title))
                     AppCard {
@@ -111,7 +178,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = session.email,
+                                text = session?.email.orEmpty(),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 2,
@@ -137,49 +204,58 @@ fun SettingsScreen(
                     ) {
                         Text(stringResource(R.string.settings_open_trash))
                     }
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.action_sign_out))
+                    }
                 }
             }
 
-            ThemeCard(
-                themeMode = themeMode,
-                onThemeModeChange = onThemeModeChange,
-            )
-            ReminderSettingsCard(
-                settings = reminderSettings,
-                onEnabledChange = onRemindersEnabledChange,
-                onTimeChange = onReminderTimeChange,
-                onLeadChange = onReminderLeadChange,
-                onTestReminder = onTestReminder,
-            )
-            if (notifySettings != null) {
-                ModuleReminderSettingsCard(
-                    settings = notifySettings,
-                    modules = notifyModules,
-                    onGlobalLeadChange = onNotifyLeadChange,
-                    onModuleEnabledChange = onModuleNotifyEnabledChange,
-                    onModuleLeadChange = onModuleNotifyLeadChange,
-                    onFristenEnabledChange = onFristenEnabledChange,
-                    onFristenTimeChange = onFristenTimeChange,
+            if (showReminders) {
+                ReminderSettingsCard(
+                    settings = reminderSettings,
+                    onEnabledChange = onRemindersEnabledChange,
+                    onTimeChange = onReminderTimeChange,
+                    onLeadChange = onReminderLeadChange,
+                    onTestReminder = onTestReminder,
                 )
-            }
-            UpdateSection(
-                updateState = updateState,
-                onCheckUpdate = onCheckUpdate,
-                onDownloadUpdate = onDownloadUpdate,
-                onInstallUpdate = onInstallUpdate,
-                onOpenInstallSettings = onOpenInstallSettings,
-            )
-            if (session != null) {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(AppSpacing.buttonHeight),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.action_sign_out))
+                if (notifySettings != null) {
+                    ModuleReminderSettingsCard(
+                        settings = notifySettings,
+                        modules = notifyModules,
+                        onGlobalLeadChange = onNotifyLeadChange,
+                        onModuleEnabledChange = onModuleNotifyEnabledChange,
+                        onModuleLeadChange = onModuleNotifyLeadChange,
+                        onFristenEnabledChange = onFristenEnabledChange,
+                        onFristenTimeChange = onFristenTimeChange,
+                    )
                 }
             }
+
+            if (showBackup && backupDoc != null) {
+                BackupCard(
+                    doc = backupDoc,
+                    design = design,
+                    darkTheme = darkMode,
+                    onImport = onImportBackup,
+                )
+            }
+
+            if (showUpdates) {
+                UpdateSection(
+                    updateState = updateState,
+                    onCheckUpdate = onCheckUpdate,
+                    onDownloadUpdate = onDownloadUpdate,
+                    onInstallUpdate = onInstallUpdate,
+                    onOpenInstallSettings = onOpenInstallSettings,
+                )
+            }
+
             if (onBack == null) {
                 Text(
                     text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),

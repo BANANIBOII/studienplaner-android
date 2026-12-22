@@ -521,6 +521,30 @@ object UserDataEdits {
         return data.copy(modules = modules, updatedAt = nowMillis)
     }
 
+    /** Speichert das aktuelle Design als eigene Vorlage in `settings.presets` (wie „Aktuelles Design speichern“ im Web). */
+    fun saveDesignPreset(
+        data: UserData,
+        name: String,
+        colors: JsonObject,
+        nowMillis: Long,
+        newId: String = "preset-${UUID.randomUUID()}",
+    ): UserData {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return data
+        val presets = data.settings.presets.orEmpty() + Preset(id = newId, name = trimmed, colors = colors)
+        return data.copy(settings = data.settings.copy(presets = presets), updatedAt = nowMillis)
+    }
+
+    /** Löscht eine eigene Design-Vorlage aus `settings.presets`. */
+    fun deleteDesignPreset(data: UserData, presetId: String, nowMillis: Long): UserData {
+        val presets = data.settings.presets.orEmpty()
+        if (presets.none { it.id == presetId }) return data
+        return data.copy(
+            settings = data.settings.copy(presets = presets.filterNot { it.id == presetId }),
+            updatedAt = nowMillis,
+        )
+    }
+
     private fun newId(prefix: String): String = "$prefix-${UUID.randomUUID()}"
 
     private fun newTrashId(): String = "trash-${UUID.randomUUID()}"

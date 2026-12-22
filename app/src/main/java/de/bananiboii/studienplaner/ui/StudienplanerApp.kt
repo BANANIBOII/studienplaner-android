@@ -42,13 +42,17 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.AppLook
 import de.bananiboii.studienplaner.data.AuthFailure
+import de.bananiboii.studienplaner.data.BackupJson
+import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CancelRangeEdit
+import de.bananiboii.studienplaner.data.DesignColors
+import de.bananiboii.studienplaner.data.DesignPreferenceStore
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.ThemeMode
-import de.bananiboii.studienplaner.data.ThemePreferenceStore
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.reminders.NotifySettings
 import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
@@ -81,8 +85,9 @@ private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon) {
 @Composable
 fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val context = LocalContext.current
-    val themeStore = remember { ThemePreferenceStore(context) }
-    var themeMode by remember { mutableStateOf(themeStore.load()) }
+    val designStore = remember { DesignPreferenceStore(context) }
+    var themeMode by remember { mutableStateOf(designStore.loadThemeMode()) }
+    var design by remember { mutableStateOf(designStore.loadDesign()) }
     var selectedTabName by rememberSaveable { mutableStateOf(AppTab.WEEK.name) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
     var showLoginSettings by rememberSaveable { mutableStateOf(false) }
@@ -113,7 +118,30 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
 
     val onThemeModeChange: (ThemeMode) -> Unit = { mode ->
         themeMode = mode
-        themeStore.save(mode)
+        designStore.saveThemeMode(mode)
+    }
+
+    val onLookChange: (AppLook) -> Unit = { look ->
+        design = design.copy(look = look)
+        designStore.saveLook(look)
+    }
+
+    val onColorsChange: (DesignColors) -> Unit = { colors ->
+        design = design.copy(colors = colors)
+        designStore.saveColors(colors)
+    }
+
+    val onImportBackup: (BackupParts, Set<String>) -> Unit = { parts, chosen ->
+        val (newDesign, newMode) = BackupJson.applyDesignToDevice(design, themeMode, parts, chosen)
+        if (newDesign != design) {
+            design = newDesign
+            designStore.saveColors(newDesign.colors)
+        }
+        if (newMode != themeMode) {
+            themeMode = newMode
+            designStore.saveThemeMode(newMode)
+        }
+        appViewModel.importBackup(parts, chosen)
     }
 
     // Status- und Navigationsleiste passend zum gewählten Theme einfärben (helle/dunkle Symbole).
@@ -127,7 +155,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
         }
     }
 
-    StudienplanerTheme(darkTheme = darkTheme) {
+    StudienplanerTheme(darkTheme = darkTheme, design = design) {
         val state = uiState
         val session = state.session
         when {
@@ -151,6 +179,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         onReminderTimeChange = appViewModel::setReminderTime,
                         onReminderLeadChange = appViewModel::setReminderLead,
                         onTestReminder = appViewModel::scheduleTestReminder,
+                        design = design,
+                        onLookChange = onLookChange,
+                        onColorsChange = onColorsChange,
                         onBack = { showLoginSettings = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -305,6 +336,13 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         onModuleNotifyLeadChange = appViewModel::setModuleNotifyLead,
                                         onFristenEnabledChange = appViewModel::setFristenEnabled,
                                         onFristenTimeChange = appViewModel::setFristenTime,
+                                        design = design,
+                                        onLookChange = onLookChange,
+                                        onColorsChange = onColorsChange,
+                                        onSaveDesignPreset = appViewModel::saveDesignPreset,
+                                        onDeleteDesignPreset = appViewModel::deleteDesignPreset,
+                                        backupDoc = state.data.doc,
+                                        onImportBackup = onImportBackup,
                                         onSignOut = {
                                             showAccount = false
                                             showTrash = false

@@ -264,7 +264,7 @@ object UserDataJson {
         extras = o.remaining(TRASH_KEYS),
     )
 
-    private fun parseSettings(o: JsonObject): Settings = Settings(
+    fun parseSettings(o: JsonObject): Settings = Settings(
         semester = o.str("semester"),
         plan = o.obj("plan")?.let(::parsePlanColors),
         presets = o.arr("presets")?.mapNotNull { (it as? JsonObject)?.let(::parsePreset) },
@@ -357,7 +357,7 @@ object UserDataJson {
         return JsonObject(m)
     }
 
-    private fun moduleToJson(mod: Module): JsonObject {
+    fun moduleToJson(mod: Module): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(mod.extras)
         mod.color?.let { m["color"] = JsonPrimitive(it) }
@@ -486,7 +486,7 @@ object UserDataJson {
         return JsonObject(m)
     }
 
-    private fun cardToJson(c: Card): JsonObject {
+    fun cardToJson(c: Card): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(c.extras)
         m["id"] = JsonPrimitive(c.id)
@@ -511,7 +511,7 @@ object UserDataJson {
         return JsonObject(m)
     }
 
-    private fun settingsToJson(s: Settings): JsonObject {
+    fun settingsToJson(s: Settings): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(s.extras)
         s.semester?.let { m["semester"] = JsonPrimitive(it) }
@@ -543,7 +543,7 @@ object UserDataJson {
         return JsonObject(m)
     }
 
-    private fun planColorsToJson(p: PlanColors): JsonObject {
+    fun planColorsToJson(p: PlanColors): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(p.extras)
         p.todo?.let { m["todo"] = JsonPrimitive(it) }
@@ -553,7 +553,7 @@ object UserDataJson {
         return JsonObject(m)
     }
 
-    private fun presetToJson(p: Preset): JsonObject {
+    fun presetToJson(p: Preset): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(p.extras)
         p.id?.let { m["id"] = JsonPrimitive(it) }

@@ -69,6 +69,7 @@ import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.components.TopLevelHeader
 import de.bananiboii.studienplaner.ui.theme.AppColors
+import de.bananiboii.studienplaner.ui.theme.LocalNowColor
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -558,8 +559,8 @@ private fun RowScope.DayColumn(
             }
         }
         if (nowOffsetMin != null) {
-            val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-            val nowColor = if (dark) NowColorDark else NowColorLight
+            val nowColor = LocalNowColor.current
+                ?: if (AppColors.isDark(MaterialTheme.colorScheme.surface)) NowColorDark else NowColorLight
             Canvas(modifier = Modifier.matchParentSize()) {
                 val y = WeekLogic
                     .yDp(
@@ -607,7 +608,7 @@ private fun EventCard(event: PositionedEvent, wide: Boolean, onClick: () -> Unit
         surface = MaterialTheme.colorScheme.surfaceContainerLow,
         darkTheme = dark,
     )
-    val danger = if (dark) NowColorDark else NowColorLight
+    val danger = LocalNowColor.current ?: if (dark) NowColorDark else NowColorLight
     val shape = MaterialTheme.shapes.extraSmall
     val titleSize = if (wide) 12.sp else 10.sp
     val titleLine = if (wide) 15.sp else 12.sp

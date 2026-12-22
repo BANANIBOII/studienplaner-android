@@ -12,18 +12,11 @@ enum class ThemeMode(val storageKey: String) {
     }
 }
 
+/** Speichert Hell/Dunkel/System im Gerätestand der Darstellung (Schlüssel `themeMode` wie im Web). */
 class ThemePreferenceStore(context: Context) {
-    private val preferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val store = DesignPreferenceStore(context)
 
-    fun load(): ThemeMode = ThemeMode.fromKey(preferences.getString(KEY_THEME_MODE, null))
+    fun load(): ThemeMode = store.loadThemeMode()
 
-    fun save(mode: ThemeMode) {
-        preferences.edit().putString(KEY_THEME_MODE, mode.storageKey).apply()
-    }
-
-    private companion object {
-        const val PREFERENCES_NAME = "studienplaner_settings"
-        const val KEY_THEME_MODE = "theme_mode"
-    }
+    fun save(mode: ThemeMode) = store.saveThemeMode(mode)
 }

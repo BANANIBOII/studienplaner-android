@@ -423,6 +423,127 @@ class UserDataRepositoryTest {
         assertEquals("studienplaner_android_userdata_v1", SharedPreferencesUserDataStore.PREFERENCES_NAME)
     }
 
+    @Test
+    fun localEditIsStoredImmediatelyAndUploadedWithUpdatedAt() = runBlocking {
+        api.putRemote(remoteTodoDoc(todo("real", "Hausaufgabe")))
+        val first = repository.sync(session)
+        val stampBefore = first.remoteUpdatedAt
+        now += 1000
+
+        val saved = repository.saveLocalEdit("user-1") { doc, millis ->
+            UserDataEdits.toggleTodoDone(doc, "real", millis)
+        }
+
+        assertNotNull(saved)
+        assertTrue(saved!!.todos.single().done)
+        assertEquals(isoUtcTimestamp(now), saved.todos.single().doneAt)
+        val cachedBeforeUpload = store.load("user-1")!!
+        assertTrue(cachedBeforeUpload.pendingUpload)
+        assertTrue(cachedBeforeUpload.doc.todos.single().done)
+        assertEquals(now, cachedBeforeUpload.doc.updatedAt)
+        assertEquals(0, api.updateCalls)
+
+        val upload = repository.sync(session)
+
+        assertTrue(upload.uploaded)
+        assertFalse(upload.pendingUpload)
+        assertEquals(stampBefore, api.updateExpectedStamps.single())
+        assertTrue(api.remoteDoc()!!.todos.single().done)
+        assertEquals(isoUtcTimestamp(now), api.remoteDoc()!!.todos.single().doneAt)
+        assertFalse(store.load("user-1")!!.pendingUpload)
+    }
+
+    @Test
+    fun newAndEditedEventUploadAfterFailedAttempt() = runBlocking {
+        api.putRemote(remoteTodoDoc(todo("real", "Real")))
+        repository.sync(session)
+        now += 1000
+        val created = Event(
+            id = "evt-1",
+            name = "Mathe",
+            date = "2026-12-22",
+            start = 480,
+            end = 570,
+            room = "A1",
+            desc = "Kurz",
+        )
+        val saved = repository.saveLocalEdit("user-1") { doc, millis ->
+            UserDataEdits.upsertEvent(doc, created, millis)
+        }
+        assertNotNull(saved)
+
+        api.offline = true
+        try {
+            repository.sync(session)
+            fail("Offline muss fehlschlagen")
+        } catch (e: AuthException) {
+            assertEquals(AuthFailure.NO_NETWORK, e.failure)
+        }
+        val cached = store.load("user-1")!!
+        assertTrue(cached.pendingUpload)
+        assertEquals(listOf("evt-1"), cached.doc.events.map { it.id })
+        assertEquals("Kurz", cached.doc.events.single().desc)
+
+        api.offline = false
+        val retry = repository.sync(session)
+        assertTrue(retry.uploaded)
+        assertFalse(retry.pendingUpload)
+        assertEquals(listOf("evt-1"), api.remoteDoc()!!.events.map { it.id })
+        assertEquals("Kurz", api.remoteDoc()!!.events.single().desc)
+
+        now += 1000
+        val changed = created.copy(start = 600, end = 660, room = "B2", desc = "Geändert")
+        val savedEdit = repository.saveLocalEdit("user-1") { doc, millis ->
+            UserDataEdits.upsertEvent(doc, changed, millis)
+        }
+        assertNotNull(savedEdit)
+        val upload = repository.sync(session)
+        assertTrue(upload.uploaded)
+        val remoteEvent = api.remoteDoc()!!.events.single()
+        assertEquals("evt-1", remoteEvent.id)
+        assertEquals(600, remoteEvent.start)
+        assertEquals(660, remoteEvent.end)
+        assertEquals("B2", remoteEvent.room)
+        assertEquals("Geändert", remoteEvent.desc)
+    }
+
+    @Test
+    fun localEditDuringRunningSyncIsNotOverwritten() = runBlocking {
+        api.putRemote(remoteTodoDoc(todo("real", "Real")))
+        repository.sync(session)
+        now += 1000
+        val first = Event(id = "evt-a", name = "Mathe", date = "2026-12-22", start = 480, end = 540, room = "A1")
+        val saved = repository.saveLocalEdit("user-1") { doc, millis ->
+            UserDataEdits.upsertEvent(doc, first, millis)
+        }
+        assertNotNull(saved)
+
+        var injected = false
+        api.beforeUpdate = {
+            if (!injected) {
+                injected = true
+                now += 1000
+                repository.saveLocalEdit("user-1") { doc, millis ->
+                    UserDataEdits.upsertEvent(
+                        doc,
+                        Event(id = "evt-b", name = "Physik", date = "2026-12-22", start = 600, end = 660),
+                        millis,
+                    )
+                }
+            }
+        }
+
+        val result = repository.sync(session)
+
+        assertTrue(injected)
+        assertEquals(2, api.updateCalls)
+        assertTrue(result.uploaded)
+        assertFalse(result.pendingUpload)
+        assertTrue(result.doc.events.map { it.id }.containsAll(listOf("evt-a", "evt-b")))
+        assertTrue(api.remoteDoc()!!.events.map { it.id }.containsAll(listOf("evt-a", "evt-b")))
+        assertFalse(store.load("user-1")!!.pendingUpload)
+    }
+
     private class InMemoryUserDataLocalStore : UserDataLocalStore {
         val map = mutableMapOf<String, LocalUserData>()
         override fun load(userId: String): LocalUserData? = map[userId]

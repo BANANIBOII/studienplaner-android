@@ -36,6 +36,7 @@ data class DueTask(
     val time: String?,
     val module: String?,
     val moduleColorArgb: Long?,
+    val done: Boolean,
 )
 
 data class DueTaskSection(
@@ -54,7 +55,8 @@ data class TodayOverview(
 
 /**
  * Reine Rechenlogik für den Heute-Bildschirm: Termine des Tages in zeitlicher Reihenfolge,
- * nächster Termin, fällige offene Aufgaben der nächsten Tage (To-Do, Abgabe, Klausur).
+ * nächster Termin, fällige Aufgaben der nächsten Tage (To-Do, Abgabe, Klausur).
+ * Erledigte Aufgaben im Zeitraum bleiben sichtbar, damit sie in „Heute“ wieder geöffnet werden können.
  */
 object TodayLogic {
     const val DUE_HORIZON_DAYS = 14
@@ -156,7 +158,6 @@ object TodayLogic {
         endIso: String,
         data: UserData,
     ): DueTask? {
-        if (todo.done) return null
         val rawDue = todo.endDate?.trim()?.takeIf { it.isNotEmpty() }
             ?: todo.date?.trim()?.takeIf { it.isNotEmpty() }
             ?: return null
@@ -172,6 +173,7 @@ object TodayLogic {
             time = todo.time?.trim()?.takeIf { it.isNotEmpty() },
             module = module,
             moduleColorArgb = module?.let { WeekLogic.moduleColorArgb(it, data.modules) },
+            done = todo.done,
         )
     }
 

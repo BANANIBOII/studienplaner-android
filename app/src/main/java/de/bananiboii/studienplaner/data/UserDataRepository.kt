@@ -32,8 +32,41 @@ class UserDataRepository(
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
     private val syncMutex = Mutex()
+    private val localLock = Any()
+    private var localRevision = 0L
 
     fun loadCached(userId: String): LocalUserData? = localStore.load(userId)
+
+    /**
+     * Speichert eine lokale Änderung sofort im Zwischenspeicher und markiert sie als ausstehend.
+     * Der nächste Abgleich lädt sie mit Merge und `updated_at`-Prüfung hoch.
+     * Läuft parallel ein Abgleich, verwirft dieser sein Ergebnis und startet neu,
+     * damit die Änderung nie still verloren geht. Gibt `null` zurück, wenn sich nichts geändert hat.
+     */
+    fun saveLocalEdit(
+        userId: String,
+        fallbackDoc: UserData? = null,
+        transform: (UserData, Long) -> UserData,
+    ): UserData? = synchronized(localLock) {
+        val cached = localStore.load(userId)
+        val current = cached?.doc ?: fallbackDoc ?: UserData()
+        val now = clock()
+        val changed = transform(current, now)
+        if (changed == current) return@synchronized null
+        val updated = changed.copy(updatedAt = now)
+        localStore.save(
+            userId,
+            LocalUserData(
+                doc = updated,
+                base = cached?.base,
+                remoteStamp = cached?.remoteStamp,
+                pendingUpload = true,
+                lastSyncAtMillis = cached?.lastSyncAtMillis,
+            ),
+        )
+        localRevision += 1
+        updated
+    }
 
     /** Abgleich mit der Cloud; lokale ausstehende Änderungen werden dabei hochgeladen. */
     suspend fun sync(session: AuthSession): UserDataSyncResult = syncLocked(session, forceFetch = false)
@@ -43,18 +76,30 @@ class UserDataRepository(
 
     private suspend fun syncLocked(session: AuthSession, forceFetch: Boolean): UserDataSyncResult =
         syncMutex.withLock {
-            val authorized = authRepository.runAuthorized(session) { active ->
-                syncWithRetries(active, forceFetch)
+            var fetch = forceFetch
+            var outcome: UserDataSyncResult? = null
+            while (outcome == null) {
+                val revision = synchronized(localLock) { localRevision }
+                outcome = try {
+                    val authorized = authRepository.runAuthorized(session) { active ->
+                        syncWithRetries(active, fetch, revision)
+                    }
+                    authorized.value
+                } catch (_: LocalEditDuringSync) {
+                    // Während des Abgleichs kam eine lokale Änderung dazu: mit frischem Stand neu starten.
+                    fetch = true
+                    null
+                }
             }
-            authorized.value
+            outcome ?: throw AuthException(AuthFailure.UNKNOWN)
         }
 
-    private suspend fun syncWithRetries(session: AuthSession, forceFetch: Boolean): UserDataSyncResult {
+    private suspend fun syncWithRetries(session: AuthSession, forceFetch: Boolean, sinceRevision: Long): UserDataSyncResult {
         var attempt = 0
         while (attempt < MAX_WRITE_ATTEMPTS) {
             attempt += 1
             try {
-                return syncOnce(session, forceFetch = forceFetch, forceFull = attempt > 1)
+                return syncOnce(session, forceFetch = forceFetch, forceFull = attempt > 1, sinceRevision = sinceRevision)
             } catch (_: WriteConflictRetry) {
                 // Zwischen Lesen und Schreiben hat jemand anderes geschrieben: neu lesen, neu zusammenführen.
             }
@@ -62,7 +107,12 @@ class UserDataRepository(
         throw AuthException(AuthFailure.SYNC_CONFLICT)
     }
 
-    private suspend fun syncOnce(session: AuthSession, forceFetch: Boolean, forceFull: Boolean): UserDataSyncResult {
+    private suspend fun syncOnce(
+        session: AuthSession,
+        forceFetch: Boolean,
+        forceFull: Boolean,
+        sinceRevision: Long,
+    ): UserDataSyncResult {
         val token = session.accessToken
         val userId = session.userId
         val cached = localStore.load(userId)
@@ -71,11 +121,11 @@ class UserDataRepository(
         if (!forceFetch && !forceFull && cached != null) {
             when (val lookup = api.fetchUserDataStamp(token, userId)) {
                 RemoteStamp.NotFound -> {
-                    return insertLocal(session, cached.doc, cached, loadedFromServer = true)
+                    return insertLocal(session, cached.doc, cached, loadedFromServer = true, sinceRevision = sinceRevision)
                 }
                 is RemoteStamp.Found -> {
                     if (lookup.updatedAt == cached.remoteStamp) {
-                        return uploadKnownRemote(session, cached)
+                        return uploadKnownRemote(session, cached, sinceRevision)
                     }
                 }
             }
@@ -84,7 +134,7 @@ class UserDataRepository(
         return when (val lookup = api.fetchUserDataDocument(token, userId)) {
             RemoteDocument.NotFound -> {
                 val localDoc = cached?.doc ?: UserData()
-                insertLocal(session, localDoc, cached, loadedFromServer = true)
+                insertLocal(session, localDoc, cached, loadedFromServer = true, sinceRevision = sinceRevision)
             }
             is RemoteDocument.Found -> {
                 val remoteStamp = lookup.updatedAt
@@ -96,7 +146,7 @@ class UserDataRepository(
                     when (val write = api.updateUserData(token, userId, remoteStamp, UserDataJson.toJson(localDoc), newStamp)) {
                         is RemoteWrite.Written -> {
                             val stamp = write.updatedAt ?: newStamp
-                            persist(userId, localDoc, coreOf(localDoc), stamp, pending = false)
+                            persistSynced(userId, localDoc, coreOf(localDoc), stamp, pending = false, sinceRevision = sinceRevision)
                             UserDataSyncResult(
                                 session, localDoc, emptyList(), uploaded = true, remoteUpdatedAt = stamp,
                                 pendingUpload = false, loadedFromServer = true,
@@ -111,7 +161,7 @@ class UserDataRepository(
                         throw AuthException(AuthFailure.UNKNOWN, e)
                     }
                     if (cached == null) {
-                        persist(userId, remoteDoc, coreOf(remoteDoc), remoteStamp, pending = false)
+                        persistSynced(userId, remoteDoc, coreOf(remoteDoc), remoteStamp, pending = false, sinceRevision = sinceRevision)
                         return UserDataSyncResult(
                             session, remoteDoc, emptyList(), uploaded = false, remoteUpdatedAt = remoteStamp,
                             pendingUpload = false, loadedFromServer = true,
@@ -127,7 +177,7 @@ class UserDataRepository(
                     val remoteJson = UserDataJson.toJson(stripGeraetStand(remoteDoc))
                     val needWrite = !jsonEquals(mergedJson, remoteJson)
                     if (!needWrite) {
-                        persist(userId, merged, coreOf(merged), remoteStamp, pending = false)
+                        persistSynced(userId, merged, coreOf(merged), remoteStamp, pending = false, sinceRevision = sinceRevision)
                         return UserDataSyncResult(
                             session, merged, merge.conflicts, uploaded = false, remoteUpdatedAt = remoteStamp,
                             pendingUpload = false, loadedFromServer = true,
@@ -137,7 +187,7 @@ class UserDataRepository(
                     when (val write = api.updateUserData(token, userId, remoteStamp, UserDataJson.toJson(merged), newStamp)) {
                         is RemoteWrite.Written -> {
                             val stamp = write.updatedAt ?: newStamp
-                            persist(userId, merged, coreOf(merged), stamp, pending = false)
+                            persistSynced(userId, merged, coreOf(merged), stamp, pending = false, sinceRevision = sinceRevision)
                             UserDataSyncResult(
                                 session, merged, merge.conflicts, uploaded = true, remoteUpdatedAt = stamp,
                                 pendingUpload = false, loadedFromServer = true,
@@ -150,14 +200,18 @@ class UserDataRepository(
         }
     }
 
-    private suspend fun uploadKnownRemote(session: AuthSession, cached: LocalUserData): UserDataSyncResult {
+    private suspend fun uploadKnownRemote(
+        session: AuthSession,
+        cached: LocalUserData,
+        sinceRevision: Long,
+    ): UserDataSyncResult {
         val userId = session.userId
         val localCore = UserDataJson.toJson(coreOf(cached.doc))
         val baseCore = cached.base?.let { UserDataJson.toJson(it) }
         val changed = cached.pendingUpload || cached.base == null || !jsonEquals(localCore, baseCore)
         if (!changed) {
             val base = cached.base ?: coreOf(cached.doc)
-            persist(userId, cached.doc, base, cached.remoteStamp, pending = false)
+            persistSynced(userId, cached.doc, base, cached.remoteStamp, pending = false, sinceRevision = sinceRevision)
             return UserDataSyncResult(
                 session, cached.doc, emptyList(), uploaded = false, remoteUpdatedAt = cached.remoteStamp,
                 pendingUpload = false, loadedFromServer = false,
@@ -167,7 +221,7 @@ class UserDataRepository(
         return when (val write = api.updateUserData(session.accessToken, userId, cached.remoteStamp, UserDataJson.toJson(cached.doc), newStamp)) {
             is RemoteWrite.Written -> {
                 val stamp = write.updatedAt ?: newStamp
-                persist(userId, cached.doc, coreOf(cached.doc), stamp, pending = false)
+                persistSynced(userId, cached.doc, coreOf(cached.doc), stamp, pending = false, sinceRevision = sinceRevision)
                 UserDataSyncResult(
                     session, cached.doc, emptyList(), uploaded = true, remoteUpdatedAt = stamp,
                     pendingUpload = false, loadedFromServer = false,
@@ -182,19 +236,35 @@ class UserDataRepository(
         doc: UserData,
         cached: LocalUserData?,
         loadedFromServer: Boolean,
+        sinceRevision: Long,
     ): UserDataSyncResult {
         val userId = session.userId
         val newStamp = nextStamp(cached?.remoteStamp)
         return when (val write = api.insertUserData(session.accessToken, userId, UserDataJson.toJson(doc), newStamp)) {
             is RemoteWrite.Written -> {
                 val stamp = write.updatedAt ?: newStamp
-                persist(userId, doc, coreOf(doc), stamp, pending = false)
+                persistSynced(userId, doc, coreOf(doc), stamp, pending = false, sinceRevision = sinceRevision)
                 UserDataSyncResult(
                     session, doc, emptyList(), uploaded = true, remoteUpdatedAt = stamp,
                     pendingUpload = false, loadedFromServer = loadedFromServer,
                 )
             }
             RemoteWrite.Conflict -> throw WriteConflictRetry()
+        }
+    }
+
+    /** Persistiert ein Abgleich-Ergebnis nur, wenn seit Beginn des Abgleichs keine lokale Änderung kam. */
+    private fun persistSynced(
+        userId: String,
+        doc: UserData,
+        base: UserData,
+        stamp: String?,
+        pending: Boolean,
+        sinceRevision: Long,
+    ) {
+        synchronized(localLock) {
+            if (localRevision != sinceRevision) throw LocalEditDuringSync()
+            persist(userId, doc, base, stamp, pending)
         }
     }
 
@@ -230,6 +300,8 @@ class UserDataRepository(
     }
 
     private class WriteConflictRetry : Exception()
+
+    private class LocalEditDuringSync : Exception()
 
     companion object {
         const val MAX_WRITE_ATTEMPTS = 5

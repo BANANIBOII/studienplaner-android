@@ -47,7 +47,7 @@
 - [x] `versionCode` auf 6 erhöht (CI)
 - [ ] Gerätetest: Reiter, Wischen und Pfeile, Heute-Hervorhebung, leere Woche, Aktualisieren, Flugmodus mit und ohne Zwischenspeicher, Konto über Einstellungen, keine Test-Knöpfe
 
-## Schritt 6 – Heute und Module (aktuell)
+## Schritt 6 – Heute und Module (erledigt)
 - [x] „Heute“: Datum, Termine des Tages in zeitlicher Reihenfolge mit Uhrzeit, Fach, Raum und Farbe; nächster Termin oben hervorgehoben; freundlicher Hinweis bei leerem Tag
 - [x] Fällige offene Aufgaben der nächsten 14 Tage aus `todos`, getrennt nach To-Do, Abgabe und Klausur
 - [x] „Module“: Liste aller Module mit Farbe, Note, ECTS und Zahl der Themen; archivierte Module am Ende über „Archiv anzeigen“
@@ -56,6 +56,17 @@
 - [x] Unit-Tests für Heute- und Modullogik (`TodayLogicTest`, `ModuleLogicTest`)
 - [x] `versionCode` auf 7 erhöht (CI)
 - [ ] Gerätetest: Heute mit Terminen/Aufgaben und leerem Tag, Archiv-Schalter, Moduldetails (Notizen, Themen, Wissenslücken, Links), Flugmodus mit/ohne Zwischenspeicher, keine Bearbeiten-Knöpfe
+
+## Schritt 7 – Bearbeiten, erster Teil (aktuell)
+- [x] To-Do in „Heute“ abhaken und wieder öffnen; Änderung steht sofort lokal und wird dann hochgeladen
+- [x] Neuen Termin anlegen: Fachtag, Uhrzeit von/bis, Raum, Fach aus der Modulliste, kurze Notiz; erscheint im Wochenraster und in „Heute“
+- [x] Bestehenden Termin antippen und dieselben Felder ändern; übrige Felder bleiben erhalten, kein Löschen
+- [x] Kein Modul-Editor, keine Noten, keine Dateien
+- [x] Upload mit bestehendem Merge und `updated_at`; lokale Änderungen gehen bei gleichzeitigem Abgleich nicht verloren
+- [x] Bei Upload-Fehler bleibt die Änderung lokal mit Hinweis „Nicht hochgeladen, wird erneut versucht“ und Knopf „Erneut senden“
+- [x] Unit-Tests für Bearbeiten, Terminformular und Abgleich (`EventEditLogicTest`, `UserDataEditsTest`, `UserDataRepositoryTest`, `TodayLogicTest`)
+- [x] `versionCode` auf 8 erhöht (CI)
+- [ ] Gerätetest: To-Do abhaken und wieder öffnen, Termin anlegen und in Woche/Heute sehen, Termin antippen und ändern, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen, ob Änderungen ankommen
 
 ## Später
 - Weitere Bildschirme (z. B. Karten), Bearbeiten von Terminen und Modulen, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche

@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT }
+enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS }
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
 @Composable
@@ -100,6 +100,16 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
         AppIcon.CHEVRON_RIGHT -> {
             drawLine(tint, p(9.5f, 6.5f), p(15f, 12f), stroke.width, StrokeCap.Round)
             drawLine(tint, p(15f, 12f), p(9.5f, 17.5f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.CHEVRON_DOWN -> {
+            drawLine(tint, p(6.5f, 9.5f), p(12f, 15f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 15f), p(17.5f, 9.5f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.PLUS -> {
+            drawLine(tint, p(12f, 5f), p(12f, 19f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(5f, 12f), p(19f, 12f), stroke.width, StrokeCap.Round)
         }
     }
 }

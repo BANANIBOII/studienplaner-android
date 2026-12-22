@@ -18,6 +18,8 @@ Schritt 5: Oberfläche mit unterer Leiste (Heute, Woche, Module, Einstellungen) 
 
 Schritt 6: Die Reiter „Heute“ und „Module“ (nur lesend). „Heute“ zeigt Datum, die Termine des Tages in zeitlicher Reihenfolge mit Uhrzeit, Fach, Raum und Farbe, den nächsten Termin hervorgehoben, sowie fällige offene Aufgaben der nächsten Tage getrennt nach To-Do, Abgabe und Klausur. „Module“ listet alle Module mit Farbe, Note, ECTS und Zahl der Themen; archivierte Module erscheinen über „Archiv anzeigen“ am Ende. Tippen öffnet die Detailseite mit Notizen, Themen, Wissenslücken und Links. Kein Bearbeiten, Anlegen oder Löschen.
 
+Schritt 7: Bearbeiten (erster Teil). In „Heute“ lassen sich To-Dos abhaken und wieder öffnen. Termine können neu angelegt und über Antippen in „Heute“ oder im Wochenraster geändert werden (Fachtag, Von/Bis, Raum, Fach aus der Modulliste, kurze Notiz). Jede Änderung wird sofort lokal gespeichert und danach mit dem bestehenden Merge und `updated_at` hochgeladen. Scheitert der Upload, bleibt die Änderung mit dem Hinweis „Nicht hochgeladen, wird erneut versucht“ und dem Knopf „Erneut senden“ erhalten. Kein Löschen, kein Modul-Editor, keine Noten, keine Dateien.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -57,6 +59,17 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/modules/ModulesScreen.kt`, `ui/modules/ModuleDetailScreen.kt` – Modulliste mit Schalter „Archiv anzeigen“ und schreibgeschützte Detailseite
 - `ui/components/ScreenParts.kt` – gemeinsamer Aktualisieren-Knopf, Offline-Hinweis mit „Erneut versuchen“, Abschnittstitel und Hinweiskarte
 - Tests: `app/src/test/.../ui/today/TodayLogicTest.kt`, `app/src/test/.../ui/modules/ModuleLogicTest.kt`
+
+## Oberfläche (Schritt 7)
+
+- `data/UserDataEdits.kt` – reine Dokumentänderungen: To-Do abhaken/wieder öffnen (`done`, `doneAt`), Termin anlegen/ersetzen
+- `data/UserDataRepository.kt` – `saveLocalEdit` speichert sofort lokal mit `pendingUpload`; laufende Abgleiche verwerfen ihr Ergebnis bei einer neuen lokalen Änderung und starten mit Merge und `updated_at` neu
+- `ui/events/EventEditLogic.kt` – Formularlogik: Datum (`TT.MM.JJJJ`/ISO), Uhrzeit (`HH:MM`), Fachauswahl, Prüfung und Bau des Termins
+- `ui/events/EventEditScreen.kt` – schreibgeschütztes Formular für neuen oder bestehenden Termin (Fachtag, Von/Bis, Raum, Fach, kurze Notiz)
+- `ui/today/TodayScreen.kt` – Abhaken per Kontrollkästchen, Antippen öffnet den Termin, Plus-Knopf legt einen Termin an; erledigte Aufgaben bleiben im Zeitraum sichtbar
+- `ui/week/WeekScreen.kt` – Antippen eines Termins öffnet ihn, Plus-Knopf legt einen Termin an
+- `ui/components/ScreenParts.kt` – `PendingUploadBanner` („Nicht hochgeladen, wird erneut versucht“ + „Erneut senden“), `AddIconButton`
+- Tests: `app/src/test/.../ui/events/EventEditLogicTest.kt`, `app/src/test/.../data/UserDataEditsTest.kt`, erweiterte `UserDataRepositoryTest.kt` und `TodayLogicTest.kt`
 
 ## Signierung und Veröffentlichung
 

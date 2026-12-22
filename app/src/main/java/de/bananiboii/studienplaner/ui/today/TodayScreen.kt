@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
@@ -48,6 +50,9 @@ fun TodayScreen(
     isRefreshing: Boolean,
     staleMessage: String?,
     onRefresh: () -> Unit,
+    onToggleTodo: (String) -> Unit,
+    onOpenEvent: (String) -> Unit,
+    onNewEvent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val nowMillis = remember { System.currentTimeMillis() }
@@ -75,6 +80,7 @@ fun TodayScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
+            AddIconButton(onAdd = onNewEvent)
             RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
         }
 
@@ -94,7 +100,7 @@ fun TodayScreen(
         ) {
             val nextEvent = overview.nextEvent
             if (nextEvent != null) {
-                NextEventCard(event = nextEvent)
+                NextEventCard(event = nextEvent, onClick = { onOpenEvent(nextEvent.id) })
             }
 
             SectionTitle(
@@ -105,7 +111,7 @@ fun TodayScreen(
                 HintCard(text = stringResource(R.string.today_no_events))
             } else {
                 overview.events.forEach { event ->
-                    TodayEventRow(event = event)
+                    TodayEventRow(event = event, onClick = { onOpenEvent(event.id) })
                 }
             }
 
@@ -114,7 +120,7 @@ fun TodayScreen(
                 HintCard(text = stringResource(R.string.today_no_tasks))
             } else {
                 overview.taskSections.filter { it.tasks.isNotEmpty() }.forEach { section ->
-                    TaskGroupSection(section = section)
+                    TaskGroupSection(section = section, onToggleTodo = onToggleTodo)
                 }
             }
         }
@@ -122,12 +128,13 @@ fun TodayScreen(
 }
 
 @Composable
-private fun NextEventCard(event: TodayEvent) {
+private fun NextEventCard(event: TodayEvent, onClick: () -> Unit) {
     val base = Color(event.colorArgb)
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val container = base.copy(alpha = if (isDark) 0.32f else 0.20f)
 
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = container,
@@ -195,7 +202,7 @@ private fun NextEventCard(event: TodayEvent) {
 }
 
 @Composable
-private fun TodayEventRow(event: TodayEvent) {
+private fun TodayEventRow(event: TodayEvent, onClick: () -> Unit) {
     val base = Color(event.colorArgb)
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val container = if (event.isNext) {
@@ -206,6 +213,7 @@ private fun TodayEventRow(event: TodayEvent) {
     val border = if (event.isNext) BorderStroke(1.dp, base.copy(alpha = 0.6f)) else null
 
     Surface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (event.isPast && !event.cancelled) 0.72f else 1f),
@@ -275,7 +283,7 @@ private fun TodayEventRow(event: TodayEvent) {
 }
 
 @Composable
-private fun TaskGroupSection(section: DueTaskSection) {
+private fun TaskGroupSection(section: DueTaskSection, onToggleTodo: (String) -> Unit) {
     val base = Color(section.colorArgb)
     val label = when (section.group) {
         DueGroup.TODO -> stringResource(R.string.task_group_todo)
@@ -309,13 +317,13 @@ private fun TaskGroupSection(section: DueTaskSection) {
             )
         }
         section.tasks.forEach { task ->
-            TaskRow(task = task, base = base)
+            TaskRow(task = task, onToggleTodo = onToggleTodo)
         }
     }
 }
 
 @Composable
-private fun TaskRow(task: DueTask, base: Color) {
+private fun TaskRow(task: DueTask, onToggleTodo: (String) -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -324,23 +332,29 @@ private fun TaskRow(task: DueTask, base: Color) {
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .background(base, CircleShape),
+            Checkbox(
+                checked = task.done,
+                onCheckedChange = { onToggleTodo(task.id) },
             )
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = task.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (task.done) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    textDecoration = if (task.done) TextDecoration.LineThrough else null,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

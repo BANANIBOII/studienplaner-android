@@ -153,7 +153,7 @@ class TodayLogicTest {
         val overview = TodayLogic.overview(data, millis(2026, 12, 22, 10, 0), utc)
 
         assertTrue(overview.hasTasks)
-        assertEquals(listOf("t1", "t9", "t8"), overview.taskSections[0].tasks.map { it.id })
+        assertEquals(listOf("t1", "t4", "t9", "t8"), overview.taskSections[0].tasks.map { it.id })
         assertEquals(listOf("t2"), overview.taskSections[1].tasks.map { it.id })
         assertEquals(listOf("t3"), overview.taskSections[2].tasks.map { it.id })
         assertEquals(0xFF112233L, overview.taskSections[0].colorArgb)
@@ -166,10 +166,17 @@ class TodayLogicTest {
         assertEquals("Mathe", first.module)
         assertEquals(0xFF2DD4BFL, first.moduleColorArgb)
         assertEquals(DueGroup.TODO, first.group)
+        assertFalse(first.done)
 
-        assertEquals("Fr, 25.12.", overview.taskSections[0].tasks[1].dueLabel)
-        assertEquals(DueGroup.TODO, overview.taskSections[0].tasks[1].group)
-        assertEquals("Di, 05.01.", overview.taskSections[0].tasks[2].dueLabel)
+        val done = overview.taskSections[0].tasks[1]
+        assertEquals("t4", done.id)
+        assertTrue(done.done)
+        assertEquals("Heute", done.dueLabel)
+
+        assertEquals("Fr, 25.12.", overview.taskSections[0].tasks[2].dueLabel)
+        assertEquals(DueGroup.TODO, overview.taskSections[0].tasks[2].group)
+        assertFalse(overview.taskSections[0].tasks[2].done)
+        assertEquals("Di, 05.01.", overview.taskSections[0].tasks[3].dueLabel)
 
         val abgabe = overview.taskSections[1].tasks.single()
         assertEquals("Morgen", abgabe.dueLabel)

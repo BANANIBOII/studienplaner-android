@@ -2,6 +2,7 @@ package de.bananiboii.studienplaner.ui.week
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
@@ -71,6 +73,8 @@ fun WeekScreen(
     isRefreshing: Boolean,
     staleMessage: String?,
     onRefresh: () -> Unit,
+    onOpenEvent: (String) -> Unit,
+    onNewEvent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val todayMillis = remember { System.currentTimeMillis() }
@@ -109,6 +113,7 @@ fun WeekScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            AddIconButton(onAdd = onNewEvent)
             RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
         }
 
@@ -173,7 +178,7 @@ fun WeekScreen(
             val schedule = remember(page, data, todayMillis, timeZone) {
                 WeekLogic.scheduleForWeek(data, todayMillis, page - START_PAGE, timeZone)
             }
-            WeekGrid(schedule = schedule, range = range)
+            WeekGrid(schedule = schedule, range = range, onOpenEvent = onOpenEvent)
         }
     }
 }
@@ -231,7 +236,7 @@ private fun WeekdayHeaderRow(info: WeekInfo) {
 }
 
 @Composable
-private fun WeekGrid(schedule: WeekSchedule, range: GridRange) {
+private fun WeekGrid(schedule: WeekSchedule, range: GridRange, onOpenEvent: (String) -> Unit) {
     val gridHeight = ((range.endMin - range.startMin) * 1f).dp
     val scrollState = rememberScrollState()
     val outline = MaterialTheme.colorScheme.outlineVariant
@@ -281,7 +286,7 @@ private fun WeekGrid(schedule: WeekSchedule, range: GridRange) {
             Row(modifier = Modifier.fillMaxSize()) {
                 TimeAxis(range = range)
                 schedule.days.forEach { day ->
-                    DayColumn(day = day, range = range)
+                    DayColumn(day = day, range = range, onOpenEvent = onOpenEvent)
                 }
             }
 
@@ -334,7 +339,7 @@ private fun TimeAxis(range: GridRange) {
 }
 
 @Composable
-private fun RowScope.DayColumn(day: DaySchedule, range: GridRange) {
+private fun RowScope.DayColumn(day: DaySchedule, range: GridRange, onOpenEvent: (String) -> Unit) {
     BoxWithConstraints(
         modifier = Modifier
             .weight(1f)
@@ -362,14 +367,14 @@ private fun RowScope.DayColumn(day: DaySchedule, range: GridRange) {
                     .height(height)
                     .padding(horizontal = 1.dp, vertical = 0.5f.dp),
             ) {
-                EventCard(event = event)
+                EventCard(event = event, onClick = { onOpenEvent(event.id) })
             }
         }
     }
 }
 
 @Composable
-private fun EventCard(event: PositionedEvent) {
+private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
     val base = Color(event.colorArgb)
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val container = base.copy(alpha = if (isDark) 0.30f else 0.20f)
@@ -380,7 +385,8 @@ private fun EventCard(event: PositionedEvent) {
             .fillMaxSize()
             .alpha(if (event.cancelled) 0.55f else 1f)
             .clip(shape)
-            .background(container),
+            .background(container)
+            .clickable(onClick = onClick),
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             Box(

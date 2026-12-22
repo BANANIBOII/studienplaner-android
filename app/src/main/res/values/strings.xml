@@ -55,6 +55,29 @@
     <string name="task_group_abgabe">Abgabe</string>
     <string name="task_group_klausur">Klausur</string>
 
+    <string name="event_add">Neuer Termin</string>
+    <string name="event_new_title">Neuer Termin</string>
+    <string name="event_edit_title">Termin bearbeiten</string>
+    <string name="event_subject_label">Fach</string>
+    <string name="event_subject_choose">Fach wählen</string>
+    <string name="event_subject_error">Bitte ein Fach aus der Liste wählen.</string>
+    <string name="event_subject_empty_hint">Keine Module vorhanden. Lege zuerst in der Web-App ein Modul an.</string>
+    <string name="event_date_label">Fachtag</string>
+    <string name="event_date_hint">TT.MM.JJJJ</string>
+    <string name="event_date_error">Bitte ein gültiges Datum eingeben (TT.MM.JJJJ).</string>
+    <string name="event_start_label">Von</string>
+    <string name="event_end_label">Bis</string>
+    <string name="event_time_hint">HH:MM</string>
+    <string name="event_time_error">Bitte eine gültige Uhrzeit eingeben (HH:MM).</string>
+    <string name="event_end_before_start">Das Ende muss nach dem Beginn liegen.</string>
+    <string name="event_room_label">Raum</string>
+    <string name="event_note_label">Kurze Notiz</string>
+    <string name="event_save">Speichern</string>
+    <string name="event_cancel">Abbrechen</string>
+    <string name="event_not_found">Dieser Termin ist nicht mehr vorhanden.</string>
+    <string name="pending_upload_message">Nicht hochgeladen, wird erneut versucht</string>
+    <string name="pending_upload_retry">Erneut senden</string>
+
     <string name="modules_title">Module</string>
     <string name="modules_subtitle">Deine Module</string>
     <string name="modules_show_archived">Archiv anzeigen</string>

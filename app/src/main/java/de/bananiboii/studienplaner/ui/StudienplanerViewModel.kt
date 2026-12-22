@@ -8,11 +8,13 @@ import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthRepository
 import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
+import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
 import de.bananiboii.studienplaner.data.SupabaseConfig
 import de.bananiboii.studienplaner.data.SupabaseUserDataApi
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +27,8 @@ data class DataUiState(
     val isLoading: Boolean = false,
     val error: AuthFailure? = null,
     val remoteUpdatedAt: String? = null,
+    val pendingUpload: Boolean = false,
+    val uploadFailed: Boolean = false,
 )
 
 data class AuthUiState(
@@ -130,6 +134,60 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    /** Sendet eine lokal gespeicherte Änderung erneut (Abgleich mit Merge und `updated_at`). */
+    fun retryUpload() {
+        val session = _uiState.value.session ?: return
+        if (_uiState.value.data.isLoading) return
+        viewModelScope.launch {
+            loadData(session, force = false)
+        }
+    }
+
+    /** Hakt ein To-Do ab oder öffnet es wieder; die Änderung steht sofort lokal und wird dann hochgeladen. */
+    fun toggleTodoDone(todoId: String) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        if (current.todos.none { it.id == todoId }) return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.toggleTodoDone(doc, todoId, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Legt einen Termin an oder ändert ihn; die Änderung steht sofort lokal und wird dann hochgeladen. */
+    fun saveEvent(event: Event) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.upsertEvent(doc, event, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    private fun showLocalChange(session: AuthSession, saved: UserData): Boolean {
+        if (_uiState.value.session?.userId != session.userId) return false
+        _uiState.update { state ->
+            if (state.session?.userId != session.userId) {
+                state
+            } else {
+                state.copy(
+                    data = state.data.copy(
+                        doc = saved,
+                        pendingUpload = true,
+                        uploadFailed = false,
+                    ),
+                )
+            }
+        }
+        return true
+    }
+
     private suspend fun loadData(session: AuthSession, force: Boolean) {
         if (_uiState.value.data.isLoading) return
         if (_uiState.value.session?.userId != session.userId) return
@@ -151,6 +209,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                             isLoading = false,
                             error = null,
                             remoteUpdatedAt = result.remoteUpdatedAt,
+                            pendingUpload = result.pendingUpload,
+                            uploadFailed = false,
                         ),
                     )
                 }
@@ -174,8 +234,13 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             }
         } else {
             _uiState.update { state ->
+                val pending = state.data.pendingUpload
                 state.copy(
-                    data = state.data.copy(isLoading = false, error = failure),
+                    data = state.data.copy(
+                        isLoading = false,
+                        error = failure,
+                        uploadFailed = pending,
+                    ),
                 )
             }
         }
@@ -188,6 +253,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             isLoading = false,
             error = null,
             remoteUpdatedAt = local.remoteStamp,
+            pendingUpload = local.pendingUpload,
+            uploadFailed = local.pendingUpload,
         )
     }
 }

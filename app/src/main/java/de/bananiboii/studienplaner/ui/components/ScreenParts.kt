@@ -23,7 +23,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 
-/** Gemeinsame Bausteine für die Bildschirme: Aktualisieren-Knopf, Offline-Hinweis, Abschnittstitel, Hinweiskarte. */
+/** Gemeinsame Bausteine für die Bildschirme: Aktionen, Hinweise, Abschnittstitel, Hinweiskarte. */
+@Composable
+fun AddIconButton(
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String = stringResource(R.string.event_add),
+) {
+    IconButton(
+        onClick = onAdd,
+        modifier = modifier.semantics { contentDescription = description },
+    ) {
+        AppIconView(AppIcon.PLUS)
+    }
+}
+
 @Composable
 fun RefreshIconButton(
     isRefreshing: Boolean,
@@ -73,6 +87,39 @@ fun StaleDataBanner(
             )
             TextButton(onClick = onRetry, enabled = !isRefreshing) {
                 Text(stringResource(R.string.action_retry))
+            }
+        }
+    }
+}
+
+/** Sichtbarer Hinweis, wenn eine lokale Änderung nicht hochgeladen werden konnte. */
+@Composable
+fun PendingUploadBanner(
+    isRetrying: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.pending_upload_message),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp),
+            )
+            TextButton(onClick = onRetry, enabled = !isRetrying) {
+                Text(stringResource(R.string.pending_upload_retry))
             }
         }
     }

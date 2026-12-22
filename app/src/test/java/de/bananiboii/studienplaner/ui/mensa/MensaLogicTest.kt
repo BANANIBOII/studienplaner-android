@@ -46,7 +46,7 @@ class MensaLogicTest {
         val current = MensaLogic.weekDays(saturday, 0, utc)
         assertEquals("2026-12-28", current.first().iso)
         assertEquals("2027-01-01", current.last().iso)
-        assertEquals("28.12. – 01.01.2027", MensaLogic.rangeLabel(current))
+        assertEquals("28.12.2026 – 01.01.2027", MensaLogic.rangeLabel(current))
         assertTrue(current.none { it.isToday })
 
         val previous = MensaLogic.weekDays(saturday, -1, utc)

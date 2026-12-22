@@ -1,0 +1,33 @@
+name: Release-APK anhängen
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: APK und version.json laden und prüfen
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/BANANIBOII/studienplaner-updates/main/studienplaner.apk -o studienplaner-1.0.0.apk
+          curl -fsSL https://raw.githubusercontent.com/BANANIBOII/studienplaner-updates/main/version.json -o version.json
+          VERSION_CODE=16 VERSION_NAME=1.0.0 python3 - <<'PY'
+          import hashlib, json, os
+          data = open("studienplaner-1.0.0.apk", "rb").read()
+          info = json.load(open("version.json"))
+          assert info["versionCode"] == int(os.environ["VERSION_CODE"])
+          assert info["versionName"] == os.environ["VERSION_NAME"]
+          assert info["size"] == len(data)
+          assert info["sha256"] == hashlib.sha256(data).hexdigest()
+          print("APK passt zu version.json")
+          PY
+      - name: APK an Release v1.0.0 anhängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload v1.0.0 studienplaner-1.0.0.apk --repo "$GITHUB_REPOSITORY" --clobber

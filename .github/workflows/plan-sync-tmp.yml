@@ -14,7 +14,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat .sync/p* | tr -d '\n\r ' | sed 's/6ifiiAIpGBT/6ifiAIpGBT/' | base64 -d > /tmp/bundle.xz
+          cat .sync/p* | tr -d '\n\r ' | sed -e 's/6ifiiAIpGBT/6ifiAIpGBT/' -e 's/ohs1PL5jps0edcwsVp3/ohs1PL5jps0ebcwsVp3/' | base64 -d > /tmp/bundle.xz
           echo "$(cat .sync/tar.sha256)  /tmp/bundle.xz" | sha256sum -c -
           xz -dc /tmp/bundle.xz > /tmp/schritt23.patch
           patch -p1 --batch --forward < /tmp/schritt23.patch

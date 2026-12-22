@@ -32,6 +32,8 @@ Schritt 12: Lerncoach, schlichte Fassung. Über ein Symbol oben in „Heute“ �
 
 Schritt 13: Erinnerungen auf dem Gerät. Die App plant lokale Benachrichtigungen für Termine und Aufgaben: standardmäßig am Tag davor und am Tag selbst, jeweils zur festen Uhrzeit (Standard 08:00). In den Einstellungen lassen sich Erinnerungen ein- und ausschalten, die Uhrzeit ändern und die Vorlaufzeit wählen (Aus, Am Vortag, 1 Stunde vorher). Fehlt die Benachrichtigungs-Berechtigung, erscheint ein verständlicher Hinweis mit Knopf; ab Android 13 fragt die App die Berechtigung beim Aktivieren oder Testen ab. Eine Test-Erinnerung kommt in etwa einer Minute. Nach einem Neustart setzt ein Boot-Empfänger die gespeicherten Erinnerungen wieder. Abgehakte Aufgaben sowie vergangene und abgesagte Termine erzeugen keine Erinnerung. Alles läuft nur lokal, ohne Web-Push und ohne Supabase-Funktion.
 
+Schritt 14: Feinschliff vor 1.0.0. Alle Bildschirme nutzen jetzt gemeinsame Bausteine für Abstände, Kartenform, Kopfzeilen, Abschnittsüberschriften, Knopfhöhen und Leerzustände. Modul-, Aufgaben- und Kalenderfarben werden für helles und dunkles Theme kontrastsicher angepasst und auf opaken Kartenflächen verwendet. Lange Namen und schmale Handys sind durch Umbruch, Kürzung und umbruchfähige Auswahlfelder abgesichert. Doppelte Editor-Kopfzeilen und Auswahlknöpfe wurden zusammengeführt, unbenutzte Strings entfernt. Keine neuen Funktionen und keine neuen Bildschirme.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -147,6 +149,14 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Einstellungen als Zustand, Neuplanung bei Daten- und Einstellungsänderungen, Abmelden beendet lokale Erinnerungen
 - `AndroidManifest.xml`, `res/drawable/ic_notification.xml` – `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, exakte Alarme, Empfänger und kleines Benachrichtigungssymbol
 - Tests: `app/src/test/.../reminders/ReminderLogicTest.kt`
+
+## Oberfläche (Schritt 14)
+
+- `ui/components/AppComponents.kt` – gemeinsame Abstände und Knopfhöhen (`AppSpacing`), einheitliche Karten (`AppCard`), Kopfzeilen für Haupt- und Unterseiten (`TopLevelHeader`, `SubScreenHeader`), Auswahlknöpfe (`SegmentedOptionRow`), Nicht-gefunden-Zustand (`NotFoundScreen`) sowie Aktions- und Löschen-Knöpfe für Formulare
+- `ui/theme/AppColors.kt` – kontrastsichere Modul-, Aufgaben- und Kalenderfarben für helles und dunkles Theme, opake Kartenflächen
+- `ui/components/ScreenParts.kt`, `ui/components/ErrorBanner.kt`, `ui/components/ThemeCard.kt`, `ui/components/ReminderSettingsCard.kt` – gemeinsame Banner, Abschnittstitel, Leerzustände und Einstellungskarten
+- `ui/today/TodayScreen.kt`, `ui/week/WeekScreen.kt`, `ui/calendar/CalendarScreen.kt`, `ui/coach/LearningCoachScreen.kt`, `ui/modules/ModulesScreen.kt`, `ui/modules/ModuleDetailScreen.kt`, `ui/modules/ModuleEditScreen.kt`, `ui/events/EventEditScreen.kt`, `ui/todos/TodoEditScreen.kt`, `ui/trash/TrashScreen.kt`, `ui/SettingsScreen.kt`, `ui/AccountScreen.kt`, `ui/LoginScreen.kt`, `ui/StudienplanerApp.kt` – auf gemeinsame Bausteine, Abstände, Karten, Knopfhöhen und Textumbruch umgestellt
+- `res/values/strings.xml` – fünf unbenutzte Strings entfernt
 
 ## Signierung und Veröffentlichung
 

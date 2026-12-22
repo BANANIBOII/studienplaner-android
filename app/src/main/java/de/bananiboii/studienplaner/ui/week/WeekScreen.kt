@@ -22,12 +22,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,8 +37,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -48,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.bananiboii.studienplaner.R
@@ -56,16 +51,20 @@ import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.components.TopLevelHeader
+import de.bananiboii.studienplaner.ui.theme.AppColors
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.launch
 
 private const val START_PAGE = 2000
 private const val PAGE_COUNT = 4001
-private const val MIN_EVENT_MINUTES = 44
-private val AxisWidth = 36.dp
+private const val MIN_EVENT_MINUTES = 52
+private val AxisWidth = 42.dp
 
 @Composable
 fun WeekScreen(
@@ -90,32 +89,15 @@ fun WeekScreen(
     val nextLabel = stringResource(R.string.week_next)
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.week_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = currentInfo.rangeLabel,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = currentInfo.weekLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            AddIconButton(onAdd = onNewEvent)
-            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-        }
+        TopLevelHeader(
+            kicker = stringResource(R.string.week_title),
+            title = currentInfo.rangeLabel,
+            subtitle = currentInfo.weekLabel,
+            actions = {
+                AddIconButton(onAdd = onNewEvent)
+                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+            },
+        )
 
         StaleDataBanner(
             staleMessage = staleMessage,
@@ -148,7 +130,11 @@ fun WeekScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    TextButton(onClick = { scope.launch { pagerState.animateScrollToPage(START_PAGE) } }) {
+                    TextButton(
+                        onClick = { scope.launch { pagerState.animateScrollToPage(START_PAGE) } },
+                        modifier = Modifier.height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
                         Text(stringResource(R.string.tab_today))
                     }
                 }
@@ -201,10 +187,10 @@ private fun WeekdayHeaderRow(info: WeekInfo) {
             ) {
                 Text(
                     text = WeekLogic.WEEKDAY_SHORT[day.weekdayIndex],
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (today) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
                 Box(
                     modifier = Modifier
@@ -220,14 +206,14 @@ private fun WeekdayHeaderRow(info: WeekInfo) {
                 ) {
                     Text(
                         text = day.dayOfMonth.toString(),
-                        fontSize = 13.sp,
-                        lineHeight = 15.sp,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (today) FontWeight.Bold else FontWeight.Medium,
                         color = if (today) {
                             MaterialTheme.colorScheme.onPrimary
                         } else {
                             MaterialTheme.colorScheme.onSurface
                         },
+                        maxLines = 1,
                     )
                 }
             }
@@ -245,7 +231,7 @@ private fun WeekGrid(schedule: WeekSchedule, range: GridRange, onOpenEvent: (Str
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(bottom = 16.dp),
+            .padding(bottom = AppSpacing.contentBottom),
     ) {
         Box(
             modifier = Modifier
@@ -291,20 +277,12 @@ private fun WeekGrid(schedule: WeekSchedule, range: GridRange, onOpenEvent: (Str
             }
 
             if (!schedule.hasEvents) {
-                Surface(
+                HintCard(
+                    text = stringResource(R.string.week_empty),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 24.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    Text(
-                        text = stringResource(R.string.week_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
-                }
+                        .padding(AppSpacing.cardPadding),
+                )
             }
         }
     }
@@ -321,16 +299,15 @@ private fun TimeAxis(range: GridRange) {
         val lastHour = range.endMin / 60
         for (hour in firstHour..lastHour) {
             val y = ((hour * 60 - range.startMin) * 1f).dp
-            val offsetY = if (hour == lastHour) y - 14.dp else y + 2.dp
+            val offsetY = if (hour == lastHour) y - 16.dp else y + 2.dp
             Text(
                 text = String.format(Locale.US, "%02d:00", hour),
                 modifier = Modifier
                     .offset(y = offsetY.coerceAtLeast(0.dp))
                     .width(AxisWidth)
                     .padding(end = 6.dp),
+                style = MaterialTheme.typography.labelSmall,
                 textAlign = TextAlign.End,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
@@ -375,15 +352,19 @@ private fun RowScope.DayColumn(day: DaySchedule, range: GridRange, onOpenEvent: 
 
 @Composable
 private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
-    val base = Color(event.colorArgb)
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val container = base.copy(alpha = if (isDark) 0.30f else 0.20f)
-    val shape = RoundedCornerShape(6.dp)
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val accent = AppColors.accent(event.colorArgb, dark)
+    val container = AppColors.container(
+        argb = event.colorArgb,
+        surface = MaterialTheme.colorScheme.surfaceContainerLow,
+        darkTheme = dark,
+    )
+    val shape = MaterialTheme.shapes.extraSmall
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .alpha(if (event.cancelled) 0.55f else 1f)
+            .alpha(if (event.cancelled) 0.75f else 1f)
             .clip(shape)
             .background(container)
             .clickable(onClick = onClick),
@@ -393,7 +374,7 @@ private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
                 modifier = Modifier
                     .width(3.dp)
                     .fillMaxHeight()
-                    .background(base),
+                    .background(accent),
             )
             Column(
                 modifier = Modifier
@@ -404,8 +385,8 @@ private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
                 Text(
                     text = event.title,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 9.5.sp,
-                    lineHeight = 10.5.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -414,17 +395,17 @@ private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
                 Text(
                     text = event.timeLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 8.sp,
-                    lineHeight = 9.5.sp,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Clip,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (event.room != null) {
                     Text(
                         text = event.room,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 8.sp,
-                        lineHeight = 9.5.sp,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

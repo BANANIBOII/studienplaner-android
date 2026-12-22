@@ -147,16 +147,11 @@
     <string name="module_no_notes">Keine Notizen erfasst.</string>
     <string name="module_no_gaps">Keine Wissenslücken erfasst.</string>
     <string name="module_no_links">Keine Links erfasst.</string>
-    <string name="module_gap_done">erledigt</string>
     <string name="module_gap_from_topic">Thema: %1$s</string>
     <string name="module_gap_from_note">Notiz: %1$s</string>
     <string name="module_topic_gaps">Wissenslücken: %1$d</string>
     <string name="module_note_no_date">Ohne Datum</string>
-    <string name="module_note_done">Behandelt</string>
     <string name="module_note_todo">Aufgabe</string>
-    <string name="module_note_unklar">Unklar</string>
-    <string name="module_note_empty">Keine Einträge.</string>
-    <string name="module_note_gaps">Wissenslücken: %1$d</string>
 
     <string name="module_add">Neues Modul</string>
     <string name="module_edit">Bearbeiten</string>

@@ -3,7 +3,6 @@ package de.bananiboii.studienplaner.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -11,15 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,8 +29,13 @@ import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.infoOrNull
 import de.bananiboii.studienplaner.reminders.ReminderLead
 import de.bananiboii.studienplaner.reminders.ReminderSettings
+import de.bananiboii.studienplaner.ui.components.AppCard
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
+import de.bananiboii.studienplaner.ui.components.SectionTitle
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.components.ThemeCard
+import de.bananiboii.studienplaner.ui.components.TopLevelHeader
 
 @Composable
 fun SettingsScreen(
@@ -62,105 +62,74 @@ fun SettingsScreen(
         BackHandler(onBack = onBack)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
-    ) {
+    Column(modifier = modifier.fillMaxSize()) {
         if (onBack != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack) {
-                    Text(stringResource(R.string.settings_back))
-                }
-            }
+            SubScreenHeader(
+                title = stringResource(R.string.settings_title),
+                onBack = onBack,
+            )
         } else {
-            Column(modifier = Modifier.padding(top = 24.dp)) {
-                Text(
-                    text = stringResource(R.string.start_kicker),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Text(
-                    text = stringResource(R.string.start_version),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-
-        if (session != null) {
-            Column(
-                modifier = Modifier.padding(top = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.account_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.account_signed_in_as),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = session.email,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                OutlinedButton(
-                    onClick = onOpenAccount,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.settings_open_account))
-                }
-                OutlinedButton(
-                    onClick = onOpenTrash,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.settings_open_trash))
-                }
-            }
+            TopLevelHeader(
+                kicker = stringResource(R.string.start_kicker),
+                title = stringResource(R.string.settings_title),
+                subtitle = stringResource(R.string.start_version, BuildConfig.VERSION_NAME),
+            )
         }
 
         Column(
-            modifier = Modifier.padding(top = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.screenHorizontal)
+                .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
+            if (session != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.account_title))
+                    AppCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(AppSpacing.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.account_signed_in_as),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = session.email,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenAccount,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.settings_open_account))
+                    }
+                    OutlinedButton(
+                        onClick = onOpenTrash,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.settings_open_trash))
+                    }
+                }
+            }
+
             ThemeCard(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
@@ -184,7 +153,7 @@ fun SettingsScreen(
                     onClick = onSignOut,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
+                        .height(AppSpacing.buttonHeight),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.action_sign_out))
@@ -219,22 +188,12 @@ private fun UpdateSection(
     val busy = phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.updates_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-        ) {
+        SectionTitle(text = stringResource(R.string.updates_title))
+        AppCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .padding(AppSpacing.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 UpdateVersionRow(
@@ -259,7 +218,7 @@ private fun UpdateSection(
                             onClick = onDownloadUpdate,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .height(AppSpacing.buttonHeight),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Text(stringResource(R.string.updates_download))
@@ -289,7 +248,7 @@ private fun UpdateSection(
                             onClick = onInstallUpdate,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .height(AppSpacing.buttonHeight),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Text(stringResource(R.string.updates_install))
@@ -305,7 +264,7 @@ private fun UpdateSection(
                             onClick = onOpenInstallSettings,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .height(AppSpacing.buttonHeight),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Text(stringResource(R.string.updates_open_permission))
@@ -314,7 +273,7 @@ private fun UpdateSection(
                             onClick = onInstallUpdate,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .height(AppSpacing.buttonHeight),
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             Text(stringResource(R.string.updates_install))
@@ -331,7 +290,7 @@ private fun UpdateSection(
                                 onClick = onDownloadUpdate,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
+                                    .height(AppSpacing.buttonHeight),
                                 shape = MaterialTheme.shapes.medium,
                             ) {
                                 Text(stringResource(R.string.updates_download_again))
@@ -345,7 +304,7 @@ private fun UpdateSection(
                     enabled = !busy,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(AppSpacing.buttonHeight),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.updates_check))
@@ -357,15 +316,11 @@ private fun UpdateSection(
 
 @Composable
 private fun UpdateVersionRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
         )
         Text(
             text = value,

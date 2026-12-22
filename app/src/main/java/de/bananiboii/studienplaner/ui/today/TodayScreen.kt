@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,8 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,12 +39,16 @@ import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.AddIconButton
+import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.components.TopLevelHeader
+import de.bananiboii.studienplaner.ui.theme.AppColors
 import java.util.TimeZone
 
 @Composable
@@ -75,39 +75,26 @@ fun TodayScreen(
     val coachLabel = stringResource(R.string.coach_open)
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.today_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = overview.dateLabel,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            IconButton(
-                onClick = onOpenCoach,
-                modifier = Modifier.semantics { contentDescription = coachLabel },
-            ) {
-                AppIconView(AppIcon.COACH)
-            }
-            IconButton(
-                onClick = onOpenCalendar,
-                modifier = Modifier.semantics { contentDescription = calendarLabel },
-            ) {
-                AppIconView(AppIcon.CALENDAR)
-            }
-            AddIconButton(onAdd = onNewEvent)
-            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-        }
+        TopLevelHeader(
+            kicker = stringResource(R.string.today_title),
+            title = overview.dateLabel,
+            actions = {
+                IconButton(
+                    onClick = onOpenCoach,
+                    modifier = Modifier.semantics { contentDescription = coachLabel },
+                ) {
+                    AppIconView(AppIcon.COACH)
+                }
+                IconButton(
+                    onClick = onOpenCalendar,
+                    modifier = Modifier.semantics { contentDescription = calendarLabel },
+                ) {
+                    AppIconView(AppIcon.CALENDAR)
+                }
+                AddIconButton(onAdd = onNewEvent)
+                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+            },
+        )
 
         StaleDataBanner(
             staleMessage = staleMessage,
@@ -119,9 +106,9 @@ fun TodayScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = AppSpacing.screenHorizontal)
+                .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
             val nextEvent = overview.nextEvent
             if (nextEvent != null) {
@@ -156,7 +143,7 @@ fun TodayScreen(
                 onClick = onNewTodo,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(AppSpacing.buttonHeight),
                 shape = MaterialTheme.shapes.medium,
             ) {
                 Text(stringResource(R.string.todo_add))
@@ -167,9 +154,14 @@ fun TodayScreen(
 
 @Composable
 private fun NextEventCard(event: TodayEvent, onClick: () -> Unit) {
-    val base = Color(event.colorArgb)
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val container = base.copy(alpha = if (isDark) 0.32f else 0.20f)
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val accent = AppColors.accent(event.colorArgb, dark)
+    val container = AppColors.container(
+        argb = event.colorArgb,
+        surface = MaterialTheme.colorScheme.surfaceContainerLow,
+        darkTheme = dark,
+        strong = true,
+    )
 
     Surface(
         onClick = onClick,
@@ -177,10 +169,10 @@ private fun NextEventCard(event: TodayEvent, onClick: () -> Unit) {
         shape = MaterialTheme.shapes.large,
         color = container,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, base.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, AppColors.border(event.colorArgb, dark)),
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(AppSpacing.cardPadding),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
@@ -190,7 +182,7 @@ private fun NextEventCard(event: TodayEvent, onClick: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
-                        .background(base, CircleShape),
+                        .background(accent, CircleShape),
                 )
                 Text(
                     text = stringResource(
@@ -232,6 +224,7 @@ private fun NextEventCard(event: TodayEvent, onClick: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                 }
             }
@@ -241,21 +234,29 @@ private fun NextEventCard(event: TodayEvent, onClick: () -> Unit) {
 
 @Composable
 private fun TodayEventRow(event: TodayEvent, onClick: () -> Unit) {
-    val base = Color(event.colorArgb)
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val accent = AppColors.accent(event.colorArgb, dark)
     val container = if (event.isNext) {
-        base.copy(alpha = if (isDark) 0.26f else 0.16f)
+        AppColors.container(
+            argb = event.colorArgb,
+            surface = MaterialTheme.colorScheme.surfaceContainerLow,
+            darkTheme = dark,
+        )
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow
     }
-    val border = if (event.isNext) BorderStroke(1.dp, base.copy(alpha = 0.6f)) else null
+    val border = if (event.isNext) {
+        BorderStroke(1.dp, AppColors.border(event.colorArgb, dark))
+    } else {
+        null
+    }
 
     Surface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (event.isPast && !event.cancelled) 0.72f else 1f),
-        shape = MaterialTheme.shapes.medium,
+            .alpha(if (event.isPast && !event.cancelled) 0.78f else 1f),
+        shape = MaterialTheme.shapes.large,
         color = container,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = border,
@@ -265,12 +266,12 @@ private fun TodayEventRow(event: TodayEvent, onClick: () -> Unit) {
                 modifier = Modifier
                     .width(5.dp)
                     .fillMaxHeight()
-                    .background(base),
+                    .background(accent),
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = AppSpacing.rowHorizontal, vertical = AppSpacing.rowVertical),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Row(
@@ -326,7 +327,8 @@ private fun TaskGroupSection(
     onToggleTodo: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
 ) {
-    val base = Color(section.colorArgb)
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val base = AppColors.accent(section.colorArgb, dark)
     val label = when (section.group) {
         DueGroup.TODO -> stringResource(R.string.task_group_todo)
         DueGroup.ABGABE -> stringResource(R.string.task_group_abgabe)
@@ -370,15 +372,10 @@ private fun TaskRow(
     onToggleTodo: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    AppCard {
         Row(
-            modifier = Modifier.padding(start = 4.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 4.dp, end = AppSpacing.rowHorizontal, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -419,7 +416,7 @@ private fun TaskRow(
                     )
                     val module = task.module
                     if (module != null) {
-                        val moduleColor = Color(task.moduleColorArgb ?: 0xFF64748BL)
+                        val moduleColor = AppColors.accent(task.moduleColorArgb ?: 0xFF64748BL, dark)
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
@@ -431,6 +428,7 @@ private fun TaskRow(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }

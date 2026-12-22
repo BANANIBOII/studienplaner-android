@@ -130,5 +130,14 @@
 - [x] `versionCode` auf 14 erhöht (CI)
 - [ ] Gerätetest: Einstellungen öffnen (Schalter, Uhrzeit, Vorlaufzeit), Test-Erinnerung in ein paar Minuten, Berechtigung erlauben und ablehnen (Hinweis + Knopf), Termin/Aufgabe für morgen und heute prüfen, Aufgabe abhaken und Termin in die Vergangenheit legen (keine Erinnerung), Handy neu starten und Erinnerungen prüfen
 
+## Schritt 14 – Feinschliff vor 1.0.0 (erledigt)
+- [x] Gemeinsamer Stil: Abstände, Kartenform, Kopfzeilen, Abschnittsüberschriften, Knopfhöhen und Leerzustände über gemeinsame Bausteine vereinheitlicht
+- [x] Hell und dunkel: Modul-, Aufgaben- und Kalenderfarben kontrastsicher angepasst, opake Kartenflächen, keine rohen Farben als Text
+- [x] Schmale Ansichten: umbruchfähige Auswahlfelder, Umbruch oder Kürzung für lange Namen, Titel und Listenzeilen
+- [x] Aufgeräumt: doppelte Editor-Kopfzeilen und Auswahlknöpfe zusammengeführt, fünf unbenutzte Strings und unbenutzte Importe entfernt
+- [x] Keine neuen Funktionen, keine neuen Bildschirme
+- [x] `versionCode` auf 15 erhöht (CI)
+- [ ] Gerätetest: alle Bildschirme hell und dunkel auf einem schmalen Handy ansehen (Karten, Abstände, Knöpfe, Kopfzeilen), Modulfarben auf Karten prüfen, lange Fachnamen in Listen, Detailseite und Formularen prüfen, Leerzustände prüfen; UI wurde nicht visuell geprüft
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche

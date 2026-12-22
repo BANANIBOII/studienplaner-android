@@ -2,14 +2,13 @@ package de.bananiboii.studienplaner.ui.modules
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,10 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -37,22 +33,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.Module
-import de.bananiboii.studienplaner.ui.components.AppIcon
-import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.EditorActionRow
+import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
+import de.bananiboii.studienplaner.ui.components.NotFoundScreen
+import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.week.WeekLogic
 
 /**
  * Formular zum Anlegen und Ändern eines Moduls: Name, Farbe aus der Palette der Web-App,
  * ECTS, Note oder „noch offen“ und Archiv-Schalter. Löschen verschiebt das Modul in den Papierkorb.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModuleEditScreen(
     existingName: String?,
@@ -65,26 +62,15 @@ fun ModuleEditScreen(
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
-    val backLabel = stringResource(R.string.settings_back)
     val title = stringResource(if (isNew) R.string.module_new_title else R.string.module_edit_title)
 
     if (!isNew && existing == null) {
-        Column(modifier = modifier.fillMaxSize()) {
-            ModuleEditorHeader(title = title, backLabel = backLabel, onBack = onBack)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.module_not_found),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
+        NotFoundScreen(
+            title = title,
+            message = stringResource(R.string.module_not_found),
+            onBack = onBack,
+            modifier = modifier,
+        )
         return
     }
 
@@ -125,15 +111,15 @@ fun ModuleEditScreen(
             .fillMaxSize()
             .imePadding(),
     ) {
-        ModuleEditorHeader(title = title, backLabel = backLabel, onBack = onBack)
+        SubScreenHeader(title = title, onBack = onBack)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = AppSpacing.screenHorizontal)
+                .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
@@ -169,11 +155,10 @@ fun ModuleEditScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     palette.forEach { option ->
                         val selected = option == color
@@ -224,50 +209,19 @@ fun ModuleEditScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val gradeOptionLabel = stringResource(R.string.module_grade_label)
-                    val openOptionLabel = stringResource(R.string.module_grade_open)
-                    listOf(false to gradeOptionLabel, true to openOptionLabel).forEach { (open, label) ->
-                        val selected = gradeOpen == open
-                        Surface(
-                            onClick = {
-                                gradeOpen = open
-                                clearErrors()
-                            },
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            contentColor = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                            ),
-                        ) {
-                            Text(
-                                text = label,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                SegmentedOptionRow(
+                    options = listOf(false, true),
+                    selected = gradeOpen,
+                    onSelect = { open ->
+                        gradeOpen = open
+                        clearErrors()
+                    },
+                    label = { open ->
+                        stringResource(
+                            if (open) R.string.module_grade_open else R.string.module_grade_label,
+                        )
+                    },
+                )
                 if (!gradeOpen) {
                     OutlinedTextField(
                         value = gradeText,
@@ -308,45 +262,13 @@ fun ModuleEditScreen(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.event_cancel))
-                }
-                Button(
-                    onClick = save,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.event_save))
-                }
-            }
+            EditorActionRow(
+                onCancel = onBack,
+                onSave = save,
+            )
 
             if (existing != null) {
-                OutlinedButton(
-                    onClick = { confirmDelete = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                EditorDeleteButton(onDelete = { confirmDelete = true })
             }
         }
     }
@@ -374,35 +296,6 @@ fun ModuleEditScreen(
                     Text(stringResource(R.string.event_cancel))
                 }
             },
-        )
-    }
-}
-
-@Composable
-private fun ModuleEditorHeader(
-    title: String,
-    backLabel: String,
-    onBack: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 16.dp, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.semantics { contentDescription = backLabel },
-        ) {
-            AppIconView(AppIcon.CHEVRON_LEFT)
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
         )
     }
 }

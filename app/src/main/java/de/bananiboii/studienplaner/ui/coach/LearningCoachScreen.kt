@@ -16,30 +16,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
-import de.bananiboii.studienplaner.ui.components.AppIcon
-import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppCard
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.modules.GapSource
+import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.week.WeekLogic
 import java.util.TimeZone
 
@@ -56,29 +53,15 @@ fun LearningCoachScreen(
     BackHandler(onBack = onBack)
     val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
     val overview = remember(data, todayIso) { CoachLogic.overview(data, todayIso) }
-    val backLabel = stringResource(R.string.settings_back)
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.semantics { contentDescription = backLabel },
-            ) {
-                AppIconView(AppIcon.CHEVRON_LEFT)
-            }
-            Text(
-                text = stringResource(R.string.coach_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-        }
+        SubScreenHeader(
+            title = stringResource(R.string.coach_title),
+            onBack = onBack,
+            actions = {
+                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+            },
+        )
 
         StaleDataBanner(
             staleMessage = staleMessage,
@@ -90,9 +73,9 @@ fun LearningCoachScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = AppSpacing.screenHorizontal)
+                .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
             if (overview.isEmpty) {
                 HintCard(text = stringResource(R.string.coach_empty))
@@ -146,19 +129,18 @@ private fun CoachGapGroupSection(group: CoachGapGroup) {
             count = group.gaps.size,
         )
         group.gaps.forEach { gap ->
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
+            AppCard {
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(
+                        horizontal = AppSpacing.rowHorizontal,
+                        vertical = AppSpacing.rowVertical,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         text = gap.text,
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = gapSourceLabel(gap),
@@ -173,6 +155,7 @@ private fun CoachGapGroupSection(group: CoachGapGroup) {
 
 @Composable
 private fun CoachGroupHeader(label: String, colorArgb: Long, count: Int) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -183,11 +166,11 @@ private fun CoachGroupHeader(label: String, colorArgb: Long, count: Int) {
         Box(
             modifier = Modifier
                 .size(10.dp)
-                .background(Color(colorArgb), CircleShape),
+                .background(AppColors.accent(colorArgb, dark), CircleShape),
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -195,8 +178,8 @@ private fun CoachGroupHeader(label: String, colorArgb: Long, count: Int) {
         )
         Text(
             text = count.toString(),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -206,14 +189,10 @@ private fun CoachCardRow(
     card: CoachCardItem,
     onReviewCard: (String, Boolean) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    AppCard {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(AppSpacing.cardPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -224,7 +203,7 @@ private fun CoachCardRow(
                     modifier = Modifier
                         .padding(top = 5.dp)
                         .size(8.dp)
-                        .background(Color(card.colorArgb), CircleShape),
+                        .background(AppColors.accent(card.colorArgb, dark), CircleShape),
                 )
                 val title = if (card.title.isEmpty()) {
                     stringResource(R.string.coach_untitled)
@@ -234,6 +213,7 @@ private fun CoachCardRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -253,7 +233,8 @@ private fun CoachCardRow(
                     onClick = { onReviewCard(card.id, false) },
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
+                        .height(AppSpacing.buttonHeight),
+                    shape = MaterialTheme.shapes.medium,
                     contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
                     Text(
@@ -266,7 +247,8 @@ private fun CoachCardRow(
                     onClick = { onReviewCard(card.id, true) },
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
+                        .height(AppSpacing.buttonHeight),
+                    shape = MaterialTheme.shapes.medium,
                     contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
                     Text(

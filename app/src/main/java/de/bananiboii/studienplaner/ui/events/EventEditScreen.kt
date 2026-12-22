@@ -13,26 +13,20 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +35,10 @@ import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.EditorActionRow
+import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
+import de.bananiboii.studienplaner.ui.components.NotFoundScreen
 
 /**
  * Formular zum Anlegen und Ändern eines Termins (nur diese Felder: Fachtag, Von/Bis, Raum,
@@ -57,26 +55,15 @@ fun EventEditScreen(
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
-    val backLabel = stringResource(R.string.settings_back)
     val title = stringResource(if (isNew) R.string.event_new_title else R.string.event_edit_title)
 
     if (!isNew && existing == null) {
-        Column(modifier = modifier.fillMaxSize()) {
-            EventEditorHeader(title = title, backLabel = backLabel, onBack = onBack)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.event_not_found),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
+        NotFoundScreen(
+            title = title,
+            message = stringResource(R.string.event_not_found),
+            onBack = onBack,
+            modifier = modifier,
+        )
         return
     }
 
@@ -131,15 +118,15 @@ fun EventEditScreen(
             .fillMaxSize()
             .imePadding(),
     ) {
-        EventEditorHeader(title = title, backLabel = backLabel, onBack = onBack)
+        SubScreenHeader(title = title, onBack = onBack)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = AppSpacing.screenHorizontal)
+                .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -150,9 +137,11 @@ fun EventEditScreen(
                 Box {
                     OutlinedButton(
                         onClick = { subjectMenuOpen = true },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
                         shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         Text(
                             text = subject.takeIf { it.isNotBlank() }
@@ -303,75 +292,15 @@ fun EventEditScreen(
                 shape = MaterialTheme.shapes.medium,
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.event_cancel))
-                }
-                Button(
-                    onClick = save,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.event_save))
-                }
-            }
+            EditorActionRow(
+                onCancel = onBack,
+                onSave = save,
+            )
 
             if (existing != null) {
-                OutlinedButton(
-                    onClick = { onDelete(existing.id) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                EditorDeleteButton(onDelete = { onDelete(existing.id) })
             }
         }
     }
 }
 
-@Composable
-private fun EventEditorHeader(
-    title: String,
-    backLabel: String,
-    onBack: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 16.dp, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.semantics { contentDescription = backLabel },
-        ) {
-            AppIconView(AppIcon.CHEVRON_LEFT)
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}

@@ -19,12 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,22 +113,12 @@ fun ReminderSettingsCard(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.reminders_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-        ) {
+        SectionTitle(text = stringResource(R.string.reminders_title))
+        AppCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .padding(AppSpacing.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
@@ -167,12 +156,11 @@ fun ReminderSettingsCard(
                 }
 
                 if (!notificationsAllowed && (settings.enabled || permissionDenied)) {
-                    Card(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ) {
                         Column(
                             modifier = Modifier
@@ -183,7 +171,6 @@ fun ReminderSettingsCard(
                             Text(
                                 text = stringResource(R.string.reminders_permission_hint),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                             TextButton(
                                 onClick = {
@@ -194,6 +181,7 @@ fun ReminderSettingsCard(
                                         ReminderNotifications.openNotificationSettings(context)
                                     }
                                 },
+                                modifier = Modifier.height(AppSpacing.buttonHeight),
                             ) {
                                 Text(
                                     text = if (runtimePermissionMissing && !permissionDenied) {
@@ -247,6 +235,7 @@ fun ReminderSettingsCard(
                             dialog.show()
                         },
                         enabled = settings.enabled,
+                        modifier = Modifier.height(AppSpacing.buttonHeight),
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Text(ReminderLogic.formatClock(settings.timeMinutes))
@@ -315,7 +304,7 @@ fun ReminderSettingsCard(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(AppSpacing.buttonHeight),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.reminders_test))

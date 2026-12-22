@@ -3,10 +3,9 @@ package de.bananiboii.studienplaner.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +59,46 @@ fun RefreshIconButton(
 }
 
 @Composable
+private fun BannerSurface(
+    message: String,
+    actionLabel: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AppSpacing.screenHorizontal, vertical = 4.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 10.dp),
+            )
+            TextButton(
+                onClick = onAction,
+                enabled = actionEnabled,
+                modifier = Modifier.height(AppSpacing.buttonHeight),
+            ) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
 fun StaleDataBanner(
     staleMessage: String?,
     isRefreshing: Boolean,
@@ -66,30 +106,15 @@ fun StaleDataBanner(
     modifier: Modifier = Modifier,
 ) {
     if (staleMessage == null) return
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+    BannerSurface(
+        message = staleMessage,
+        actionLabel = stringResource(R.string.action_retry),
+        actionEnabled = !isRefreshing,
+        onAction = onRetry,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = staleMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 8.dp),
-            )
-            TextButton(onClick = onRetry, enabled = !isRefreshing) {
-                Text(stringResource(R.string.action_retry))
-            }
-        }
-    }
+        modifier = modifier,
+    )
 }
 
 /** Sichtbarer Hinweis, wenn eine lokale Änderung nicht hochgeladen werden konnte. */
@@ -99,30 +124,15 @@ fun PendingUploadBanner(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.errorContainer,
+    BannerSurface(
+        message = stringResource(R.string.pending_upload_message),
+        actionLabel = stringResource(R.string.pending_upload_retry),
+        actionEnabled = !isRetrying,
+        onAction = onRetry,
+        containerColor = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.pending_upload_message),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 8.dp),
-            )
-            TextButton(onClick = onRetry, enabled = !isRetrying) {
-                Text(stringResource(R.string.pending_upload_retry))
-            }
-        }
-    }
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -132,9 +142,7 @@ fun SectionTitle(
     count: Int? = null,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -155,23 +163,18 @@ fun SectionTitle(
     }
 }
 
+/** Einheitlicher Leerzustand und Hinweis auf allen Bildschirmen. */
 @Composable
 fun HintCard(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    AppCard(modifier = modifier) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(AppSpacing.cardPadding),
         )
     }
 }

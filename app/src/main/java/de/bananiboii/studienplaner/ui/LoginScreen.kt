@@ -3,8 +3,6 @@ package de.bananiboii.studienplaner.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,8 +13,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
@@ -43,7 +38,10 @@ import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.BuildConfig
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.AuthFailure
+import de.bananiboii.studienplaner.ui.components.AppCard
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.ErrorBanner
+import de.bananiboii.studienplaner.ui.components.TopLevelHeader
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
 
 @Composable
@@ -73,54 +71,42 @@ fun LoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp),
+                .padding(innerPadding),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.start_kicker),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onOpenSettings) {
-                    Text(stringResource(R.string.settings_title))
-                }
-            }
+            TopLevelHeader(
+                kicker = stringResource(R.string.start_kicker),
+                title = stringResource(R.string.login_headline),
+                actions = {
+                    TextButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.settings_title))
+                    }
+                },
+            )
 
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = AppSpacing.screenHorizontal)
+                    .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
             ) {
-                Text(
-                    text = stringResource(R.string.login_headline),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
                 Text(
                     text = stringResource(R.string.login_text),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
+                AppCard {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(AppSpacing.cardPadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedTextField(
@@ -184,7 +170,7 @@ fun LoginScreen(
                             onClick = submit,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp),
+                                .height(AppSpacing.buttonHeight),
                             enabled = !isSigningIn,
                             shape = MaterialTheme.shapes.medium,
                         ) {
@@ -204,9 +190,13 @@ fun LoginScreen(
 
             Text(
                 text = stringResource(R.string.start_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 20.dp),
+                modifier = Modifier.padding(
+                    start = AppSpacing.screenHorizontal,
+                    end = AppSpacing.screenHorizontal,
+                    bottom = 20.dp,
+                ),
             )
         }
     }

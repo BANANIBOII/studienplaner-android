@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,15 +46,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.PlanColors
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
+import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
+import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.today.DueGroup
 import de.bananiboii.studienplaner.ui.today.TodayLogic
 import de.bananiboii.studienplaner.ui.week.WeekLogic
@@ -94,42 +98,31 @@ fun CalendarScreen(
     val entriesByDate = remember(data) { CalendarLogic.entriesByDate(data) }
     val entries = activeSelectedIso?.let { iso -> entriesByDate[iso].orEmpty() }.orEmpty()
 
-    val backLabel = stringResource(R.string.settings_back)
     val prevLabel = stringResource(R.string.calendar_prev)
     val nextLabel = stringResource(R.string.calendar_next)
     val plan = data.settings.plan
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.semantics { contentDescription = backLabel },
-            ) {
-                AppIconView(AppIcon.CHEVRON_LEFT)
-            }
-            Text(
-                text = stringResource(R.string.calendar_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    selectedIso = todayIso
-                    scope.launch {
-                        pagerState.animateScrollToPage(START_PAGE)
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.calendar_today))
-            }
-            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-        }
+        SubScreenHeader(
+            title = stringResource(R.string.calendar_title),
+            onBack = onBack,
+            actions = {
+                TextButton(
+                    onClick = {
+                        selectedIso = todayIso
+                        scope.launch {
+                            pagerState.animateScrollToPage(START_PAGE)
+                        }
+                    },
+                    modifier = Modifier.height(AppSpacing.buttonHeight),
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text(stringResource(R.string.calendar_today))
+                }
+                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+            },
+        )
 
         StaleDataBanner(
             staleMessage = staleMessage,
@@ -158,7 +151,6 @@ fun CalendarScreen(
             Text(
                 text = month.label,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
@@ -215,7 +207,7 @@ private fun WeekdayHeaderRow() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         WeekLogic.WEEKDAY_SHORT.forEach { label ->
             Text(
@@ -225,6 +217,7 @@ private fun WeekdayHeaderRow() {
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
         }
     }
@@ -278,14 +271,14 @@ private fun DayCell(
 ) {
     val container = when {
         selected -> MaterialTheme.colorScheme.secondaryContainer
-        day.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        day.isToday -> MaterialTheme.colorScheme.primaryContainer
         else -> Color.Transparent
     }
 
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(container)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -308,8 +301,7 @@ private fun DayCell(
             ) {
                 Text(
                     text = day.dayOfMonth.toString(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Medium,
                     color = if (day.isToday) {
                         MaterialTheme.colorScheme.onPrimary
@@ -349,33 +341,18 @@ private fun DayEntriesSection(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 14.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = AppSpacing.screenHorizontal)
+            .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
     ) {
         if (selectedIso == null) {
             HintCard(text = stringResource(R.string.calendar_select_day))
             return@Column
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = CalendarLogic.dayLabel(selectedIso),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            if (entries.isNotEmpty()) {
-                Text(
-                    text = entries.size.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        SectionTitle(
+            text = CalendarLogic.dayLabel(selectedIso),
+            count = entries.size.takeIf { it > 0 },
+        )
         if (entries.isEmpty()) {
             HintCard(text = stringResource(R.string.calendar_no_entries))
         } else {
@@ -412,15 +389,12 @@ private fun CalendarEntryRow(
         },
     )
 
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
+    AppCard(onClick = onClick) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.padding(
+                horizontal = AppSpacing.rowHorizontal,
+                vertical = AppSpacing.rowVertical,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -483,9 +457,12 @@ private fun CalendarEntryRow(
 }
 
 @Composable
-private fun kindColor(kind: CalendarEntryKind, plan: PlanColors?): Color = when (kind) {
-    CalendarEntryKind.EVENT -> MaterialTheme.colorScheme.primary
-    CalendarEntryKind.TODO -> Color(TodayLogic.groupColor(plan, DueGroup.TODO))
-    CalendarEntryKind.ABGABE -> Color(TodayLogic.groupColor(plan, DueGroup.ABGABE))
-    CalendarEntryKind.KLAUSUR -> Color(TodayLogic.groupColor(plan, DueGroup.KLAUSUR))
+private fun kindColor(kind: CalendarEntryKind, plan: PlanColors?): Color {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    return when (kind) {
+        CalendarEntryKind.EVENT -> MaterialTheme.colorScheme.primary
+        CalendarEntryKind.TODO -> AppColors.accent(TodayLogic.groupColor(plan, DueGroup.TODO), dark)
+        CalendarEntryKind.ABGABE -> AppColors.accent(TodayLogic.groupColor(plan, DueGroup.ABGABE), dark)
+        CalendarEntryKind.KLAUSUR -> AppColors.accent(TodayLogic.groupColor(plan, DueGroup.KLAUSUR), dark)
+    }
 }

@@ -1,12 +1,10 @@
 package de.bananiboii.studienplaner.ui.todos
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,27 +12,20 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +34,11 @@ import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.EditorActionRow
+import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
+import de.bananiboii.studienplaner.ui.components.NotFoundScreen
+import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
 
 /**
  * Formular zum Anlegen und Ändern einer Aufgabe: Titel, Art (To-Do, Abgabe, Klausur),
@@ -59,26 +55,15 @@ fun TodoEditScreen(
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
-    val backLabel = stringResource(R.string.settings_back)
     val title = stringResource(if (isNew) R.string.todo_new_title else R.string.todo_edit_title)
 
     if (!isNew && existing == null) {
-        Column(modifier = modifier.fillMaxSize()) {
-            TodoEditorHeader(title = title, backLabel = backLabel, onBack = onBack)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.todo_not_found),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
+        NotFoundScreen(
+            title = title,
+            message = stringResource(R.string.todo_not_found),
+            onBack = onBack,
+            modifier = modifier,
+        )
         return
     }
 
@@ -119,15 +104,15 @@ fun TodoEditScreen(
             .fillMaxSize()
             .imePadding(),
     ) {
-        TodoEditorHeader(title = title, backLabel = backLabel, onBack = onBack)
+        SubScreenHeader(title = title, onBack = onBack)
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = AppSpacing.screenHorizontal)
+                .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
@@ -157,53 +142,23 @@ fun TodoEditScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TodoCategory.entries.forEach { option ->
-                        val selected = option == category
-                        val label = when (option) {
-                            TodoCategory.TODO -> stringResource(R.string.task_group_todo)
-                            TodoCategory.ABGABE -> stringResource(R.string.task_group_abgabe)
-                            TodoCategory.KLAUSUR -> stringResource(R.string.task_group_klausur)
-                        }
-                        Surface(
-                            onClick = {
-                                categoryName = option.name
-                                clearErrors()
+                SegmentedOptionRow(
+                    options = TodoCategory.entries,
+                    selected = category,
+                    onSelect = { option ->
+                        categoryName = option.name
+                        clearErrors()
+                    },
+                    label = { option ->
+                        stringResource(
+                            when (option) {
+                                TodoCategory.TODO -> R.string.task_group_todo
+                                TodoCategory.ABGABE -> R.string.task_group_abgabe
+                                TodoCategory.KLAUSUR -> R.string.task_group_klausur
                             },
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            contentColor = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                            ),
-                        ) {
-                            Text(
-                                text = label,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                        )
+                    },
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -238,9 +193,11 @@ fun TodoEditScreen(
                 Box {
                     OutlinedButton(
                         onClick = { moduleMenuOpen = true },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
                         shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         Text(
                             text = module.takeIf { it.isNotBlank() }
@@ -285,75 +242,15 @@ fun TodoEditScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.event_cancel))
-                }
-                Button(
-                    onClick = save,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.event_save))
-                }
-            }
+            EditorActionRow(
+                onCancel = onBack,
+                onSave = save,
+            )
 
             if (existing != null) {
-                OutlinedButton(
-                    onClick = { onDelete(existing.id) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                EditorDeleteButton(onDelete = { onDelete(existing.id) })
             }
         }
     }
 }
 
-@Composable
-private fun TodoEditorHeader(
-    title: String,
-    backLabel: String,
-    onBack: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 16.dp, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.semantics { contentDescription = backLabel },
-        ) {
-            AppIconView(AppIcon.CHEVRON_LEFT)
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}

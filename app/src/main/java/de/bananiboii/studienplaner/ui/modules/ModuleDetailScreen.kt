@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,14 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -51,12 +48,16 @@ import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
+import de.bananiboii.studienplaner.ui.theme.AppColors
 
 @Composable
 fun ModuleDetailScreen(
@@ -81,40 +82,28 @@ fun ModuleDetailScreen(
 ) {
     BackHandler(onBack = onBack)
     val module = data.modules[moduleName]
-    val backLabel = stringResource(R.string.settings_back)
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .imePadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.semantics { contentDescription = backLabel },
-            ) {
-                AppIconView(AppIcon.CHEVRON_LEFT)
-            }
-            Text(
-                text = moduleName,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (module != null) {
-                TextButton(onClick = onEditModule) {
-                    Text(stringResource(R.string.module_edit))
+        SubScreenHeader(
+            title = moduleName,
+            onBack = onBack,
+            actions = {
+                if (module != null) {
+                    TextButton(
+                        onClick = onEditModule,
+                        modifier = Modifier.height(AppSpacing.buttonHeight),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(stringResource(R.string.module_edit))
+                    }
                 }
-            }
-            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-        }
+                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+            },
+        )
 
         StaleDataBanner(
             staleMessage = staleMessage,
@@ -126,7 +115,7 @@ fun ModuleDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(AppSpacing.screenHorizontal),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -149,9 +138,9 @@ fun ModuleDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = AppSpacing.screenHorizontal)
+                    .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
             ) {
                 SummaryCard(summary = detail.summary)
 
@@ -250,7 +239,7 @@ fun ModuleDetailScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(AppSpacing.buttonHeight),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.module_link_add))
@@ -299,24 +288,20 @@ fun ModuleDetailScreen(
 
 @Composable
 private fun SummaryCard(summary: ModuleSummary) {
-    val base = Color(summary.colorArgb)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val accent = AppColors.accent(summary.colorArgb, dark)
+    AppCard {
         Row(modifier = Modifier.height(IntrinsicSize.Min)) {
             Box(
                 modifier = Modifier
                     .width(6.dp)
                     .fillMaxHeight()
-                    .background(base),
+                    .background(accent),
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(18.dp),
+                    .padding(AppSpacing.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
@@ -326,7 +311,7 @@ private fun SummaryCard(summary: ModuleSummary) {
                     Box(
                         modifier = Modifier
                             .size(14.dp)
-                            .background(base, CircleShape),
+                            .background(accent, CircleShape),
                     )
                     Text(
                         text = summary.name,
@@ -359,17 +344,11 @@ private fun NoteAddCard(
     onValueChange: (String) -> Unit,
     onAdd: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    AppCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(AppSpacing.cardPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
@@ -386,7 +365,7 @@ private fun NoteAddCard(
                 enabled = value.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp),
+                    .height(AppSpacing.buttonHeight),
                 shape = MaterialTheme.shapes.medium,
             ) {
                 Text(stringResource(R.string.module_note_add))
@@ -401,17 +380,11 @@ private fun NoteEditCard(
     onSave: (String) -> Unit,
 ) {
     var text by remember(note.id, note.done) { mutableStateOf(note.done.orEmpty()) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    AppCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(AppSpacing.cardPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -453,7 +426,7 @@ private fun NoteEditCard(
                     onClick = { onSave(text) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp),
+                        .height(AppSpacing.buttonHeight),
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.module_note_save))
@@ -518,13 +491,7 @@ private fun TopicRow(
     onDelete: () -> Unit,
 ) {
     val deleteLabel = stringResource(R.string.module_topic_delete)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    AppCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -589,13 +556,7 @@ private fun GapRow(
         GapSource.NOTE -> stringResource(R.string.module_gap_from_note, gap.sourceTitle)
     }
     val deleteLabel = stringResource(R.string.module_gap_delete)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    AppCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -648,18 +609,11 @@ private fun LinkRow(
 ) {
     val editLabel = stringResource(R.string.module_link_edit)
     val deleteLabel = stringResource(R.string.module_link_delete)
-    Card(
-        onClick = onOpen,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    AppCard(onClick = onOpen) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -671,6 +625,8 @@ private fun LinkRow(
                     text = link.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val url = link.url
                 if (url != null && url != link.title) {
@@ -678,6 +634,8 @@ private fun LinkRow(
                         text = url,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,17 +24,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.AddIconButton
+import de.bananiboii.studienplaner.ui.components.AppCard
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
+import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.components.TopLevelHeader
+import de.bananiboii.studienplaner.ui.theme.AppColors
 
 @Composable
 fun ModulesScreen(
@@ -58,30 +60,17 @@ fun ModulesScreen(
     val archivedItems = items.filter { it.archived }
 
     Column(modifier = modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.modules_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+        TopLevelHeader(
+            kicker = stringResource(R.string.modules_title),
+            title = stringResource(R.string.modules_subtitle),
+            actions = {
+                AddIconButton(
+                    onAdd = onAddModule,
+                    description = stringResource(R.string.module_add),
                 )
-                Text(
-                    text = stringResource(R.string.modules_subtitle),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            AddIconButton(
-                onAdd = onAddModule,
-                description = stringResource(R.string.module_add),
-            )
-            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-        }
+                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+            },
+        )
 
         StaleDataBanner(
             staleMessage = staleMessage,
@@ -93,9 +82,9 @@ fun ModulesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = AppSpacing.screenHorizontal)
+                .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
             if (overview != null) {
                 GradeOverviewCard(overview = overview)
@@ -105,6 +94,7 @@ fun ModulesScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilterChip(
                         selected = showArchived,
@@ -112,11 +102,14 @@ fun ModulesScreen(
                         label = { Text(stringResource(R.string.modules_show_archived)) },
                         shape = MaterialTheme.shapes.small,
                     )
-                    Spacer(modifier = Modifier.weight(1f))
                     Text(
                         text = stringResource(R.string.modules_archived_count, archivedCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -131,12 +124,7 @@ fun ModulesScreen(
                     ModuleRow(item = item, onClick = { onOpenModule(item.name) })
                 }
                 if (archivedItems.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.modules_archived_section),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    SectionTitle(text = stringResource(R.string.modules_archived_section))
                     archivedItems.forEach { item ->
                         ModuleRow(item = item, onClick = { onOpenModule(item.name) })
                     }
@@ -148,15 +136,9 @@ fun ModulesScreen(
 
 @Composable
 private fun GradeOverviewCard(overview: ModuleOverview) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    AppCard {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(AppSpacing.cardPadding),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
@@ -165,6 +147,7 @@ private fun GradeOverviewCard(overview: ModuleOverview) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -178,6 +161,7 @@ private fun GradeOverviewCard(overview: ModuleOverview) {
                     text = stringResource(R.string.modules_overview_ects, overview.achievedEctsLabel),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -186,24 +170,21 @@ private fun GradeOverviewCard(overview: ModuleOverview) {
 
 @Composable
 private fun ModuleRow(item: ModuleListItem, onClick: () -> Unit) {
-    val base = Color(item.colorArgb)
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val accent = AppColors.accent(item.colorArgb, dark)
+    AppCard(onClick = onClick) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(
+                horizontal = AppSpacing.rowHorizontal,
+                vertical = AppSpacing.rowVertical,
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
                     .size(14.dp)
-                    .background(base, CircleShape),
+                    .background(accent, CircleShape),
             )
             Column(
                 modifier = Modifier.weight(1f),

@@ -39,7 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.bananiboii.studienplaner.R
@@ -54,6 +53,7 @@ import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
 import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
 import de.bananiboii.studienplaner.ui.events.EventEditScreen
 import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
@@ -184,7 +184,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     label = {
                                         Text(
                                             text = stringResource(tab.labelRes),
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -630,7 +630,7 @@ private fun DataErrorScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
+            .padding(horizontal = AppSpacing.screenHorizontal),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -672,7 +672,7 @@ private fun DataErrorScreen(
         Spacer(modifier = Modifier.height(20.dp))
         Button(
             onClick = onRetry,
-            modifier = Modifier.height(48.dp),
+            modifier = Modifier.height(AppSpacing.buttonHeight),
             shape = MaterialTheme.shapes.medium,
         ) {
             Text(stringResource(R.string.action_retry))
@@ -698,7 +698,7 @@ private fun LoadingScreen() {
             ) {
                 Text(
                     text = stringResource(R.string.start_kicker),
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 CircularProgressIndicator()

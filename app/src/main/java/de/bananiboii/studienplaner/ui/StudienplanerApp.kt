@@ -9,11 +9,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,9 +55,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,11 +74,14 @@ import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.BackupJson
 import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CancelRangeEdit
+import de.bananiboii.studienplaner.data.DeviceStand
 import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DesignPreferenceStore
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.PlanZoom
+import de.bananiboii.studienplaner.data.PlanZoomPreferenceStore
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.reminders.NotifySettings
@@ -81,15 +89,19 @@ import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
-import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.AppSideBar
 import de.bananiboii.studienplaner.ui.components.AppTopBar
+import de.bananiboii.studienplaner.ui.components.LayoutBar
+import de.bananiboii.studienplaner.ui.components.LayoutOrderDialog
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
 import de.bananiboii.studienplaner.ui.components.ProfileMenuDialog
 import de.bananiboii.studienplaner.ui.components.ProfileSync
-import de.bananiboii.studienplaner.ui.components.RefreshIconButton
+import de.bananiboii.studienplaner.ui.components.QuickMenuDialog
+import de.bananiboii.studienplaner.ui.components.QuickReminderDialog
+import de.bananiboii.studienplaner.ui.components.SearchDialog
 import de.bananiboii.studienplaner.ui.events.EventEditScreen
 import de.bananiboii.studienplaner.ui.mensa.MensaScreen
 import de.bananiboii.studienplaner.ui.mensa.MensaUiState
@@ -97,6 +109,7 @@ import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
 import de.bananiboii.studienplaner.ui.modules.ModuleEditScreen
 import de.bananiboii.studienplaner.ui.modules.ModulesScreen
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
+import de.bananiboii.studienplaner.ui.today.TodayLogic
 import de.bananiboii.studienplaner.ui.today.TodayScreen
 import de.bananiboii.studienplaner.ui.todos.TodoEditScreen
 import de.bananiboii.studienplaner.ui.trash.TrashScreen
@@ -105,17 +118,31 @@ import de.bananiboii.studienplaner.ui.week.WeekScreen
 import java.util.TimeZone
 
 /** Untere Leiste wie in der Web-App: dieselben Wörter und dieselbe Reihenfolge. */
-private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon) {
-    DASHBOARD(R.string.tab_dashboard, AppIcon.DASHBOARD),
-    STUNDENPLAN(R.string.tab_stundenplan, AppIcon.STUNDENPLAN),
-    KALENDER(R.string.tab_kalender, AppIcon.CALENDAR),
-    LERNCOACH(R.string.tab_lerncoach, AppIcon.SPARK),
+private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon, val key: String) {
+    DASHBOARD(R.string.tab_dashboard, AppIcon.DASHBOARD, "dashboard"),
+    STUNDENPLAN(R.string.tab_stundenplan, AppIcon.STUNDENPLAN, "stundenplan"),
+    KALENDER(R.string.tab_kalender, AppIcon.CALENDAR, "kalender"),
+    LERNCOACH(R.string.tab_lerncoach, AppIcon.SPARK, "lerncoach");
+
+    companion object {
+        fun fromKey(key: String?): AppTab? = entries.firstOrNull { it.key == key }
+    }
+}
+
+private fun tabTitleRes(tab: AppTab?): Int = when (tab) {
+    AppTab.DASHBOARD -> R.string.tab_dashboard
+    AppTab.STUNDENPLAN -> R.string.tab_stundenplan
+    AppTab.KALENDER -> R.string.tab_kalender
+    AppTab.LERNCOACH -> R.string.tab_lerncoach
+    null -> R.string.tab_dashboard
 }
 
 @Composable
 fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val context = LocalContext.current
     val designStore = remember { DesignPreferenceStore(context) }
+    val zoomStore = remember { PlanZoomPreferenceStore(context) }
+    var localZoom by remember { mutableStateOf(zoomStore.load()) }
     var themeMode by remember { mutableStateOf(designStore.loadThemeMode()) }
     var design by remember { mutableStateOf(designStore.loadDesign()) }
     var selectedTabName by rememberSaveable { mutableStateOf(AppTab.STUNDENPLAN.name) }
@@ -137,13 +164,36 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var mensaOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var quickMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var quickReminderOpen by rememberSaveable { mutableStateOf(false) }
+    var layoutEdit by rememberSaveable { mutableStateOf(false) }
+    var layoutOrderOpen by rememberSaveable { mutableStateOf(false) }
+    var activeTapCount by rememberSaveable { mutableStateOf(0) }
     var lastRootBack by remember { mutableStateOf(0L) }
     val uiState by appViewModel.uiState.collectAsState()
     val updateState by appViewModel.updateState.collectAsState()
     val reminderSettings by appViewModel.reminderSettings.collectAsState()
     val chatState by appViewModel.chatState.collectAsState()
     val mensaState by appViewModel.mensaState.collectAsState()
+    val historyState by appViewModel.historyState.collectAsState()
     val selectedTab = runCatching { AppTab.valueOf(selectedTabName) }.getOrDefault(AppTab.STUNDENPLAN)
+
+    // Zoom wie in der Web-App: Wert aus `geraetStand.zoomY`, lokaler Zwischenspeicher als Rückfall.
+    val docZoom = uiState.data.doc?.let { DeviceStand.zoomY(it) }
+    LaunchedEffect(docZoom) {
+        if (docZoom != null && docZoom != localZoom) {
+            localZoom = docZoom
+            zoomStore.save(docZoom)
+        }
+    }
+    val planZoomValue = docZoom ?: localZoom
+    val onPlanZoomCommit: (Float) -> Unit = { zoom ->
+        val normalized = PlanZoom.normalize(zoom)
+        localZoom = normalized
+        zoomStore.save(normalized)
+        appViewModel.setPlanZoom(normalized)
+    }
 
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -235,7 +285,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
 
             else -> {
                 val overlayOpen = showSettings || chatOpen || mensaOpen || modulesOpen ||
-                    selectedModuleName != null || eventEditorOpen || todoEditorOpen || moduleEditorOpen
+                    selectedModuleName != null || eventEditorOpen || todoEditorOpen || moduleEditorOpen ||
+                    searchOpen || quickMenuOpen || quickReminderOpen || layoutOrderOpen
                 val profileSync = when {
                     state.data.uploadFailed || state.data.error != null -> ProfileSync.ERROR
                     state.data.isLoading || state.data.pendingUpload -> ProfileSync.BUSY
@@ -252,7 +303,12 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                 val dashboardSubtitle = remember {
                     WeekLogic.dayTopbarSub(WeekLogic.dayInfo(System.currentTimeMillis(), 0, timeZone))
                 }
-                val notAvailable = stringResource(R.string.profile_not_available)
+                val navLeft = state.data.doc?.let { DeviceStand.isNavLeft(it) } == true
+                val dashOrder = remember(state.data.doc) {
+                    TodayLogic.dashSectionOrder(
+                        state.data.doc?.let { DeviceStand.dashOrder(it) } ?: emptyList(),
+                    )
+                }
 
                 val signOut: () -> Unit = {
                     showAccount = false
@@ -270,7 +326,62 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     editingEventId = null
                     todoEditorOpen = false
                     editingTodoId = null
+                    searchOpen = false
+                    quickMenuOpen = false
+                    quickReminderOpen = false
+                    layoutOrderOpen = false
+                    layoutEdit = false
                     appViewModel.signOut()
+                }
+
+                val closeOverlays: () -> Unit = {
+                    showSettings = false
+                    showAccount = false
+                    showTrash = false
+                    showProfileMenu = false
+                    chatOpen = false
+                    mensaOpen = false
+                    modulesOpen = false
+                    selectedModuleName = null
+                    moduleEditorOpen = false
+                    editingModuleName = null
+                    eventEditorOpen = false
+                    editingEventId = null
+                    todoEditorOpen = false
+                    editingTodoId = null
+                    searchOpen = false
+                    quickMenuOpen = false
+                    layoutOrderOpen = false
+                }
+                val selectTab: (AppTab) -> Unit = { tab ->
+                    selectedTabName = tab.name
+                    closeOverlays()
+                }
+                val onTabClick: (AppTab) -> Unit = { tab ->
+                    if (tab == selectedTab && !overlayOpen) activeTapCount += 1 else selectTab(tab)
+                }
+
+                LaunchedEffect(session.userId, selectedTab.key) {
+                    appViewModel.setActiveTab(selectedTab.key)
+                }
+                LaunchedEffect(historyState.eventId) {
+                    val label = historyState.messageLabel
+                    if (label != null) {
+                        val tabKey = historyState.messageTab
+                        val text = if (tabKey != null) {
+                            val tabName = context.getString(tabTitleRes(AppTab.fromKey(tabKey)))
+                            context.getString(R.string.undo_message_tab, label, tabName)
+                        } else {
+                            context.getString(R.string.undo_message, label)
+                        }
+                        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                    }
+                    historyState.targetTab?.let { key ->
+                        AppTab.fromKey(key)?.let { tab ->
+                            selectedTabName = tab.name
+                            closeOverlays()
+                        }
+                    }
                 }
 
                 // Zurück-Geste/-Taste: an der Wurzel wie im Web – erst Hinweis, zweites Zurück beendet die App.
@@ -285,41 +396,14 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     }
                 }
 
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        AppTabBar(
-                            selected = selectedTab,
-                            onSelect = { tab ->
-                                if (tab != selectedTab) {
-                                    selectedTabName = tab.name
-                                }
-                                showSettings = false
-                                showAccount = false
-                                showTrash = false
-                                showProfileMenu = false
-                                chatOpen = false
-                                mensaOpen = false
-                                modulesOpen = false
-                                selectedModuleName = null
-                                moduleEditorOpen = false
-                                editingModuleName = null
-                                eventEditorOpen = false
-                                editingEventId = null
-                                todoEditorOpen = false
-                                editingTodoId = null
-                            },
-                        )
-                    },
-                ) { innerPadding ->
+                val scaffoldBody: @Composable (PaddingValues) -> Unit = { innerPadding ->
                     val pendingFailed = state.data.doc != null && state.data.pendingUpload && state.data.uploadFailed
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding),
                     ) {
-                        if (!overlayOpen) {
+                        if (!overlayOpen && !navLeft) {
                             AppTopBar(
                                 title = stringResource(
                                     when (selectedTab) {
@@ -338,26 +422,26 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                 email = session.email,
                                 sync = profileSync,
                                 onProfileClick = { showProfileMenu = true },
-                                actions = {
-                                    if (selectedTab == AppTab.STUNDENPLAN) {
-                                        RefreshIconButton(
-                                            isRefreshing = state.data.isLoading,
-                                            onRefresh = appViewModel::refreshData,
-                                        )
-                                        AddIconButton(
-                                            onAdd = {
-                                                editingEventId = null
-                                                eventEditorOpen = true
-                                            },
-                                        )
-                                    }
-                                },
+                                onSearch = { searchOpen = true },
+                                canUndo = historyState.canUndo,
+                                canRedo = historyState.canRedo,
+                                onUndo = appViewModel::undo,
+                                onRedo = appViewModel::redo,
                             )
                         }
                         if (pendingFailed) {
                             PendingUploadBanner(
                                 isRetrying = state.data.isLoading,
                                 onRetry = appViewModel::retryUpload,
+                            )
+                        }
+                        if (layoutEdit && !overlayOpen) {
+                            LayoutBar(
+                                showOrderButton = selectedTab == AppTab.DASHBOARD,
+                                onOrder = { layoutOrderOpen = true },
+                                onReset = appViewModel::resetDashOrder,
+                                onDone = { layoutEdit = false },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                             )
                         }
                         Box(
@@ -584,9 +668,68 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         todoEditorOpen = false
                                         editingTodoId = null
                                     },
+                                    dashOrder = dashOrder,
+                                    activeTapCount = activeTapCount,
+                                    zoomValue = planZoomValue,
+                                    onZoomCommit = onPlanZoomCommit,
                                 )
                             }
                         }
+                    }
+                }
+
+                if (navLeft) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
+                    ) {
+                        AppSideBar(
+                            selectedKey = selectedTab.key,
+                            email = session.email,
+                            sync = profileSync,
+                            syncText = profileSyncText,
+                            canUndo = historyState.canUndo,
+                            canRedo = historyState.canRedo,
+                            onTabClick = { key -> AppTab.fromKey(key)?.let(onTabClick) },
+                            onSearch = { searchOpen = true },
+                            onUndo = appViewModel::undo,
+                            onRedo = appViewModel::redo,
+                            onOpenChat = {
+                                if (selectedTab != AppTab.DASHBOARD) {
+                                    selectTab(AppTab.DASHBOARD)
+                                } else {
+                                    closeOverlays()
+                                }
+                                chatOpen = true
+                                mensaOpen = false
+                            },
+                            onProfileClick = { showProfileMenu = true },
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        ) {
+                            scaffoldBody(PaddingValues(0.dp))
+                        }
+                    }
+                } else {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        bottomBar = {
+                            AppTabBar(
+                                selected = selectedTab,
+                                onSelect = selectTab,
+                                onActiveTap = { if (overlayOpen) selectTab(selectedTab) else activeTapCount += 1 },
+                                onQuickMenu = { quickMenuOpen = true },
+                            )
+                        },
+                    ) { innerPadding ->
+                        scaffoldBody(innerPadding)
                     }
                 }
 
@@ -594,6 +737,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     ProfileMenuDialog(
                         email = session.email,
                         syncText = profileSyncText,
+                        layoutEditActive = layoutEdit,
                         onDismiss = { showProfileMenu = false },
                         onOpenSettings = {
                             showProfileMenu = false
@@ -613,11 +757,15 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         },
                         onEditLayout = {
                             showProfileMenu = false
-                            Toast.makeText(context, notAvailable, Toast.LENGTH_SHORT).show()
+                            layoutEdit = !layoutEdit
                         },
                         onSwitchBar = {
                             showProfileMenu = false
-                            Toast.makeText(context, notAvailable, Toast.LENGTH_SHORT).show()
+                            appViewModel.toggleNavSide()
+                        },
+                        onQuickMenu = {
+                            showProfileMenu = false
+                            quickMenuOpen = true
                         },
                         onSignOut = {
                             showProfileMenu = false
@@ -646,6 +794,86 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         },
                     )
                 }
+
+                val searchDoc = state.data.doc
+                if (searchOpen && searchDoc != null) {
+                    SearchDialog(
+                        data = searchDoc,
+                        onDismiss = { searchOpen = false },
+                        onOpenModule = { name ->
+                            searchOpen = false
+                            selectTab(AppTab.LERNCOACH)
+                            modulesOpen = true
+                            selectedModuleName = name
+                        },
+                        onOpenTodo = { todoId ->
+                            searchOpen = false
+                            closeOverlays()
+                            editingTodoId = todoId
+                            todoEditorOpen = true
+                        },
+                        onOpenEvent = { eventId ->
+                            searchOpen = false
+                            closeOverlays()
+                            editingEventId = eventId
+                            eventEditorOpen = true
+                        },
+                        onOpenCards = {
+                            searchOpen = false
+                            selectTab(AppTab.LERNCOACH)
+                        },
+                        onOpenSettings = {
+                            searchOpen = false
+                            closeOverlays()
+                            showSettings = true
+                        },
+                    )
+                }
+
+                if (quickMenuOpen) {
+                    QuickMenuDialog(
+                        onDismiss = { quickMenuOpen = false },
+                        onNewEvent = {
+                            closeOverlays()
+                            editingEventId = null
+                            eventEditorOpen = true
+                        },
+                        onNewTodo = {
+                            closeOverlays()
+                            editingTodoId = null
+                            todoEditorOpen = true
+                        },
+                        onQuickReminder = {
+                            quickMenuOpen = false
+                            quickReminderOpen = true
+                        },
+                        onSearch = {
+                            quickMenuOpen = false
+                            searchOpen = true
+                        },
+                    )
+                }
+
+                if (quickReminderOpen) {
+                    QuickReminderDialog(
+                        onDismiss = { quickReminderOpen = false },
+                        onSave = { title, triggerAtMillis ->
+                            appViewModel.addQuickReminder(title, triggerAtMillis)
+                            quickReminderOpen = false
+                        },
+                    )
+                }
+
+                if (layoutOrderOpen) {
+                    LayoutOrderDialog(
+                        order = dashOrder,
+                        onDismiss = { layoutOrderOpen = false },
+                        onApply = { order ->
+                            layoutOrderOpen = false
+                            appViewModel.setDashOrder(order)
+                        },
+                    )
+                }
             }
         }
     }
@@ -656,6 +884,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
 private fun AppTabBar(
     selected: AppTab,
     onSelect: (AppTab) -> Unit,
+    onActiveTap: () -> Unit,
+    onQuickMenu: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -714,11 +944,13 @@ private fun AppTabBar(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(20.dp))
-                                .selectable(
-                                    selected = active,
-                                    onClick = { onSelect(tab) },
-                                    role = Role.Tab,
-                                )
+                                .pointerInput(tab, active) {
+                                    detectTapGestures(
+                                        onTap = { if (active) onActiveTap() else onSelect(tab) },
+                                        onLongPress = { onQuickMenu() },
+                                    )
+                                }
+                                .semantics { role = Role.Tab }
                                 .padding(top = 8.dp, bottom = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -828,6 +1060,10 @@ private fun DataContent(
     todoEditorOpen: Boolean,
     editingTodoId: String?,
     onCloseTodoEditor: () -> Unit,
+    dashOrder: List<String>,
+    activeTapCount: Int,
+    zoomValue: Float,
+    onZoomCommit: (Float) -> Unit,
 ) {
     val doc = data.doc
     val error = data.error
@@ -882,6 +1118,9 @@ private fun DataContent(
                         onRefresh = onRetry,
                         onOpenEvent = onOpenEvent,
                         onSubtitleChange = onPlanSubtitle,
+                        zoomValue = zoomValue,
+                        onZoomCommit = onZoomCommit,
+                        activeTapCount = activeTapCount,
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -920,6 +1159,8 @@ private fun DataContent(
                             onNewEvent = onOpenNewEvent,
                             onOpenChat = onOpenChat,
                             onOpenMensa = onOpenMensa,
+                            sectionOrder = dashOrder,
+                            activeTapCount = activeTapCount,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -932,6 +1173,7 @@ private fun DataContent(
                         onOpenEvent = onOpenEvent,
                         onOpenTodo = onOpenTodo,
                         onMonthLabelChange = onCalendarSubtitle,
+                        activeTapCount = activeTapCount,
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -976,6 +1218,7 @@ private fun DataContent(
                             onRefresh = onRetry,
                             onReviewCard = onReviewCard,
                             onOpenModules = onOpenModules,
+                            activeTapCount = activeTapCount,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

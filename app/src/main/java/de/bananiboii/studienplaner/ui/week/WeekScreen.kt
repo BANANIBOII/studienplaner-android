@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,7 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.bananiboii.studienplaner.R
-import de.bananiboii.studienplaner.data.PlanZoomPreferenceStore
+import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
@@ -88,14 +88,20 @@ fun WeekScreen(
     onRefresh: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onSubtitleChange: (String) -> Unit,
+    zoomValue: Float = PlanZoom.DEFAULT,
+    onZoomCommit: (Float) -> Unit = {},
+    activeTapCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val zoomStore = remember { PlanZoomPreferenceStore(context) }
-    var zoom by remember { mutableStateOf(zoomStore.load()) }
+    var zoom by remember { mutableStateOf(PlanZoom.normalize(zoomValue)) }
     var isZooming by remember { mutableStateOf(false) }
     var viewModeName by rememberSaveable { mutableStateOf(WeekViewMode.WEEK.name) }
     val viewMode = WeekViewMode.valueOf(viewModeName)
+
+    // Zoom wie im Web im selben Feld (`geraetStand.zoomY`): ändert sich der Wert von außen, zieht die Ansicht nach.
+    LaunchedEffect(zoomValue) {
+        if (!isZooming) zoom = PlanZoom.normalize(zoomValue)
+    }
 
     // Wie im Web: jede Minute neu zeichnen, damit die rote Jetzt-Linie mitwandert.
     val nowMillis by produceState(initialValue = System.currentTimeMillis()) {
@@ -166,6 +172,29 @@ fun WeekScreen(
     }
     BackHandler(enabled = !isWeek) { backToWeek() }
 
+    // Tipp auf den aktiven Reiter wie `planActiveTap` der Web-App:
+    // anderer Tag → heute, heute → Woche, andere Woche → aktuelle Woche, sonst → Tagesansicht heute.
+    var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
+    LaunchedEffect(activeTapCount) {
+        if (activeTapCount > handledTap) {
+            val currentDayOffset = dayPagerState.currentPage - START_PAGE
+            val currentWeekOffset = weekPagerState.currentPage - START_PAGE
+            if (!isWeek) {
+                if (currentDayOffset != 0) {
+                    dayPagerState.scrollToPage(START_PAGE)
+                } else {
+                    backToWeek()
+                }
+            } else if (currentWeekOffset != 0) {
+                weekPagerState.scrollToPage(START_PAGE)
+            } else {
+                dayPagerState.scrollToPage(START_PAGE)
+                viewModeName = WeekViewMode.DAY.name
+            }
+        }
+        handledTap = activeTapCount
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         StaleDataBanner(
             staleMessage = staleMessage,
@@ -221,7 +250,7 @@ fun WeekScreen(
                                                 isZooming = true
                                             }
                                         } else if (d0 > 0f) {
-                                            val z = WeekLogic.clampZoom(z0 * d / d0)
+                                            val z = PlanZoom.normalize(z0 * d / d0)
                                             if (z != zoom) {
                                                 zoom = z
                                                 changed = true
@@ -232,7 +261,11 @@ fun WeekScreen(
                                     if (event.changes.none { it.pressed }) break
                                 }
                                 isZooming = false
-                                if (changed) zoomStore.save(zoom)
+                                if (changed) {
+                                    val committed = PlanZoom.normalize(zoom)
+                                    zoom = committed
+                                    onZoomCommit(committed)
+                                }
                             }
                         },
                 ) {

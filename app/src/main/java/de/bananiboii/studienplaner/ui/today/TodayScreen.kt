@@ -25,7 +25,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -63,6 +68,8 @@ fun TodayScreen(
     onNewEvent: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenMensa: () -> Unit,
+    sectionOrder: List<String> = TodayLogic.DASH_SECTIONS,
+    activeTapCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val nowMillis = remember { System.currentTimeMillis() }
@@ -72,6 +79,21 @@ fun TodayScreen(
     }
     val chatLabel = stringResource(R.string.chat_open)
     val mensaLabel = stringResource(R.string.mensa_open)
+    val scrollState = rememberScrollState()
+    var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
+
+    // Tipp auf den aktiven Reiter wie `dashNextCard` der Web-App: zur nächsten Karte, sonst nach oben.
+    LaunchedEffect(activeTapCount) {
+        if (activeTapCount > handledTap) {
+            if (scrollState.value < scrollState.maxValue) {
+                val step = (scrollState.maxValue / 4).coerceAtLeast(480)
+                scrollState.animateScrollTo((scrollState.value + step).coerceAtMost(scrollState.maxValue))
+            } else {
+                scrollState.animateScrollTo(0)
+            }
+        }
+        handledTap = activeTapCount
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Kopf oben wie im Web: Titel und Datum stehen in der Kopfzeile, hier bleiben die Aktionen.
@@ -107,38 +129,46 @@ fun TodayScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = AppSpacing.screenHorizontal)
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
             val nextEvent = overview.nextEvent
-            if (nextEvent != null) {
-                NextEventCard(event = nextEvent, onClick = { onOpenEvent(nextEvent.id) })
-            }
-
-            SectionTitle(
-                text = stringResource(R.string.today_events_title),
-                count = overview.events.size,
-            )
-            if (overview.events.isEmpty()) {
-                HintCard(text = stringResource(R.string.today_no_events))
-            } else {
-                overview.events.forEach { event ->
-                    TodayEventRow(event = event, onClick = { onOpenEvent(event.id) })
-                }
-            }
-
-            SectionTitle(text = stringResource(R.string.today_tasks_title))
-            if (!overview.hasTasks) {
-                HintCard(text = stringResource(R.string.today_no_tasks))
-            } else {
-                overview.taskSections.filter { it.tasks.isNotEmpty() }.forEach { section ->
-                    TaskGroupSection(
-                        section = section,
-                        onToggleTodo = onToggleTodo,
-                        onOpenTodo = onOpenTodo,
-                    )
+            sectionOrder.forEach { sectionId ->
+                when (sectionId) {
+                    TodayLogic.SECTION_NOW -> {
+                        if (nextEvent != null) {
+                            NextEventCard(event = nextEvent, onClick = { onOpenEvent(nextEvent.id) })
+                        }
+                    }
+                    TodayLogic.SECTION_EVENTS -> {
+                        SectionTitle(
+                            text = stringResource(R.string.today_events_title),
+                            count = overview.events.size,
+                        )
+                        if (overview.events.isEmpty()) {
+                            HintCard(text = stringResource(R.string.today_no_events))
+                        } else {
+                            overview.events.forEach { event ->
+                                TodayEventRow(event = event, onClick = { onOpenEvent(event.id) })
+                            }
+                        }
+                    }
+                    TodayLogic.SECTION_TASKS -> {
+                        SectionTitle(text = stringResource(R.string.today_tasks_title))
+                        if (!overview.hasTasks) {
+                            HintCard(text = stringResource(R.string.today_no_tasks))
+                        } else {
+                            overview.taskSections.filter { it.tasks.isNotEmpty() }.forEach { section ->
+                                TaskGroupSection(
+                                    section = section,
+                                    onToggleTodo = onToggleTodo,
+                                    onOpenTodo = onOpenTodo,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             OutlinedButton(

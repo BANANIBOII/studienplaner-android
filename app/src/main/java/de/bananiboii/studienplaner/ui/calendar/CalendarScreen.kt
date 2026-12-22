@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui.calendar
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,7 @@ fun CalendarScreen(
     onOpenTodo: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     onMonthLabelChange: (String) -> Unit = {},
+    activeTapCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     if (onBack != null) {
@@ -102,6 +105,21 @@ fun CalendarScreen(
     val activeSelectedIso = selectedIso?.takeIf { iso -> month.days.any { it.iso == iso } }
     val entriesByDate = remember(data) { CalendarLogic.entriesByDate(data) }
     val entries = activeSelectedIso?.let { iso -> entriesByDate[iso].orEmpty() }.orEmpty()
+    val entriesScroll = rememberScrollState()
+    var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
+
+    // Tipp auf den aktiven Reiter wie `calActiveTap` der Web-App: anderer Monat/Tag → heute, sonst nach oben.
+    LaunchedEffect(activeTapCount) {
+        if (activeTapCount > handledTap) {
+            if (monthOffset != 0 || selectedIso != todayIso) {
+                selectedIso = todayIso
+                pagerState.animateScrollToPage(START_PAGE)
+            } else {
+                entriesScroll.animateScrollTo(0)
+            }
+        }
+        handledTap = activeTapCount
+    }
 
     val prevLabel = stringResource(R.string.calendar_prev)
     val nextLabel = stringResource(R.string.calendar_next)
@@ -216,6 +234,7 @@ fun CalendarScreen(
             plan = plan,
             onOpenEvent = onOpenEvent,
             onOpenTodo = onOpenTodo,
+            scrollState = entriesScroll,
             modifier = Modifier.weight(1f),
         )
     }
@@ -354,12 +373,13 @@ private fun DayEntriesSection(
     plan: PlanColors?,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    scrollState: ScrollState,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = AppSpacing.screenHorizontal)
             .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.section),

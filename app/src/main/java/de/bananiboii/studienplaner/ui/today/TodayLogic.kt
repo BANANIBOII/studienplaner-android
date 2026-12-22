@@ -60,6 +60,16 @@ data class TodayOverview(
  */
 object TodayLogic {
     const val DUE_HORIZON_DAYS = 14
+    const val SECTION_NOW = "now"
+    const val SECTION_EVENTS = "events"
+    const val SECTION_TASKS = "tasks"
+    val DASH_SECTIONS = listOf(SECTION_NOW, SECTION_EVENTS, SECTION_TASKS)
+
+    /** Reihenfolge der Dashboard-Abschnitte wie `dashOrder` der Web-App: bekannte zuerst, fehlende hinten. */
+    fun dashSectionOrder(raw: List<String>): List<String> {
+        val known = raw.filter { it in DASH_SECTIONS }.distinct()
+        return known + DASH_SECTIONS.filter { it !in known }
+    }
 
     private const val DEFAULT_TODO_COLOR = 0xFF60A5FAL
     private const val DEFAULT_ABGABE_COLOR = 0xFFF59E0BL

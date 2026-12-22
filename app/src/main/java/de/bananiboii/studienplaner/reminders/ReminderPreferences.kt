@@ -33,11 +33,20 @@ class ReminderPreferenceStore(context: Context) {
         preferences.edit().putString(KEY_PLAN, ReminderPlanCodec.encode(plan)).apply()
     }
 
+    /** Schnell-Erinnerungen (einmalig oder wöchentlich), getrennt von den Termin-Erinnerungen. */
+    fun loadQuick(): List<PlannedReminder> =
+        ReminderPlanCodec.decode(preferences.getString(KEY_QUICK, null))
+
+    fun saveQuick(plan: List<PlannedReminder>) {
+        preferences.edit().putString(KEY_QUICK, ReminderPlanCodec.encode(plan)).apply()
+    }
+
     private companion object {
         const val PREFERENCES_NAME = "studienplaner_reminders"
         const val KEY_ENABLED = "enabled"
         const val KEY_TIME = "time_minutes"
         const val KEY_LEAD = "lead"
         const val KEY_PLAN = "planned_reminders"
+        const val KEY_QUICK = "quick_reminders"
     }
 }

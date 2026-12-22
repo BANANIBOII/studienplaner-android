@@ -18,11 +18,13 @@ class ReminderScheduler(context: Context) {
 
     @Synchronized
     fun reschedule(data: UserData, settings: ReminderSettings) {
-        val plan = if (settings.enabled) {
+        val basePlan = if (settings.enabled) {
             ReminderLogic.buildPlan(data, settings, System.currentTimeMillis())
         } else {
             emptyList()
         }
+        // Schnell-Erinnerungen bleiben unabhängig von den Termin-Erinnerungen eingeplant.
+        val plan = basePlan + preferences.loadQuick()
         cancelStoredAlarms()
         ReminderNotifications.ensureChannel(appContext)
         plan.forEach { reminder ->
@@ -31,10 +33,29 @@ class ReminderScheduler(context: Context) {
         preferences.savePlan(plan)
     }
 
+    /** Plant eine Schnell-Erinnerung (einmalig oder wöchentlich) als lokalen Alarm ein. */
+    @Synchronized
+    fun addQuickReminder(title: String, triggerAtMillis: Long, text: String): Boolean {
+        if (triggerAtMillis <= System.currentTimeMillis()) return false
+        val quick = preferences.loadQuick()
+        val id = QuickReminderLogic.nextQuickId(quick.map { it.id })
+        val updated = quick + PlannedReminder(
+            id = id,
+            triggerAtMillis = triggerAtMillis,
+            title = title,
+            text = text,
+        )
+        preferences.saveQuick(updated)
+        ReminderNotifications.ensureChannel(appContext)
+        scheduleAlarm(id, triggerAtMillis, title, text)
+        return true
+    }
+
     @Synchronized
     fun cancelAll() {
         cancelStoredAlarms()
         preferences.savePlan(emptyList())
+        preferences.saveQuick(emptyList())
     }
 
     @Synchronized

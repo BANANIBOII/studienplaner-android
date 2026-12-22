@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui
 
 import android.app.Application
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.bananiboii.studienplaner.BuildConfig
@@ -12,6 +13,7 @@ import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.BackupJson
 import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CancelRangeEdit
+import de.bananiboii.studienplaner.data.DeviceStand
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.KI_CHAT_MAX_TEXT_LENGTH
@@ -24,6 +26,7 @@ import de.bananiboii.studienplaner.data.MensaApi
 import de.bananiboii.studienplaner.data.MensaCacheStore
 import de.bananiboii.studienplaner.data.MensaCachedWeek
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.SharedPreferencesMensaCache
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
@@ -69,7 +72,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 data class DataUiState(
     val doc: UserData? = null,
@@ -86,6 +91,16 @@ data class AuthUiState(
     val isSigningIn: Boolean = false,
     val authMessage: AuthFailure? = null,
     val data: DataUiState = DataUiState(),
+)
+
+/** Zustand der Kopf-Knöpfe Rückgängig/Wiederholen wie `histStack`/`futStack` der Web-App. */
+data class HistoryUiState(
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val messageLabel: String? = null,
+    val messageTab: String? = null,
+    val targetTab: String? = null,
+    val eventId: Long = 0L,
 )
 
 class StudienplanerViewModel(application: Application) : AndroidViewModel(application) {
@@ -141,6 +156,17 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     private var mensaJob: Job? = null
     private var mensaLoadToken = 0
 
+    private val _historyState = MutableStateFlow(HistoryUiState())
+    val historyState: StateFlow<HistoryUiState> = _historyState.asStateFlow()
+
+    private data class HistEntry(val snapshot: String, val label: String, val tab: String, val ts: Long)
+    private data class LayEntry(val prevOrder: List<String>, val label: String, val tab: String, val ts: Long)
+    private val histStack = ArrayDeque<HistEntry>()
+    private val futStack = ArrayDeque<HistEntry>()
+    private val layStack = ArrayDeque<LayEntry>()
+    private var activeTab = "dashboard"
+    private var historyEventId = 0L
+
     init {
         ReminderNotifications.ensureChannel(application)
         viewModelScope.launch {
@@ -182,6 +208,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             try {
                 val session = authRepository.signIn(email, password)
                 _chatState.value = AiChatUiState()
+                resetHistory()
                 resetMensa()
                 _uiState.update {
                     it.copy(
@@ -212,6 +239,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             )
         }
         _chatState.value = AiChatUiState()
+        resetHistory()
         resetMensa()
         reminderScheduler.cancelAll()
         viewModelScope.launch {
@@ -241,107 +269,44 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     /** Hakt ein To-Do ab oder öffnet es wieder; die Änderung steht sofort lokal und wird dann hochgeladen. */
     fun toggleTodoDone(todoId: String) {
-        val session = _uiState.value.session ?: return
         val current = _uiState.value.data.doc ?: return
         if (current.todos.none { it.id == todoId }) return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.toggleTodoDone(doc, todoId, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.toggleTodoDone(doc, todoId, now) }
     }
 
     /** Legt einen Termin an oder ändert ihn; die Änderung steht sofort lokal und wird dann hochgeladen. */
     fun saveEvent(event: Event) {
-        val session = _uiState.value.session ?: return
-        val current = _uiState.value.data.doc ?: return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.upsertEvent(doc, event, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.upsertEvent(doc, event, now) }
     }
 
     /** Trägt einen Ausfall-Zeitraum für eine Vorlesung ein oder nimmt ihn zurück (wie im Web). */
     fun applyCancelRange(eventId: String, edit: CancelRangeEdit) {
-        val session = _uiState.value.session ?: return
-        val current = _uiState.value.data.doc ?: return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.applyCancelRange(doc, eventId, edit, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.applyCancelRange(doc, eventId, edit, now) }
     }
 
     /** Legt eine Aufgabe an oder ändert sie; die Änderung steht sofort lokal und wird dann hochgeladen. */
     fun saveTodo(todo: Todo) {
-        val session = _uiState.value.session ?: return
-        val current = _uiState.value.data.doc ?: return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.upsertTodo(doc, todo, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.upsertTodo(doc, todo, now) }
     }
 
     /** Verschiebt einen Termin in den Papierkorb; sofort lokal, dann Upload mit Merge und `updated_at`. */
     fun deleteEvent(eventId: String) {
-        val session = _uiState.value.session ?: return
-        val current = _uiState.value.data.doc ?: return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.deleteEvent(doc, eventId, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.deleteEvent(doc, eventId, now) }
     }
 
     /** Verschiebt eine Aufgabe in den Papierkorb; sofort lokal, dann Upload mit Merge und `updated_at`. */
     fun deleteTodo(todoId: String) {
-        val session = _uiState.value.session ?: return
-        val current = _uiState.value.data.doc ?: return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.deleteTodo(doc, todoId, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.deleteTodo(doc, todoId, now) }
     }
 
     /** Stellt einen Termin oder eine Aufgabe aus dem Papierkorb wieder her. */
     fun restoreTrash(trashId: String) {
-        val session = _uiState.value.session ?: return
-        val current = _uiState.value.data.doc ?: return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.restoreTrash(doc, trashId, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.restoreTrash(doc, trashId, now) }
     }
 
     /** Entfernt einen Eintrag endgültig aus dem Papierkorb. */
     fun deleteTrashPermanently(trashId: String) {
-        val session = _uiState.value.session ?: return
-        val current = _uiState.value.data.doc ?: return
-        viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
-                UserDataEdits.deleteTrashItem(doc, trashId, now)
-            } ?: return@launch
-            if (!showLocalChange(session, saved)) return@launch
-            loadData(session, force = false)
-        }
+        applyLocalEdit { doc, now -> UserDataEdits.deleteTrashItem(doc, trashId, now) }
     }
 
     /** Legt ein Modul an oder ändert es; sofort lokal, dann Upload mit Merge und `updated_at`. */
@@ -414,6 +379,101 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 nowMillis = now,
             )
         }
+    }
+
+    /** Merkt sich den aktiven Reiter (für „Rückgängig: … · Zu: …“ wie in der Web-App). */
+    fun setActiveTab(key: String) {
+        activeTab = key
+    }
+
+    /** Rückgängig wie im Web: zuerst eine neuere Layout-Änderung, sonst die letzte Datenänderung. */
+    fun undo() {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        val lastLay = layStack.lastOrNull()
+        val lastData = histStack.lastOrNull()
+        if (lastLay != null && (lastData == null || lastLay.ts >= lastData.ts)) {
+            layStack.removeLast()
+            publishHistory(message = lastLay.label, targetTab = lastLay.tab)
+            runLocalEdit(session, current, record = false) { doc, _ ->
+                DeviceStand.withField(doc, DeviceStand.FIELD_DASH_ORDER, DeviceStand.dashOrderValue(lastLay.prevOrder))
+            }
+            return
+        }
+        val entry = histStack.removeLastOrNull() ?: return
+        futStack.addLast(HistEntry(HistoryLogic.snapshot(current), entry.label, entry.tab, System.currentTimeMillis()))
+        if (futStack.size > HistoryLogic.HISTORY_MAX) futStack.removeFirst()
+        val restored = HistoryLogic.restore(entry.snapshot, current)
+        publishHistory(message = entry.label, tab = entry.tab, targetTab = entry.tab)
+        runLocalEdit(session, current, record = false) { _, nowMillis -> restored.copy(updatedAt = nowMillis) }
+    }
+
+    /** Wiederholen wie im Web: stellt die zuletzt zurückgenommene Datenänderung wieder her. */
+    fun redo() {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        val entry = futStack.removeLastOrNull() ?: return
+        histStack.addLast(HistEntry(HistoryLogic.snapshot(current), entry.label, entry.tab, System.currentTimeMillis()))
+        if (histStack.size > HistoryLogic.HISTORY_MAX) histStack.removeFirst()
+        val restored = HistoryLogic.restore(entry.snapshot, current)
+        publishHistory()
+        runLocalEdit(session, current, record = false) { _, nowMillis -> restored.copy(updatedAt = nowMillis) }
+    }
+
+    /** Zoom des Stundenplans wie die Web-App im Gerätestand `geraetStand.zoomY` ablegen. */
+    fun setPlanZoom(zoom: Float) {
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_ZOOM_Y, JsonPrimitive(PlanZoom.normalize(zoom)))
+        }
+    }
+
+    /** „Leiste wechseln“ wie `toggleNavSide` der Web-App: untere Leiste oder linke Seitenleiste. */
+    fun toggleNavSide() {
+        val current = _uiState.value.data.doc ?: return
+        val next = DeviceStand.toggledNavSide(DeviceStand.navSide(current))
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_NAV_SIDE, JsonPrimitive(next))
+        }
+    }
+
+    /** Speichert die Reihenfolge der Dashboard-Abschnitte wie „Übernehmen“ im Web (`dashOrder`). */
+    fun setDashOrder(order: List<String>) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        val previous = DeviceStand.dashOrder(current)
+        if (previous == order) return
+        layStack.addLast(LayEntry(previous, "Karten sortiert", activeTab, System.currentTimeMillis()))
+        if (layStack.size > HistoryLogic.HISTORY_MAX) layStack.removeFirst()
+        publishHistory()
+        runLocalEdit(session, current, record = false) { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_DASH_ORDER, DeviceStand.dashOrderValue(order))
+        }
+    }
+
+    /** „Zurücksetzen“ im Layout-Modus wie `layreset` der Web-App: Reihenfolge leeren. */
+    fun resetDashOrder() {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        val previous = DeviceStand.dashOrder(current)
+        layStack.addLast(LayEntry(previous, "Layout zurückgesetzt", activeTab, System.currentTimeMillis()))
+        if (layStack.size > HistoryLogic.HISTORY_MAX) layStack.removeFirst()
+        publishHistory()
+        runLocalEdit(session, current, record = false) { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_DASH_ORDER, DeviceStand.dashOrderValue(emptyList()))
+        }
+    }
+
+    /** Plant eine Schnell-Erinnerung (einmalig oder wöchentlich) als lokalen Alarm. */
+    fun addQuickReminder(title: String, triggerAtMillis: Long) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        val app = getApplication<Application>()
+        val saved = reminderScheduler.addQuickReminder(
+            title = trimmed,
+            triggerAtMillis = triggerAtMillis,
+            text = app.getString(R.string.quick_reminder_title),
+        )
+        if (saved) Toast.makeText(app, R.string.quick_reminder_done, Toast.LENGTH_SHORT).show()
     }
 
     /** Schaltet die lokalen Erinnerungen ein oder aus und plant die Alarme neu. */
@@ -960,6 +1020,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         if (error == AiChatError.SESSION_EXPIRED) {
             if (_uiState.value.session?.userId != session.userId) return
             _chatState.value = AiChatUiState()
+            resetHistory()
             resetMensa()
             _uiState.update {
                 it.copy(
@@ -1002,12 +1063,56 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     private fun applyLocalEdit(transform: (UserData, Long) -> UserData) {
         val session = _uiState.value.session ?: return
         val current = _uiState.value.data.doc ?: return
+        runLocalEdit(session, current, transform = transform)
+    }
+
+    /** Wie `commit` der Web-App: Änderung speichern, Verlauf fortschreiben und hochladen. */
+    private fun runLocalEdit(
+        session: AuthSession,
+        current: UserData,
+        record: Boolean = true,
+        transform: (UserData, Long) -> UserData,
+    ) {
         viewModelScope.launch {
-            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current, transform = transform)
-                ?: return@launch
+            var beforeSnap: String? = null
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                if (beforeSnap == null) beforeSnap = HistoryLogic.snapshot(doc)
+                transform(doc, now)
+            } ?: return@launch
+            if (record) recordHistory(beforeSnap, saved)
             if (!showLocalChange(session, saved)) return@launch
             loadData(session, force = false)
         }
+    }
+
+    private fun recordHistory(beforeSnap: String?, saved: UserData) {
+        if (beforeSnap == null) return
+        val after = HistoryLogic.snapshot(saved)
+        if (after == beforeSnap) return
+        val label = HistoryLogic.diffLabel(beforeSnap, after)
+        histStack.addLast(HistEntry(beforeSnap, label, activeTab, System.currentTimeMillis()))
+        if (histStack.size > HistoryLogic.HISTORY_MAX) histStack.removeFirst()
+        futStack.clear()
+        publishHistory()
+    }
+
+    private fun publishHistory(message: String? = null, tab: String? = null, targetTab: String? = null) {
+        historyEventId += 1
+        _historyState.value = HistoryUiState(
+            canUndo = histStack.isNotEmpty() || layStack.isNotEmpty(),
+            canRedo = futStack.isNotEmpty(),
+            messageLabel = message,
+            messageTab = tab,
+            targetTab = targetTab,
+            eventId = historyEventId,
+        )
+    }
+
+    private fun resetHistory() {
+        histStack.clear()
+        futStack.clear()
+        layStack.clear()
+        _historyState.value = HistoryUiState()
     }
 
     private fun showLocalChange(session: AuthSession, saved: UserData): Boolean {
@@ -1068,6 +1173,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         if (_uiState.value.session?.userId != session.userId) return
         if (failure == AuthFailure.SESSION_EXPIRED) {
             _chatState.value = AiChatUiState()
+            resetHistory()
             resetMensa()
             _uiState.update {
                 it.copy(

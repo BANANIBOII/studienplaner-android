@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,12 +73,21 @@ fun LearningCoachScreen(
     onRefresh: () -> Unit,
     onReviewCard: (String, Boolean) -> Unit,
     onOpenModules: () -> Unit,
+    activeTapCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
     val overview = remember(data, todayIso) { CoachLogic.overview(data, todayIso) }
     val stats = remember(data, todayIso) { CoachLogic.stats(data, todayIso) }
     var tab by rememberSaveable { mutableStateOf(CoachTab.PRACTICE) }
+    val scrollState = rememberScrollState()
+    var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
+
+    // Tipp auf den aktiven Reiter wie im Web: nach oben scrollen.
+    LaunchedEffect(activeTapCount) {
+        if (activeTapCount > handledTap) scrollState.animateScrollTo(0)
+        handledTap = activeTapCount
+    }
 
     // Die Warteschlange wird beim Öffnen aus den heute fälligen Karten gebildet. „Nochmal“ hängt
     // die Karte hinten an, „Gewusst“ nimmt sie heraus. So bleibt sie auch beim Tab-Wechsel erhalten.
@@ -138,7 +148,7 @@ fun LearningCoachScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = AppSpacing.screenHorizontal)
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),

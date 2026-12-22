@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,8 +44,8 @@ import de.bananiboii.studienplaner.R
 enum class ProfileSync { OK, BUSY, ERROR }
 
 /**
- * Kopfzeile oben wie `.topbar` der Web-App: Titel und Untertitel links, Aktionen und
- * Profilknopf (runder Kreis mit Anfangsbuchstabe) rechts.
+ * Kopfzeile oben wie `.topbar` der Web-App: Titel und Untertitel links, dann Suche,
+ * Rückgängig/Wiederholen und der Profilknopf (runder Kreis mit Anfangsbuchstabe) rechts.
  */
 @Composable
 fun AppTopBar(
@@ -55,8 +54,12 @@ fun AppTopBar(
     email: String?,
     sync: ProfileSync,
     onProfileClick: () -> Unit,
+    onSearch: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     modifier: Modifier = Modifier,
-    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val background = MaterialTheme.colorScheme.background
     val line = MaterialTheme.colorScheme.outlineVariant
@@ -98,15 +101,74 @@ fun AppTopBar(
                     )
                 }
             }
-            actions()
+            TopCircleButton(
+                icon = AppIcon.SEARCH,
+                label = stringResource(R.string.top_search),
+                onClick = onSearch,
+            )
+            TopCircleButton(
+                icon = AppIcon.UNDO,
+                label = stringResource(R.string.top_undo),
+                enabled = canUndo,
+                onClick = onUndo,
+            )
+            TopCircleButton(
+                icon = AppIcon.REDO,
+                label = stringResource(R.string.top_redo),
+                enabled = canRedo,
+                onClick = onRedo,
+            )
             ProfileButton(
                 email = email,
                 sync = sync,
                 onClick = onProfileClick,
-                modifier = Modifier.padding(start = 4.dp),
+                modifier = Modifier.padding(start = 2.dp),
             )
         }
         HorizontalDivider(color = line.copy(alpha = 0.6f), thickness = 1.dp)
+    }
+}
+
+/**
+ * Runder Kopf-Knopf wie `.hist-btn` der Web-App (Suche, Rückgängig, Wiederholen):
+ * 44 dp Tippfläche, innen ein 36-dp-Kreis mit 18-dp-Symbol.
+ */
+@Composable
+fun TopCircleButton(
+    icon: AppIcon,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val tint = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    }
+
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(card.copy(alpha = 0.9f))
+                .border(1.dp, line.copy(alpha = 0.8f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides tint) {
+                AppIconView(icon = icon, size = 18.dp)
+            }
+        }
     }
 }
 
@@ -182,6 +244,8 @@ fun ProfileMenuDialog(
     onEditLayout: () -> Unit,
     onSwitchBar: () -> Unit,
     onSignOut: () -> Unit,
+    layoutEditActive: Boolean = false,
+    onQuickMenu: () -> Unit = {},
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
@@ -260,13 +324,18 @@ fun ProfileMenuDialog(
                     )
                     ProfileRow(
                         icon = AppIcon.LAYOUT,
-                        label = stringResource(R.string.profile_edit_layout),
+                        label = stringResource(if (layoutEditActive) R.string.profile_exit_layout else R.string.profile_edit_layout),
                         onClick = onEditLayout,
                     )
                     ProfileRow(
                         icon = AppIcon.SWAP,
                         label = stringResource(R.string.profile_switch_bar),
                         onClick = onSwitchBar,
+                    )
+                    ProfileRow(
+                        icon = AppIcon.SPARK,
+                        label = stringResource(R.string.profile_quick_menu),
+                        onClick = onQuickMenu,
                     )
                     if (hasEmail) {
                         ProfileRow(

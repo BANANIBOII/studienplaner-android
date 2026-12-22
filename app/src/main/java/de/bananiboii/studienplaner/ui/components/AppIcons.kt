@@ -21,6 +21,7 @@ enum class AppIcon {
     TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS,
     CALENDAR, COACH, CHAT, MENSA, EDIT, DELETE,
     DASHBOARD, STUNDENPLAN, SPARK, GEAR, SWAP, LOGOUT, LAYOUT,
+    SEARCH, UNDO, REDO,
 }
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
@@ -214,6 +215,44 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
                 close()
             }
             drawPath(head, tint)
+        }
+
+        AppIcon.SEARCH -> {
+            drawCircle(color = tint, radius = 6.5f * u, center = p(11f, 11f), style = stroke)
+            drawLine(tint, p(16f, 16f), p(20.5f, 20.5f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.UNDO -> {
+            // Wie das Symbol der Web-App: Pfeil nach links oben und Bogen zurück zur waagerechten Linie.
+            drawLine(tint, p(9f, 14f), p(4f, 9f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4f, 9f), p(9f, 4f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4f, 9f), p(14.5f, 9f), stroke.width, StrokeCap.Round)
+            drawArc(
+                color = tint,
+                startAngle = 270f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = p(9f, 9f),
+                size = Size(11f * u, 11f * u),
+                style = stroke,
+            )
+            drawLine(tint, p(14.5f, 20f), p(11f, 20f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.REDO -> {
+            drawLine(tint, p(15f, 14f), p(20f, 9f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(20f, 9f), p(15f, 4f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(20f, 9f), p(9.5f, 9f), stroke.width, StrokeCap.Round)
+            drawArc(
+                color = tint,
+                startAngle = 270f,
+                sweepAngle = -180f,
+                useCenter = false,
+                topLeft = p(4f, 9f),
+                size = Size(11f * u, 11f * u),
+                style = stroke,
+            )
+            drawLine(tint, p(9.5f, 20f), p(13f, 20f), stroke.width, StrokeCap.Round)
         }
 
         AppIcon.CHEVRON_LEFT -> {

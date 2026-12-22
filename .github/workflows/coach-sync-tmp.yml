@@ -1,0 +1,28 @@
+name: Coach Sync
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Dateien anwenden
+        run: |
+          set -euo pipefail
+          cat .sync/coach-p*.txt | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/coach-sync.tar.xz"
+          echo "c79750856e0bbe87ba22b8083614decb160555e40df09b7612cc2e8ab582864b  $RUNNER_TEMP/coach-sync.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/coach-sync.tar.xz" -C .
+          sha256sum -c .sync/files.sha256
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf .sync .github/workflows/coach-sync-tmp.yml
+          git add -A
+          git commit -m "Schritt 19: Lerncoach mit Themen, Ueben und Statistik [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

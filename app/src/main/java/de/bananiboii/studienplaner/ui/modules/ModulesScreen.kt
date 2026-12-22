@@ -1,5 +1,6 @@
 package de.bananiboii.studienplaner.ui.modules
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,7 @@ import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.components.TopLevelHeader
 import de.bananiboii.studienplaner.ui.theme.AppColors
 
@@ -56,6 +58,7 @@ fun ModulesScreen(
     onOpenModule: (String) -> Unit,
     onAddModule: () -> Unit,
     onSaveGradeGoal: (Double, Int, Double) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var showArchived by rememberSaveable { mutableStateOf(false) }
@@ -116,18 +119,31 @@ fun ModulesScreen(
         statusFilterName = ModuleStatusFilter.ALL.name
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        TopLevelHeader(
-            kicker = stringResource(R.string.modules_title),
-            title = stringResource(R.string.modules_subtitle),
-            actions = {
-                AddIconButton(
-                    onAdd = onAddModule,
-                    description = stringResource(R.string.module_add),
-                )
-                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-            },
+    val headerActions: @Composable RowScope.() -> Unit = {
+        AddIconButton(
+            onAdd = onAddModule,
+            description = stringResource(R.string.module_add),
         )
+        RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+    }
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        if (onBack != null) {
+            SubScreenHeader(
+                title = stringResource(R.string.modules_page_title),
+                onBack = onBack,
+                actions = headerActions,
+            )
+        } else {
+            TopLevelHeader(
+                kicker = stringResource(R.string.modules_title),
+                title = stringResource(R.string.modules_subtitle),
+                actions = headerActions,
+            )
+        }
 
         StaleDataBanner(
             staleMessage = staleMessage,

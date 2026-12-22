@@ -1,6 +1,5 @@
 package de.bananiboii.studienplaner.ui.coach
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +21,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +53,6 @@ import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
-import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.modules.GapSource
 import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.week.WeekLogic
@@ -72,10 +71,9 @@ fun LearningCoachScreen(
     staleMessage: String?,
     onRefresh: () -> Unit,
     onReviewCard: (String, Boolean) -> Unit,
-    onBack: () -> Unit,
+    onOpenModules: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onBack)
     val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
     val overview = remember(data, todayIso) { CoachLogic.overview(data, todayIso) }
     val stats = remember(data, todayIso) { CoachLogic.stats(data, todayIso) }
@@ -112,13 +110,24 @@ fun LearningCoachScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        SubScreenHeader(
-            title = stringResource(R.string.coach_title),
-            onBack = onBack,
-            actions = {
-                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-            },
-        )
+        // Wie im Web: Der Titel steht in der Kopfzeile; Module liegen im Lerncoach-Reiter.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 8.dp, top = 2.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onOpenModules,
+                modifier = Modifier.height(AppSpacing.buttonHeight),
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+                Text(stringResource(R.string.coach_open_modules))
+            }
+            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+        }
 
         StaleDataBanner(
             staleMessage = staleMessage,

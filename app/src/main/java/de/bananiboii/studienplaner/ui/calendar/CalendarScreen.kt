@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,10 +82,13 @@ fun CalendarScreen(
     onRefresh: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    onMonthLabelChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onBack)
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
     val todayMillis = remember { System.currentTimeMillis() }
     val timeZone = remember { TimeZone.getDefault() }
     val todayIso = remember(todayMillis, timeZone) { WeekLogic.isoDate(todayMillis, timeZone) }
@@ -101,28 +106,42 @@ fun CalendarScreen(
     val prevLabel = stringResource(R.string.calendar_prev)
     val nextLabel = stringResource(R.string.calendar_next)
     val plan = data.settings.plan
+    SideEffect { onMonthLabelChange(month.label) }
+    val headerActions: @Composable RowScope.() -> Unit = {
+        TextButton(
+            onClick = {
+                selectedIso = todayIso
+                scope.launch {
+                    pagerState.animateScrollToPage(START_PAGE)
+                }
+            },
+            modifier = Modifier.height(AppSpacing.buttonHeight),
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+        ) {
+            Text(stringResource(R.string.calendar_today))
+        }
+        RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
-        SubScreenHeader(
-            title = stringResource(R.string.calendar_title),
-            onBack = onBack,
-            actions = {
-                TextButton(
-                    onClick = {
-                        selectedIso = todayIso
-                        scope.launch {
-                            pagerState.animateScrollToPage(START_PAGE)
-                        }
-                    },
-                    modifier = Modifier.height(AppSpacing.buttonHeight),
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                ) {
-                    Text(stringResource(R.string.calendar_today))
-                }
-                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-            },
-        )
+        if (onBack != null) {
+            SubScreenHeader(
+                title = stringResource(R.string.calendar_title),
+                onBack = onBack,
+                actions = headerActions,
+            )
+        } else {
+            // Wie im Web: Der Titel steht in der Kopfzeile, hier bleiben „Heute“ und Aktualisieren.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 8.dp, top = 2.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                content = headerActions,
+            )
+        }
 
         StaleDataBanner(
             staleMessage = staleMessage,

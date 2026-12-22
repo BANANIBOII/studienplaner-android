@@ -4,18 +4,19 @@ Native Android-App für den Studienplaner. Sie teilt die Daten mit der Web-App u
 
 ## Was die App kann
 
-- **Heute**: Termine und Aufgaben des Tages, nächster Termin, fällige Aufgaben
-- **Woche**: Wochen- und Tagesansicht („Woche“/„Tag“) mit Wischen, Höhe der Stunden einstellbar („Kompakt“/„Normal“/„Groß“, geräteweise gespeichert), Raster mit Terminen, Uhrzeiten an der Zeitachse, roter Jetzt-Linie, Räumen und Farben
+- **Dashboard**: Termine und Aufgaben des Tages, nächster Termin, fällige Aufgaben
+- **Stundenplan**: Wochen- und Tagesansicht mit Wischen; Tipp auf einen Wochentag öffnet den Tag, Tipp auf den Tageskopf führt zurück zur Woche; Zwei-Finger-Zoom (1,0–2,0, geräteweise gespeichert) mit Uhrzeiten an der Zeitachse, roter Jetzt-Linie, Räumen und Farben der Termine wie in der Web-App
 - **Kalender**: Monatsansicht mit den Einträgen je Tag
+- **Lerncoach**: fällige Karten abfragen und wiederholen (Frage, Antwort, „Gewusst“/„Nochmal“ mit Warteschlange), Themen je Modul mit Fortschritt, offene Wissenslücken sowie Statistik mit Wiederholungen, Trefferquote und 14-Tage-Verlauf; über „Module & Protokolle“ zur Modulliste
 - **Module**: Noten, ECTS, Themen, Notizen, Wissenslücken und Links; Suche (Name, Dozent, Kürzel, Thema, Notiz), Filter nach Art und Status („Offene Leistungen“, „Benotet“) mit „Zurücksetzen“ und Notenziel (`settings.gradeGoal`) mit Anzeige, was noch nötig ist
-- **Lerncoach**: fällige Karten abfragen und wiederholen (Frage, Antwort, „Gewusst“/„Nochmal“ mit Warteschlange), Themen je Modul mit Fortschritt, offene Wissenslücken sowie Statistik mit Wiederholungen, Trefferquote und 14-Tage-Verlauf
+- **Kopf und Reiter**: obere Leiste mit Titel, Untertitel und Profilknopf wie in der Web-App (Menü: Einstellungen, Layout bearbeiten, Leiste wechseln, Abmelden); untere Leiste mit den Reitern Dashboard, Stundenplan, Kalender und Lerncoach wie in der Web-App; Zurück-Geste und Zurück-Taste gehen schrittweise zurück
 - **KI-Chat**: Chat mit dem Assistenten über die Supabase-Funktion `ki-chat`; der Verlauf liegt in `ki_chat` und wird mit der Web-App geteilt
 - **Mensa**: Speiseplan der Woche über die Supabase-Funktion `mensa`, mit Preisen, Kennzeichnungen und Allergenen; die zuletzt geladene Woche bleibt offline lesbar
 - **Aufgaben und Termine**: anlegen, bearbeiten, als entfallen markieren, Ausfall-Zeitraum je Vorlesung (Von/Bis, optional Ersatztermin) eintragen und zurücknehmen, abhaken und löschen
 - **Papierkorb**: Gelöschtes wiederherstellen oder endgültig löschen
 - **Erinnerungen**: lokale Benachrichtigungen für Termine und Aufgaben, Modul-Erinnerungen und Fristen am Morgen mit den Einstellungen der Web-App
 - **Entfällt**: Termine als ausgefallen markieren; sie erscheinen wie im Web durchgestrichen und werden mit der Web-App geteilt
-- **Einstellungen**: Suche über alle Bereiche; Hell/Dunkel/System; Design-Auswahl der Web-App („Glas“, „Material 3“, „Papier“, „Expressiv“) mit den 15 Vorlagen, eigenen Vorlagen und Farbwahl je Modus (Akzent, Hintergrund, Karte, Text, rote Linie) wie im Web (`look`, `colors`, nur auf diesem Gerät)
+- **Einstellungen** (über den Profilknopf oben rechts): Suche über alle Bereiche; Hell/Dunkel/System; Design-Auswahl der Web-App („Glas“, „Material 3“, „Papier“, „Expressiv“) mit den 15 Vorlagen, eigenen Vorlagen und Farbwahl je Modus (Akzent, Hintergrund, Karte, Text, rote Linie) wie im Web (`look`, `colors`, nur auf diesem Gerät)
 - **Sicherung**: Backup als JSON über den Android-Dateidialog speichern und mit Rückfrage wiederherstellen (Teile: Stundenplan/Module/Aufgaben/Karten, Design, Einstellungen), dazu eine vollständige Kopie; Format `studienplaner-backup` der Web-App, danach Abgleich über `user_data`
 - **Updates**: Die App sucht und installiert neue Versionen.
 

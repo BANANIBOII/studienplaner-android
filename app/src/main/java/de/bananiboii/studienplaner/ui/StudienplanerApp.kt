@@ -1,29 +1,45 @@
 package de.bananiboii.studienplaner.ui
 
 import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,12 +49,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.bananiboii.studienplaner.R
@@ -59,10 +81,15 @@ import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
+import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.AppTopBar
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
+import de.bananiboii.studienplaner.ui.components.ProfileMenuDialog
+import de.bananiboii.studienplaner.ui.components.ProfileSync
+import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.events.EventEditScreen
 import de.bananiboii.studienplaner.ui.mensa.MensaScreen
 import de.bananiboii.studienplaner.ui.mensa.MensaUiState
@@ -73,13 +100,16 @@ import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
 import de.bananiboii.studienplaner.ui.today.TodayScreen
 import de.bananiboii.studienplaner.ui.todos.TodoEditScreen
 import de.bananiboii.studienplaner.ui.trash.TrashScreen
+import de.bananiboii.studienplaner.ui.week.WeekLogic
 import de.bananiboii.studienplaner.ui.week.WeekScreen
+import java.util.TimeZone
 
+/** Untere Leiste wie in der Web-App: dieselben Wörter und dieselbe Reihenfolge. */
 private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon) {
-    TODAY(R.string.tab_today, AppIcon.TODAY),
-    WEEK(R.string.tab_week, AppIcon.WEEK),
-    MODULES(R.string.tab_modules, AppIcon.MODULES),
-    SETTINGS(R.string.tab_settings, AppIcon.SETTINGS),
+    DASHBOARD(R.string.tab_dashboard, AppIcon.DASHBOARD),
+    STUNDENPLAN(R.string.tab_stundenplan, AppIcon.STUNDENPLAN),
+    KALENDER(R.string.tab_kalender, AppIcon.CALENDAR),
+    LERNCOACH(R.string.tab_lerncoach, AppIcon.SPARK),
 }
 
 @Composable
@@ -88,27 +118,32 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val designStore = remember { DesignPreferenceStore(context) }
     var themeMode by remember { mutableStateOf(designStore.loadThemeMode()) }
     var design by remember { mutableStateOf(designStore.loadDesign()) }
-    var selectedTabName by rememberSaveable { mutableStateOf(AppTab.WEEK.name) }
+    var selectedTabName by rememberSaveable { mutableStateOf(AppTab.STUNDENPLAN.name) }
+    var planSubtitle by rememberSaveable { mutableStateOf("") }
+    var calendarSubtitle by rememberSaveable { mutableStateOf("") }
+    var showProfileMenu by rememberSaveable { mutableStateOf(false) }
+    var signOutConfirm by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
     var showLoginSettings by rememberSaveable { mutableStateOf(false) }
+    var modulesOpen by rememberSaveable { mutableStateOf(false) }
     var selectedModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     var eventEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingEventId by rememberSaveable { mutableStateOf<String?>(null) }
     var todoEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingTodoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
-    var calendarOpen by rememberSaveable { mutableStateOf(false) }
-    var coachOpen by rememberSaveable { mutableStateOf(false) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var mensaOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastRootBack by remember { mutableStateOf(0L) }
     val uiState by appViewModel.uiState.collectAsState()
     val updateState by appViewModel.updateState.collectAsState()
     val reminderSettings by appViewModel.reminderSettings.collectAsState()
     val chatState by appViewModel.chatState.collectAsState()
     val mensaState by appViewModel.mensaState.collectAsState()
-    val selectedTab = AppTab.valueOf(selectedTabName)
+    val selectedTab = runCatching { AppTab.valueOf(selectedTabName) }.getOrDefault(AppTab.STUNDENPLAN)
 
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -199,42 +234,83 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
             }
 
             else -> {
+                val overlayOpen = showSettings || chatOpen || mensaOpen || modulesOpen ||
+                    selectedModuleName != null || eventEditorOpen || todoEditorOpen || moduleEditorOpen
+                val profileSync = when {
+                    state.data.uploadFailed || state.data.error != null -> ProfileSync.ERROR
+                    state.data.isLoading || state.data.pendingUpload -> ProfileSync.BUSY
+                    else -> ProfileSync.OK
+                }
+                val profileSyncText = stringResource(
+                    when (profileSync) {
+                        ProfileSync.OK -> R.string.profile_sync_ok
+                        ProfileSync.BUSY -> R.string.profile_sync_busy
+                        ProfileSync.ERROR -> R.string.profile_sync_err
+                    },
+                )
+                val timeZone = remember { TimeZone.getDefault() }
+                val dashboardSubtitle = remember {
+                    WeekLogic.dayTopbarSub(WeekLogic.dayInfo(System.currentTimeMillis(), 0, timeZone))
+                }
+                val notAvailable = stringResource(R.string.profile_not_available)
+
+                val signOut: () -> Unit = {
+                    showAccount = false
+                    showTrash = false
+                    showSettings = false
+                    showProfileMenu = false
+                    signOutConfirm = false
+                    chatOpen = false
+                    mensaOpen = false
+                    modulesOpen = false
+                    moduleEditorOpen = false
+                    editingModuleName = null
+                    selectedModuleName = null
+                    eventEditorOpen = false
+                    editingEventId = null
+                    todoEditorOpen = false
+                    editingTodoId = null
+                    appViewModel.signOut()
+                }
+
+                // Zurück-Geste/-Taste: an der Wurzel wie im Web – erst Hinweis, zweites Zurück beendet die App.
+                // Innere Bildschirme (Dialoge, Editoren, Einstellungen, Tagesansicht) haben eigene BackHandler.
+                BackHandler(enabled = !overlayOpen && !showProfileMenu && !signOutConfirm) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastRootBack <= 2000L) {
+                        (context as? Activity)?.finish()
+                    } else {
+                        lastRootBack = now
+                        Toast.makeText(context, R.string.back_exit_hint, Toast.LENGTH_SHORT).show()
+                    }
+                }
+
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                            AppTab.entries.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = selectedTab == tab && !(tab == AppTab.SETTINGS && (showAccount || showTrash)),
-                                    onClick = {
-                                        showAccount = false
-                                        showTrash = false
-                                        calendarOpen = false
-                                        coachOpen = false
-                                        chatOpen = false
-                                        mensaOpen = false
-                                        moduleEditorOpen = false
-                                        editingModuleName = null
-                                        selectedModuleName = null
-                                        eventEditorOpen = false
-                                        editingEventId = null
-                                        todoEditorOpen = false
-                                        editingTodoId = null
-                                        selectedTabName = tab.name
-                                    },
-                                    icon = { AppIconView(tab.icon) },
-                                    label = {
-                                        Text(
-                                            text = stringResource(tab.labelRes),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                        AppTabBar(
+                            selected = selectedTab,
+                            onSelect = { tab ->
+                                if (tab != selectedTab) {
+                                    selectedTabName = tab.name
+                                }
+                                showSettings = false
+                                showAccount = false
+                                showTrash = false
+                                showProfileMenu = false
+                                chatOpen = false
+                                mensaOpen = false
+                                modulesOpen = false
+                                selectedModuleName = null
+                                moduleEditorOpen = false
+                                editingModuleName = null
+                                eventEditorOpen = false
+                                editingEventId = null
+                                todoEditorOpen = false
+                                editingTodoId = null
+                            },
+                        )
                     },
                 ) { innerPadding ->
                     val pendingFailed = state.data.doc != null && state.data.pendingUpload && state.data.uploadFailed
@@ -243,6 +319,41 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                             .fillMaxSize()
                             .padding(innerPadding),
                     ) {
+                        if (!overlayOpen) {
+                            AppTopBar(
+                                title = stringResource(
+                                    when (selectedTab) {
+                                        AppTab.DASHBOARD -> R.string.tab_dashboard
+                                        AppTab.STUNDENPLAN -> R.string.tab_stundenplan
+                                        AppTab.KALENDER -> R.string.topbar_kalender
+                                        AppTab.LERNCOACH -> R.string.tab_lerncoach
+                                    },
+                                ),
+                                subtitle = when (selectedTab) {
+                                    AppTab.DASHBOARD -> dashboardSubtitle
+                                    AppTab.STUNDENPLAN -> planSubtitle
+                                    AppTab.KALENDER -> calendarSubtitle
+                                    AppTab.LERNCOACH -> ""
+                                },
+                                email = session.email,
+                                sync = profileSync,
+                                onProfileClick = { showProfileMenu = true },
+                                actions = {
+                                    if (selectedTab == AppTab.STUNDENPLAN) {
+                                        RefreshIconButton(
+                                            isRefreshing = state.data.isLoading,
+                                            onRefresh = appViewModel::refreshData,
+                                        )
+                                        AddIconButton(
+                                            onAdd = {
+                                                editingEventId = null
+                                                eventEditorOpen = true
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                        }
                         if (pendingFailed) {
                             PendingUploadBanner(
                                 isRetrying = state.data.isLoading,
@@ -254,8 +365,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                 .fillMaxWidth()
                                 .weight(1f),
                         ) {
-                            when (selectedTab) {
-                                AppTab.SETTINGS -> when {
+                            if (showSettings) {
+                                when {
                                     showTrash -> {
                                         val doc = state.data.doc
                                         if (doc != null) {
@@ -282,102 +393,79 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         session = session,
                                         dataState = state.data,
                                         onBack = { showAccount = false },
-                                        onSignOut = {
-                                            showAccount = false
-                                            showTrash = false
-                                            calendarOpen = false
-                                            coachOpen = false
-                                            chatOpen = false
-                                            mensaOpen = false
-                                            moduleEditorOpen = false
-                                            editingModuleName = null
-                                            selectedModuleName = null
-                                            eventEditorOpen = false
-                                            editingEventId = null
-                                            todoEditorOpen = false
-                                            editingTodoId = null
-                                            appViewModel.signOut()
-                                        },
+                                        onSignOut = signOut,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                     else -> {
                                         val notifyDoc = state.data.doc
                                         val notifySettings = notifyDoc?.let { NotifySettings.parse(it.settings.notify) }
                                         SettingsScreen(
-                                        themeMode = themeMode,
-                                        onThemeModeChange = onThemeModeChange,
-                                        session = session,
-                                        onOpenAccount = {
-                                            showTrash = false
-                                            showAccount = true
-                                        },
-                                        onOpenTrash = {
-                                            showAccount = false
-                                            showTrash = true
-                                        },
-                                        updateState = updateState,
-                                        onCheckUpdate = appViewModel::checkForUpdates,
-                                        onDownloadUpdate = appViewModel::downloadUpdate,
-                                        onInstallUpdate = appViewModel::installUpdate,
-                                        onOpenInstallSettings = appViewModel::openInstallPermissionSettings,
-                                        reminderSettings = reminderSettings,
-                                        onRemindersEnabledChange = appViewModel::setRemindersEnabled,
-                                        onReminderTimeChange = appViewModel::setReminderTime,
-                                        onReminderLeadChange = appViewModel::setReminderLead,
-                                        onTestReminder = appViewModel::scheduleTestReminder,
-                                        notifySettings = notifySettings,
-                                        notifyModules = if (notifyDoc != null && notifySettings != null) {
-                                            NotifySettings.moduleOptions(notifyDoc, notifySettings)
-                                        } else {
-                                            emptyList()
-                                        },
-                                        onNotifyLeadChange = appViewModel::setNotifyLead,
-                                        onModuleNotifyEnabledChange = appViewModel::setModuleNotifyEnabled,
-                                        onModuleNotifyLeadChange = appViewModel::setModuleNotifyLead,
-                                        onFristenEnabledChange = appViewModel::setFristenEnabled,
-                                        onFristenTimeChange = appViewModel::setFristenTime,
-                                        design = design,
-                                        onLookChange = onLookChange,
-                                        onColorsChange = onColorsChange,
-                                        onSaveDesignPreset = { name ->
-                                            appViewModel.saveDesignPreset(
-                                                name,
-                                                DesignColors(
-                                                    dark = design.colors.dark.mergedWithDefaults(true),
-                                                    light = design.colors.light.mergedWithDefaults(false),
-                                                ).toJson(),
-                                            )
-                                        },
-                                        onDeleteDesignPreset = appViewModel::deleteDesignPreset,
-                                        backupDoc = state.data.doc,
-                                        onImportBackup = onImportBackup,
-                                        onSignOut = {
-                                            showAccount = false
-                                            showTrash = false
-                                            calendarOpen = false
-                                            coachOpen = false
-                                            chatOpen = false
-                                            mensaOpen = false
-                                            moduleEditorOpen = false
-                                            editingModuleName = null
-                                            selectedModuleName = null
-                                            eventEditorOpen = false
-                                            editingEventId = null
-                                            todoEditorOpen = false
-                                            editingTodoId = null
-                                            appViewModel.signOut()
-                                        },
-                                        modifier = Modifier.fillMaxSize(),
+                                            themeMode = themeMode,
+                                            onThemeModeChange = onThemeModeChange,
+                                            session = session,
+                                            onOpenAccount = {
+                                                showTrash = false
+                                                showAccount = true
+                                            },
+                                            onOpenTrash = {
+                                                showAccount = false
+                                                showTrash = true
+                                            },
+                                            updateState = updateState,
+                                            onCheckUpdate = appViewModel::checkForUpdates,
+                                            onDownloadUpdate = appViewModel::downloadUpdate,
+                                            onInstallUpdate = appViewModel::installUpdate,
+                                            onOpenInstallSettings = appViewModel::openInstallPermissionSettings,
+                                            reminderSettings = reminderSettings,
+                                            onRemindersEnabledChange = appViewModel::setRemindersEnabled,
+                                            onReminderTimeChange = appViewModel::setReminderTime,
+                                            onReminderLeadChange = appViewModel::setReminderLead,
+                                            onTestReminder = appViewModel::scheduleTestReminder,
+                                            notifySettings = notifySettings,
+                                            notifyModules = if (notifyDoc != null && notifySettings != null) {
+                                                NotifySettings.moduleOptions(notifyDoc, notifySettings)
+                                            } else {
+                                                emptyList()
+                                            },
+                                            onNotifyLeadChange = appViewModel::setNotifyLead,
+                                            onModuleNotifyEnabledChange = appViewModel::setModuleNotifyEnabled,
+                                            onModuleNotifyLeadChange = appViewModel::setModuleNotifyLead,
+                                            onFristenEnabledChange = appViewModel::setFristenEnabled,
+                                            onFristenTimeChange = appViewModel::setFristenTime,
+                                            design = design,
+                                            onLookChange = onLookChange,
+                                            onColorsChange = onColorsChange,
+                                            onSaveDesignPreset = { name ->
+                                                appViewModel.saveDesignPreset(
+                                                    name,
+                                                    DesignColors(
+                                                        dark = design.colors.dark.mergedWithDefaults(true),
+                                                        light = design.colors.light.mergedWithDefaults(false),
+                                                    ).toJson(),
+                                                )
+                                            },
+                                            onDeleteDesignPreset = appViewModel::deleteDesignPreset,
+                                            backupDoc = state.data.doc,
+                                            onImportBackup = onImportBackup,
+                                            onSignOut = signOut,
+                                            onBack = { showSettings = false },
+                                            modifier = Modifier.fillMaxSize(),
                                         )
                                     }
                                 }
-
-                                else -> DataContent(
+                            } else {
+                                DataContent(
                                     tab = selectedTab,
                                     data = state.data,
                                     selectedModule = selectedModuleName,
                                     onOpenModule = { selectedModuleName = it },
                                     onBackFromModule = { selectedModuleName = null },
+                                    modulesOpen = modulesOpen,
+                                    onOpenModules = { modulesOpen = true },
+                                    onCloseModules = {
+                                        selectedModuleName = null
+                                        modulesOpen = false
+                                    },
                                     moduleEditorOpen = moduleEditorOpen,
                                     editingModuleName = editingModuleName,
                                     onOpenNewModule = {
@@ -450,27 +538,11 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         todoEditorOpen = false
                                         editingTodoId = null
                                     },
-                                    calendarOpen = calendarOpen,
-                                    onOpenCalendar = {
-                                        calendarOpen = true
-                                        coachOpen = false
-                                        chatOpen = false
-                                        mensaOpen = false
-                                    },
-                                    onCloseCalendar = { calendarOpen = false },
-                                    coachOpen = coachOpen,
-                                    onOpenCoach = {
-                                        coachOpen = true
-                                        calendarOpen = false
-                                        chatOpen = false
-                                        mensaOpen = false
-                                    },
-                                    onCloseCoach = { coachOpen = false },
+                                    onPlanSubtitle = { planSubtitle = it },
+                                    onCalendarSubtitle = { calendarSubtitle = it },
                                     chatOpen = chatOpen,
                                     onOpenChat = {
                                         chatOpen = true
-                                        coachOpen = false
-                                        calendarOpen = false
                                         mensaOpen = false
                                     },
                                     onCloseChat = { chatOpen = false },
@@ -478,8 +550,6 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onOpenMensa = {
                                         mensaOpen = true
                                         chatOpen = false
-                                        coachOpen = false
-                                        calendarOpen = false
                                     },
                                     onCloseMensa = { mensaOpen = false },
                                     mensaState = mensaState,
@@ -519,6 +589,164 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         }
                     }
                 }
+
+                if (showProfileMenu) {
+                    ProfileMenuDialog(
+                        email = session.email,
+                        syncText = profileSyncText,
+                        onDismiss = { showProfileMenu = false },
+                        onOpenSettings = {
+                            showProfileMenu = false
+                            showAccount = false
+                            showTrash = false
+                            modulesOpen = false
+                            selectedModuleName = null
+                            moduleEditorOpen = false
+                            editingModuleName = null
+                            eventEditorOpen = false
+                            editingEventId = null
+                            todoEditorOpen = false
+                            editingTodoId = null
+                            chatOpen = false
+                            mensaOpen = false
+                            showSettings = true
+                        },
+                        onEditLayout = {
+                            showProfileMenu = false
+                            Toast.makeText(context, notAvailable, Toast.LENGTH_SHORT).show()
+                        },
+                        onSwitchBar = {
+                            showProfileMenu = false
+                            Toast.makeText(context, notAvailable, Toast.LENGTH_SHORT).show()
+                        },
+                        onSignOut = {
+                            showProfileMenu = false
+                            signOutConfirm = true
+                        },
+                    )
+                }
+
+                if (signOutConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { signOutConfirm = false },
+                        title = { Text(stringResource(R.string.confirm_title)) },
+                        text = { Text(stringResource(R.string.profile_sign_out_confirm)) },
+                        confirmButton = {
+                            TextButton(onClick = signOut) {
+                                Text(
+                                    text = stringResource(R.string.action_sign_out),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { signOutConfirm = false }) {
+                                Text(stringResource(R.string.event_cancel))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Untere Leiste wie `.tabbar` der Web-App: schwebende Pille, gleitende Markierung, 22-dp-Symbole. */
+@Composable
+private fun AppTabBar(
+    selected: AppTab,
+    onSelect: (AppTab) -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val accentSoft = lerp(card, accent, 0.22f)
+    val tabs = AppTab.entries
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            color = card.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, line),
+            shadowElevation = 14.dp,
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(6.dp),
+            ) {
+                val tabWidth = maxWidth / tabs.size
+                val pillOffset by animateDpAsState(
+                    targetValue = tabWidth * selected.ordinal,
+                    animationSpec = tween(durationMillis = 280),
+                    label = "tabPill",
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = pillOffset)
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(accentSoft),
+                )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    tabs.forEach { tab ->
+                        val active = tab == selected
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (active) 1.12f else 1f,
+                            label = "tabScale",
+                        )
+                        val iconLift by animateDpAsState(
+                            targetValue = if (active) 2.dp else 0.dp,
+                            label = "tabLift",
+                        )
+                        val tint = if (active) accent else muted.copy(alpha = 0.8f)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(20.dp))
+                                .selectable(
+                                    selected = active,
+                                    onClick = { onSelect(tab) },
+                                    role = Role.Tab,
+                                )
+                                .padding(top = 8.dp, bottom = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            CompositionLocalProvider(LocalContentColor provides tint) {
+                                AppIconView(
+                                    icon = tab.icon,
+                                    size = 22.dp,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                        translationY = -iconLift.toPx()
+                                    },
+                                )
+                            }
+                            Text(
+                                text = stringResource(tab.labelRes),
+                                color = tint,
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -542,6 +770,9 @@ private fun DataContent(
     selectedModule: String?,
     onOpenModule: (String) -> Unit,
     onBackFromModule: () -> Unit,
+    modulesOpen: Boolean,
+    onOpenModules: () -> Unit,
+    onCloseModules: () -> Unit,
     moduleEditorOpen: Boolean,
     editingModuleName: String?,
     onOpenNewModule: () -> Unit,
@@ -569,12 +800,8 @@ private fun DataContent(
     onApplyCancelRange: (String, CancelRangeEdit) -> Unit,
     onSaveTodo: (Todo) -> Unit,
     onDeleteTodo: (String) -> Unit,
-    calendarOpen: Boolean,
-    onOpenCalendar: () -> Unit,
-    onCloseCalendar: () -> Unit,
-    coachOpen: Boolean,
-    onOpenCoach: () -> Unit,
-    onCloseCoach: () -> Unit,
+    onPlanSubtitle: (String) -> Unit,
+    onCalendarSubtitle: (String) -> Unit,
     chatOpen: Boolean,
     onOpenChat: () -> Unit,
     onCloseChat: () -> Unit,
@@ -648,17 +875,17 @@ private fun DataContent(
                 )
             } else {
                 when (tab) {
-                    AppTab.WEEK -> WeekScreen(
+                    AppTab.STUNDENPLAN -> WeekScreen(
                         data = doc,
                         isRefreshing = data.isLoading,
                         staleMessage = staleMessage,
                         onRefresh = onRetry,
                         onOpenEvent = onOpenEvent,
-                        onNewEvent = onOpenNewEvent,
+                        onSubtitleChange = onPlanSubtitle,
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    AppTab.TODAY -> if (mensaOpen) {
+                    AppTab.DASHBOARD -> if (mensaOpen) {
                         MensaScreen(
                             state = mensaState,
                             onLoad = onLoadMensa,
@@ -680,27 +907,6 @@ private fun DataContent(
                             onBack = onCloseChat,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    } else if (coachOpen) {
-                        LearningCoachScreen(
-                            data = doc,
-                            isRefreshing = data.isLoading,
-                            staleMessage = staleMessage,
-                            onRefresh = onRetry,
-                            onReviewCard = onReviewCard,
-                            onBack = onCloseCoach,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else if (calendarOpen) {
-                        CalendarScreen(
-                            data = doc,
-                            isRefreshing = data.isLoading,
-                            staleMessage = staleMessage,
-                            onRefresh = onRetry,
-                            onOpenEvent = onOpenEvent,
-                            onOpenTodo = onOpenTodo,
-                            onBack = onCloseCalendar,
-                            modifier = Modifier.fillMaxSize(),
-                        )
                     } else {
                         TodayScreen(
                             data = doc,
@@ -712,16 +918,25 @@ private fun DataContent(
                             onNewTodo = onNewTodo,
                             onOpenEvent = onOpenEvent,
                             onNewEvent = onOpenNewEvent,
-                            onOpenCalendar = onOpenCalendar,
-                            onOpenCoach = onOpenCoach,
                             onOpenChat = onOpenChat,
                             onOpenMensa = onOpenMensa,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
 
-                    AppTab.MODULES -> if (selectedModule != null) {
-                        ModuleDetailScreen(
+                    AppTab.KALENDER -> CalendarScreen(
+                        data = doc,
+                        isRefreshing = data.isLoading,
+                        staleMessage = staleMessage,
+                        onRefresh = onRetry,
+                        onOpenEvent = onOpenEvent,
+                        onOpenTodo = onOpenTodo,
+                        onMonthLabelChange = onCalendarSubtitle,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    AppTab.LERNCOACH -> when {
+                        selectedModule != null -> ModuleDetailScreen(
                             moduleName = selectedModule,
                             data = doc,
                             isRefreshing = data.isLoading,
@@ -741,8 +956,8 @@ private fun DataContent(
                             onBack = onBackFromModule,
                             modifier = Modifier.fillMaxSize(),
                         )
-                    } else {
-                        ModulesScreen(
+
+                        modulesOpen -> ModulesScreen(
                             data = doc,
                             isRefreshing = data.isLoading,
                             staleMessage = staleMessage,
@@ -750,11 +965,20 @@ private fun DataContent(
                             onOpenModule = onOpenModule,
                             onAddModule = onOpenNewModule,
                             onSaveGradeGoal = onSaveGradeGoal,
+                            onBack = onCloseModules,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        else -> LearningCoachScreen(
+                            data = doc,
+                            isRefreshing = data.isLoading,
+                            staleMessage = staleMessage,
+                            onRefresh = onRetry,
+                            onReviewCard = onReviewCard,
+                            onOpenModules = onOpenModules,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-
-                    AppTab.SETTINGS -> Unit
                 }
             }
         }

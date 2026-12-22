@@ -340,21 +340,130 @@ class WeekLogicTest {
     }
 
     @Test
-    fun gridHeightAndPositionsScaleWithDensity() {
+    fun gridHeightAndPositionsScaleWithHourHeight() {
         val range = GridRange(7 * 60, 20 * 60)
 
-        assertEquals(780f, WeekLogic.gridHeightDp(range, 60), 0.001f)
-        assertEquals(624f, WeekLogic.gridHeightDp(range, 48), 0.001f)
-        assertEquals(1092f, WeekLogic.gridHeightDp(range, 84), 0.001f)
+        assertEquals(780f, WeekLogic.gridHeightDp(range, 60f), 0.001f)
+        assertEquals(624f, WeekLogic.gridHeightDp(range, 48f), 0.001f)
+        assertEquals(1092f, WeekLogic.gridHeightDp(range, 84f), 0.001f)
 
-        assertEquals(0f, WeekLogic.yDp(7 * 60, range, 60), 0.001f)
-        assertEquals(60f, WeekLogic.yDp(8 * 60, range, 60), 0.001f)
-        assertEquals(48f, WeekLogic.yDp(8 * 60, range, 48), 0.001f)
-        assertEquals(84f, WeekLogic.yDp(8 * 60, range, 84), 0.001f)
-        assertEquals(30f, WeekLogic.yDp(7 * 60 + 30, range, 60), 0.001f)
+        assertEquals(0f, WeekLogic.yDp(7 * 60, range, 60f), 0.001f)
+        assertEquals(60f, WeekLogic.yDp(8 * 60, range, 60f), 0.001f)
+        assertEquals(48f, WeekLogic.yDp(8 * 60, range, 48f), 0.001f)
+        assertEquals(84f, WeekLogic.yDp(8 * 60, range, 84f), 0.001f)
+        assertEquals(30f, WeekLogic.yDp(7 * 60 + 30, range, 60f), 0.001f)
+    }
 
-        assertEquals(52f, WeekLogic.minEventHeightDp(60), 0.001f)
-        assertEquals(41.6f, WeekLogic.minEventHeightDp(48), 0.001f)
-        assertEquals(72.8f, WeekLogic.minEventHeightDp(84), 0.001f)
+    @Test
+    fun zoomIsClampedBetweenOneAndTwoAndRoundedToHundredths() {
+        assertEquals(1f, WeekLogic.clampZoom(0.4f), 0.0001f)
+        assertEquals(1f, WeekLogic.clampZoom(1f), 0.0001f)
+        assertEquals(1.23f, WeekLogic.clampZoom(1.234f), 0.0001f)
+        assertEquals(1.5f, WeekLogic.clampZoom(1.5f), 0.0001f)
+        assertEquals(2f, WeekLogic.clampZoom(2.6f), 0.0001f)
+        assertEquals(1f, WeekLogic.clampZoom(Float.NaN), 0.0001f)
+    }
+
+    @Test
+    fun hourHeightFillsTheAvailableHeightAndScalesWithZoomLikeWeb() {
+        val range = GridRange(7 * 60, 20 * 60)
+
+        // 13 Stunden im sichtbaren Bereich: 480 dp -> 36 dp je Stunde (abgerundet, wie planHourPx)
+        assertEquals(36f, WeekLogic.baseHourHeightDp(480f, range), 0.001f)
+        assertEquals(36f, WeekLogic.hourHeightDp(480f, range, 1f), 0.001f)
+        assertEquals(54f, WeekLogic.hourHeightDp(480f, range, 1.5f), 0.001f)
+        assertEquals(72f, WeekLogic.hourHeightDp(480f, range, 2f), 0.001f)
+        // Zoom unter 1 und über 2 wird begrenzt
+        assertEquals(36f, WeekLogic.hourHeightDp(480f, range, 0.5f), 0.001f)
+        assertEquals(72f, WeekLogic.hourHeightDp(480f, range, 3f), 0.001f)
+        // sehr kleiner Bereich: mindestens 20 dp je Stunde
+        assertEquals(20f, WeekLogic.baseHourHeightDp(100f, range), 0.001f)
+        // 60 dp je Stunde bei 780 dp Höhe
+        assertEquals(60f, WeekLogic.baseHourHeightDp(780f, range), 0.001f)
+    }
+
+    @Test
+    fun eventHeightMatchesWebFormula() {
+        val range = GridRange(7 * 60, 20 * 60)
+
+        // 90 Minuten bei 60 dp je Stunde = 90 dp, minus 2 dp Abstand
+        assertEquals(88f, WeekLogic.eventHeightDp(8 * 60, 9 * 60 + 30, range, 60f), 0.001f)
+        // kurze Termine: mindestens 26 dp, minus 2 dp
+        assertEquals(24f, WeekLogic.eventHeightDp(8 * 60, 8 * 60 + 15, range, 60f), 0.001f)
+        assertEquals(24f, WeekLogic.eventHeightDp(8 * 60, 8 * 60 + 5, range, 30f), 0.001f)
+        // doppelte Stundenhöhe durch Zoom verdoppelt die Dauer
+        assertEquals(178f, WeekLogic.eventHeightDp(8 * 60, 9 * 60 + 30, range, 120f), 0.001f)
+    }
+
+    @Test
+    fun nowLinePositionUsesMinuteOfDayNotOffset() {
+        val range = GridRange(7 * 60, 20 * 60)
+        val hour = 60f
+        val now = 10 * 60 + 30
+        val offset = WeekLogic.nowLineOffset(range, now, true)
+        assertEquals(210, offset)
+        // yDp erwartet Minuten seit Mitternacht; Offset + Rasterbeginn ergibt die richtige Höhe
+        assertEquals(210f, WeekLogic.yDp(range.startMin + (offset ?: 0), range, hour), 0.001f)
+        assertEquals(105f, WeekLogic.yDp(range.startMin + (offset ?: 0), range, 30f), 0.001f)
+    }
+
+    @Test
+    fun topbarSubtitleMatchesWebFormat() {
+        val today = millis(2026, 12, 22)
+        val week = WeekLogic.weekInfo(today, 0, utc)
+        val day = WeekLogic.dayInfo(today, 0, utc)
+
+        assertEquals("KW 52 · 21.12. – 27.12.", WeekLogic.weekTopbarSub(week))
+        assertEquals("KW 52 · 22.12.", WeekLogic.dayTopbarSub(day))
+        assertEquals("21.12.", WeekLogic.formatShortDate(week.days.first()))
+
+        val nextWeek = WeekLogic.weekInfo(today, 1, utc)
+        assertEquals("KW 53 · 28.12. – 03.01.", WeekLogic.weekTopbarSub(nextWeek))
+    }
+
+    @Test
+    fun weekdayTapOpensDayAndDayHeadGoesBackToItsWeek() {
+        // heute = Dienstag (Index 1)
+        val todayWeekday = 1
+        assertEquals(0, WeekLogic.dayOffsetForWeekTap(0, 1, todayWeekday))
+        assertEquals(-1, WeekLogic.dayOffsetForWeekTap(0, 0, todayWeekday))
+        assertEquals(5, WeekLogic.dayOffsetForWeekTap(0, 6, todayWeekday))
+        assertEquals(6, WeekLogic.dayOffsetForWeekTap(1, 0, todayWeekday))
+        assertEquals(-2, WeekLogic.dayOffsetForWeekTap(-1, 6, todayWeekday))
+
+        assertEquals(0, WeekLogic.weekOffsetForDayOffset(0, todayWeekday))
+        assertEquals(0, WeekLogic.weekOffsetForDayOffset(-1, todayWeekday))
+        assertEquals(0, WeekLogic.weekOffsetForDayOffset(5, todayWeekday))
+        assertEquals(1, WeekLogic.weekOffsetForDayOffset(6, todayWeekday))
+        assertEquals(-1, WeekLogic.weekOffsetForDayOffset(-2, todayWeekday))
+        assertEquals(-1, WeekLogic.weekOffsetForDayOffset(-7, todayWeekday))
+
+        // Jeder Tag jeder Woche führt beim Tippen auf den Tag und zurück in dieselbe Woche
+        for (weekOffset in -3..3) {
+            for (weekday in 0..6) {
+                val dayOffset = WeekLogic.dayOffsetForWeekTap(weekOffset, weekday, todayWeekday)
+                assertEquals(weekOffset, WeekLogic.weekOffsetForDayOffset(dayOffset, todayWeekday))
+            }
+        }
+    }
+
+    @Test
+    fun eventDozentComesFromFieldOrDescriptionLikeWeb() {
+        val range = GridRange(8 * 60, 18 * 60)
+        val positioned = WeekLogic.layoutDay(
+            listOf(
+                Event(id = "own", name = "Mathe", date = "2026-12-22", start = 8 * 60, end = 9 * 60, dozent = "  Prof. Müller "),
+                Event(id = "desc", name = "Mathe", date = "2026-12-22", start = 9 * 60, end = 10 * 60, desc = "Art: Vorlesung\nDozent: Dr. Weber"),
+                Event(id = "empty", name = "Mathe", date = "2026-12-22", start = 10 * 60, end = 11 * 60, dozent = "  ", desc = "Dozent: Fallback"),
+                Event(id = "none", name = "Mathe", date = "2026-12-22", start = 11 * 60, end = 12 * 60),
+            ),
+            emptyMap(),
+            range,
+        ).associateBy { it.id }
+
+        assertEquals("Prof. Müller", positioned.getValue("own").dozent)
+        assertEquals("Dr. Weber", positioned.getValue("desc").dozent)
+        assertNull(positioned.getValue("empty").dozent)
+        assertNull(positioned.getValue("none").dozent)
     }
 }

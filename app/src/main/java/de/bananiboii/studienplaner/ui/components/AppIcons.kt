@@ -14,15 +14,20 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS, CALENDAR, COACH, CHAT, MENSA, EDIT, DELETE }
+enum class AppIcon {
+    TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS,
+    CALENDAR, COACH, CHAT, MENSA, EDIT, DELETE,
+    DASHBOARD, STUNDENPLAN, SPARK, GEAR, SWAP, LOGOUT, LAYOUT,
+}
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
 @Composable
-fun AppIconView(icon: AppIcon, modifier: Modifier = Modifier) {
+fun AppIconView(icon: AppIcon, modifier: Modifier = Modifier, size: Dp = 24.dp) {
     val tint = LocalContentColor.current
-    Canvas(modifier = modifier.size(24.dp)) {
+    Canvas(modifier = modifier.size(size)) {
         drawIcon(icon, tint)
     }
 }
@@ -54,19 +59,75 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
         AppIcon.CALENDAR -> {
             drawRoundRect(
                 color = tint,
-                topLeft = p(4f, 6f),
-                size = Size(16f * u, 14f * u),
-                cornerRadius = CornerRadius(2.5f * u, 2.5f * u),
+                topLeft = p(3f, 4f),
+                size = Size(18f * u, 17f * u),
+                cornerRadius = CornerRadius(2f * u, 2f * u),
                 style = stroke,
             )
-            drawLine(tint, p(8f, 4f), p(8f, 7f), stroke.width, StrokeCap.Round)
-            drawLine(tint, p(16f, 4f), p(16f, 7f), stroke.width, StrokeCap.Round)
-            drawLine(tint, p(4f, 10.5f), p(20f, 10.5f), stroke.width, StrokeCap.Round)
-            drawCircle(tint, radius = 1.1f * u, center = p(8.5f, 14f))
-            drawCircle(tint, radius = 1.1f * u, center = p(12f, 14f))
-            drawCircle(tint, radius = 1.1f * u, center = p(15.5f, 14f))
-            drawCircle(tint, radius = 1.1f * u, center = p(8.5f, 17f))
-            drawCircle(tint, radius = 1.1f * u, center = p(12f, 17f))
+            drawLine(tint, p(16f, 2f), p(16f, 6f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(8f, 2f), p(8f, 6f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(3f, 10f), p(21f, 10f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.DASHBOARD, AppIcon.LAYOUT -> {
+            val r = CornerRadius(1.5f * u, 1.5f * u)
+            drawRoundRect(color = tint, topLeft = p(3f, 3f), size = Size(7f * u, 7f * u), cornerRadius = r, style = stroke)
+            drawRoundRect(color = tint, topLeft = p(14f, 3f), size = Size(7f * u, 7f * u), cornerRadius = r, style = stroke)
+            drawRoundRect(color = tint, topLeft = p(3f, 14f), size = Size(7f * u, 7f * u), cornerRadius = r, style = stroke)
+            drawRoundRect(color = tint, topLeft = p(14f, 14f), size = Size(7f * u, 7f * u), cornerRadius = r, style = stroke)
+        }
+
+        AppIcon.STUNDENPLAN -> {
+            drawCircle(color = tint, radius = 9f * u, center = p(12f, 12f), style = stroke)
+            drawLine(tint, p(12f, 7f), p(12f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 12f), p(15f, 14f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.SPARK -> {
+            val spark = Path().apply {
+                moveTo(12f * u, 3f * u)
+                lineTo(13.8f * u, 8.2f * u)
+                lineTo(19f * u, 10f * u)
+                lineTo(13.8f * u, 11.8f * u)
+                lineTo(12f * u, 17f * u)
+                lineTo(10.2f * u, 11.8f * u)
+                lineTo(5f * u, 10f * u)
+                lineTo(10.2f * u, 8.2f * u)
+                close()
+            }
+            drawPath(spark, tint, style = stroke)
+        }
+
+        AppIcon.GEAR -> {
+            drawCircle(color = tint, radius = 3f * u, center = p(12f, 12f), style = stroke)
+            drawLine(tint, p(12f, 2f), p(12f, 5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 19f), p(12f, 22f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(2f, 12f), p(5f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(19f, 12f), p(22f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4.9f, 4.9f), p(7f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(17f, 17f), p(19.1f, 19.1f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4.9f, 19.1f), p(7f, 17f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(17f, 7f), p(19.1f, 4.9f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.SWAP -> {
+            drawLine(tint, p(7f, 4f), p(3f, 8f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(3f, 8f), p(7f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(3f, 8f), p(17f, 8f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(17f, 20f), p(21f, 16f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(21f, 16f), p(17f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(21f, 16f), p(7f, 16f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.LOGOUT -> {
+            drawLine(tint, p(9f, 21f), p(5f, 21f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(5f, 21f), p(3f, 19f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(3f, 19f), p(3f, 5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(3f, 5f), p(5f, 3f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(5f, 3f), p(9f, 3f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(16f, 17f), p(21f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(21f, 12f), p(16f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(21f, 12f), p(9f, 12f), stroke.width, StrokeCap.Round)
         }
 
         AppIcon.COACH -> {

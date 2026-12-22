@@ -6,6 +6,9 @@ import de.bananiboii.studienplaner.data.UserData
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.round
 
 data class GridRange(val startMin: Int, val endMin: Int)
 
@@ -40,6 +43,7 @@ data class PositionedEvent(
     val lane: Int,
     val lanes: Int,
     val cancelled: Boolean,
+    val dozent: String? = null,
 )
 
 data class DaySchedule(
@@ -75,8 +79,8 @@ object WeekLogic {
     const val DEFAULT_END_MIN = 20 * 60
     const val FALLBACK_COLOR = 0xFF64748BL
 
-    /** Kürzeste Höhe eines Termins in „Minuten“ Anteil (wie bisher 52), mit der Dichte skaliert. */
-    const val MIN_EVENT_MINUTES = 52
+    /** Kleinste Höhe eines Termins in dp wie im Web (`max(26px, Dauer) - 2px`). */
+    const val MIN_EVENT_HEIGHT_DP = 26f
     val WEEKDAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     val WEEKDAY_LONG = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
 
@@ -165,6 +169,29 @@ object WeekLogic {
     /** Datum eines Tages als `TT.MM.JJJJ`. */
     fun formatDayDate(day: WeekDayInfo): String =
         String.format(Locale.US, "%02d.%02d.%04d", day.dayOfMonth, day.month, day.year)
+
+    /** Kurzes Datum `TT.MM.` wie `fmtD` der Web-App. */
+    fun formatShortDate(day: WeekDayInfo): String =
+        String.format(Locale.US, "%02d.%02d.", day.dayOfMonth, day.month)
+
+    /** Untertitel der Kopfzeile in der Wochenansicht: `KW 52 · 21.12. – 27.12.` (wie `topbarSub` im Web). */
+    fun weekTopbarSub(info: WeekInfo): String =
+        "KW ${info.weekNumber} · ${formatShortDate(info.days.first())} – ${formatShortDate(info.days.last())}"
+
+    /** Untertitel der Kopfzeile in der Tagesansicht: `KW 52 · 22.12.` (wie `topbarSub` im Web). */
+    fun dayTopbarSub(info: DayInfo): String =
+        "KW ${info.weekNumber} · ${formatShortDate(info.day)}"
+
+    /**
+     * Tagesversatz (relativ zu heute) für den Tipp auf den Wochentag [weekdayIndex] in der Woche
+     * [weekOffset], z. B. Mittwoch in der aktuellen Woche bei heute = Dienstag → 1.
+     */
+    fun dayOffsetForWeekTap(weekOffset: Int, weekdayIndex: Int, todayWeekdayIndex: Int): Int =
+        weekOffset * 7 + weekdayIndex - todayWeekdayIndex
+
+    /** Wochenversatz für den umgekehrten Weg: Tipp auf den Tageskopf führt zur Woche dieses Tages. */
+    fun weekOffsetForDayOffset(dayOffset: Int, todayWeekdayIndex: Int): Int =
+        Math.floorDiv(dayOffset + todayWeekdayIndex, 7)
 
     /** Überschrift der Tagesansicht, z. B. `Dienstag, 22.12.`. */
     fun formatDayTitle(day: WeekDayInfo): String =
@@ -323,6 +350,7 @@ object WeekLogic {
                         lane = lanesFor[idx],
                         lanes = laneCount,
                         cancelled = event.cancelled == true,
+                        dozent = eventDozent(event),
                     ),
                 )
             }
@@ -330,16 +358,48 @@ object WeekLogic {
         return result
     }
 
-    /** Höhe des Rasters in dp bei der gewählten Stundenhöhe (z. B. 48, 60 oder 84 dp pro Stunde). */
-    fun gridHeightDp(range: GridRange, hourHeightDp: Int): Float =
+    /** Dozent eines Termins wie `dozentOf` der Web-App: eigene Eingabe, sonst aus der Beschreibung. */
+    private fun eventDozent(event: Event): String? {
+        val own = event.dozent
+        if (own != null) return own.trim().takeIf { it.isNotEmpty() }
+        val desc = event.desc ?: return null
+        desc.split(Regex("\\r?\\n|\\\\n")).forEach { line ->
+            val index = line.indexOf(':')
+            if (index > 0 && line.substring(0, index).trim().equals("Dozent", ignoreCase = true)) {
+                return line.substring(index + 1).trim().takeIf { it.isNotEmpty() }
+            }
+        }
+        return null
+    }
+
+    /** Zoom des Rasters wie `zoomY` der Web-App: 1.0 bis 2.0, gerundet auf 0.01. */
+    fun clampZoom(z: Float): Float {
+        if (!z.isFinite()) return 1f
+        return round(minOf(2f, maxOf(1f, z)) * 100f) / 100f
+    }
+
+    /** Grund-Stundenhöhe in dp: sichtbare Höhe auf die Stunden verteilt, mindestens 20 dp (wie `planHourPx` im Web). */
+    fun baseHourHeightDp(availableDp: Float, range: GridRange): Float {
+        val hours = (range.endMin - range.startMin) / 60f
+        val base = floor(availableDp.coerceAtLeast(0f) / max(1f, hours))
+        return max(20f, base)
+    }
+
+    /** Stundenhöhe in dp bei Zoom [zoom] (1.0–2.0): Grundhöhe mal Zoom, wie `planHourPx(z)` im Web. */
+    fun hourHeightDp(availableDp: Float, range: GridRange, zoom: Float): Float =
+        baseHourHeightDp(availableDp, range) * clampZoom(zoom)
+
+    /** Höhe des Rasters in dp bei der gewählten Stundenhöhe. */
+    fun gridHeightDp(range: GridRange, hourHeightDp: Float): Float =
         (range.endMin - range.startMin).coerceAtLeast(0) / 60f * hourHeightDp
 
     /** Senkrechte Position in dp ab Rasterbeginn für eine Uhrzeit in Minuten seit Mitternacht. */
-    fun yDp(minute: Int, range: GridRange, hourHeightDp: Int): Float =
+    fun yDp(minute: Int, range: GridRange, hourHeightDp: Float): Float =
         (minute - range.startMin) / 60f * hourHeightDp
 
-    /** Mindesthöhe eines Termins in dp, damit kurze Termine lesbar bleiben (mit der Dichte skaliert). */
-    fun minEventHeightDp(hourHeightDp: Int): Float = hourHeightDp * MIN_EVENT_MINUTES / 60f
+    /** Höhe eines Termins in dp: Dauer, mindestens 26 dp, minus 2 dp Abstand (wie `.ev` im Web). */
+    fun eventHeightDp(startMin: Int, endMin: Int, range: GridRange, hourHeightDp: Float): Float =
+        maxOf(MIN_EVENT_HEIGHT_DP, yDp(endMin, range, hourHeightDp) - yDp(startMin, range, hourHeightDp)) - 2f
 
     fun scheduleForWeek(
         data: UserData,

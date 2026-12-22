@@ -47,7 +47,6 @@ import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
-import de.bananiboii.studienplaner.ui.components.TopLevelHeader
 import de.bananiboii.studienplaner.ui.theme.AppColors
 import java.util.TimeZone
 
@@ -62,8 +61,6 @@ fun TodayScreen(
     onNewTodo: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onNewEvent: () -> Unit,
-    onOpenCalendar: () -> Unit,
-    onOpenCoach: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenMensa: () -> Unit,
     modifier: Modifier = Modifier,
@@ -73,44 +70,33 @@ fun TodayScreen(
     val overview = remember(data, nowMillis, timeZone) {
         TodayLogic.overview(data, nowMillis, timeZone)
     }
-    val calendarLabel = stringResource(R.string.calendar_open)
-    val coachLabel = stringResource(R.string.coach_open)
     val chatLabel = stringResource(R.string.chat_open)
     val mensaLabel = stringResource(R.string.mensa_open)
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopLevelHeader(
-            kicker = stringResource(R.string.today_title),
-            title = overview.dateLabel,
-            actions = {
-                IconButton(
-                    onClick = onOpenCoach,
-                    modifier = Modifier.semantics { contentDescription = coachLabel },
-                ) {
-                    AppIconView(AppIcon.COACH)
-                }
-                IconButton(
-                    onClick = onOpenChat,
-                    modifier = Modifier.semantics { contentDescription = chatLabel },
-                ) {
-                    AppIconView(AppIcon.CHAT)
-                }
-                IconButton(
-                    onClick = onOpenMensa,
-                    modifier = Modifier.semantics { contentDescription = mensaLabel },
-                ) {
-                    AppIconView(AppIcon.MENSA)
-                }
-                IconButton(
-                    onClick = onOpenCalendar,
-                    modifier = Modifier.semantics { contentDescription = calendarLabel },
-                ) {
-                    AppIconView(AppIcon.CALENDAR)
-                }
-                AddIconButton(onAdd = onNewEvent)
-                RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
-            },
-        )
+        // Kopf oben wie im Web: Titel und Datum stehen in der Kopfzeile, hier bleiben die Aktionen.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = AppSpacing.screenHorizontal, end = 8.dp, top = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onOpenChat,
+                modifier = Modifier.semantics { contentDescription = chatLabel },
+            ) {
+                AppIconView(AppIcon.CHAT)
+            }
+            IconButton(
+                onClick = onOpenMensa,
+                modifier = Modifier.semantics { contentDescription = mensaLabel },
+            ) {
+                AppIconView(AppIcon.MENSA)
+            }
+            AddIconButton(onAdd = onNewEvent)
+            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
+        }
 
         StaleDataBanner(
             staleMessage = staleMessage,

@@ -56,4 +56,16 @@ object AppColors {
 
     fun border(argb: Long, darkTheme: Boolean): Color =
         accent(argb, darkTheme).copy(alpha = 0.55f)
+
+    /** Schriftfarbe auf einer Modulfarbe wie `textOn` der Web-App: dunkel auf hellen, weiß auf dunklen Farben. */
+    fun textOn(argb: Long): Color {
+        val r = ((argb shr 16) and 0xFF).toFloat()
+        val g = ((argb shr 8) and 0xFF).toFloat()
+        val b = (argb and 0xFF).toFloat()
+        val bright = 0.299f * r + 0.587f * g + 0.114f * b
+        return if (bright > 165f) Color(0xFF0A1414) else Color.White
+    }
+
+    /** Rand einer Terminkarte wie `color-mix(in srgb, ec 55%, #000)` der Web-App. */
+    fun eventBorder(argb: Long): Color = lerp(Color(argb), Color.Black, 0.45f)
 }

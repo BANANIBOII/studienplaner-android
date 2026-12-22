@@ -28,10 +28,11 @@
     <string name="error_sync_conflict">Die Daten wurden gleichzeitig auf einem anderen Gerät geändert. Bitte erneut versuchen.</string>
     <string name="error_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
 
-    <string name="tab_today">Heute</string>
-    <string name="tab_week">Woche</string>
-    <string name="tab_modules">Module</string>
-    <string name="tab_settings">Einstellungen</string>
+    <string name="tab_dashboard">Dashboard</string>
+    <string name="tab_stundenplan">Stundenplan</string>
+    <string name="tab_kalender">Kalender</string>
+    <string name="tab_lerncoach">Lerncoach</string>
+    <string name="topbar_kalender">Kalender &amp; To-Dos</string>
 
     <string name="week_title">Stundenplan</string>
     <string name="week_refresh">Daten aktualisieren</string>
@@ -40,11 +41,6 @@
     <string name="week_current">Aktuelle Woche</string>
     <string name="week_empty">Keine Termine in dieser Woche.</string>
     <string name="week_offline_cached">Offline – angezeigt wird der zuletzt gespeicherte Stand.</string>
-    <string name="week_mode_week">Woche</string>
-    <string name="week_mode_day">Tag</string>
-    <string name="week_density_compact">Kompakt</string>
-    <string name="week_density_normal">Normal</string>
-    <string name="week_density_large">Groß</string>
     <string name="week_day_prev">Vorheriger Tag</string>
     <string name="week_day_next">Nächster Tag</string>
     <string name="week_day_current">Heute</string>
@@ -396,6 +392,20 @@
     <string name="account_sync_stale">Nur Zwischenspeicher – letzter Abgleich nicht möglich</string>
     <string name="account_data_none">Noch keine Daten geladen.</string>
     <string name="action_sign_out">Abmelden</string>
+    <string name="profile_open">Profil und Menü</string>
+    <string name="profile_local">Nur auf diesem Gerät</string>
+    <string name="profile_sync_ok">synchron</string>
+    <string name="profile_sync_busy">synchronisiere …</string>
+    <string name="profile_sync_err">Sync-Fehler</string>
+    <string name="profile_settings">Einstellungen</string>
+    <string name="profile_edit_layout">Layout bearbeiten</string>
+    <string name="profile_switch_bar">Leiste wechseln</string>
+    <string name="profile_sign_out_confirm">Wirklich abmelden? Deine Daten bleiben in der Cloud und sind nach dem Anmelden wieder da.</string>
+    <string name="profile_not_available">Auf Android noch nicht verfügbar.</string>
+    <string name="confirm_title">Bitte bestätigen</string>
+    <string name="back_exit_hint">Zum Beenden nochmal zurück tippen</string>
+    <string name="coach_open_modules">Module &amp; Protokolle</string>
+    <string name="modules_page_title">Module &amp; Protokolle</string>
 
     <string name="updates_title">Updates</string>
     <string name="updates_current_version">Laufende Version</string>

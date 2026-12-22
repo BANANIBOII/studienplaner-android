@@ -89,6 +89,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val uiState by appViewModel.uiState.collectAsState()
+    val updateState by appViewModel.updateState.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
     val darkTheme = when (themeMode) {
@@ -127,6 +128,11 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         session = null,
                         onOpenAccount = {},
                         onSignOut = {},
+                        updateState = updateState,
+                        onCheckUpdate = appViewModel::checkForUpdates,
+                        onDownloadUpdate = appViewModel::downloadUpdate,
+                        onInstallUpdate = appViewModel::installUpdate,
+                        onOpenInstallSettings = appViewModel::openInstallPermissionSettings,
                         onBack = { showLoginSettings = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -251,6 +257,11 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             showAccount = false
                                             showTrash = true
                                         },
+                                        updateState = updateState,
+                                        onCheckUpdate = appViewModel::checkForUpdates,
+                                        onDownloadUpdate = appViewModel::downloadUpdate,
+                                        onInstallUpdate = appViewModel::installUpdate,
+                                        onOpenInstallSettings = appViewModel::openInstallPermissionSettings,
                                         onSignOut = {
                                             showAccount = false
                                             showTrash = false

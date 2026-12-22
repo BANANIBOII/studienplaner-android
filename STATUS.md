@@ -24,7 +24,7 @@
 - [x] Öffentliches Update-Repo `BANANIBOII/studienplaner-updates` mit `README.md`, `studienplaner.apk`, `version.json`
 - [x] Deploy-Key mit Schreibrecht nur für das Update-Repo
 - [x] CI: Unit-Tests, signierte Release-APK, Signatur-, versionCode- und SHA-256-Prüfung, Veröffentlichung im Update-Repo, versionCode-Rückschreiben mit `[skip ci]`
-- [x] Update-Prüfung in der App (eigener späterer Schritt)
+- [x] Update-Prüfung in der App (Schritt 11)
 
 ## Schritt 4 – Daten lesen, zusammenführen, schreiben (erledigt)
 - [x] `user_data` vollständig in ein Kotlin-Datenmodell abbilden: `events`, `modules` (Farbe, Archiv, Note, ECTS, Themen, Notizen, Wissenslücken, Links), `todos` (To-Do, Abgabe, Klausur), `cards`, `trash`, `settings`; unbekannte Felder bleiben erhalten
@@ -88,7 +88,7 @@
 - [x] `versionCode` auf 10 erhöht (CI)
 - [ ] Gerätetest: Monatswechsel per Pfeil und Wischen, heute markiert, Markierungspunkte, Tag antippen und Einträge öffnen (Termin und Aufgabe), „Heute“-Knopf, Flugmodus-Hinweis, danach in der Web-App prüfen
 
-## Schritt 10 – Module bearbeiten (aktuell)
+## Schritt 10 – Module bearbeiten (erledigt)
 - [x] Modul anlegen und ändern: Name, Farbe aus der Palette der Web-App, ECTS, Note oder „Noch offen“, Archiv-Schalter
 - [x] Modul-Detailseite bearbeitbar: Notizen als mehrzeiliger Text (neu anlegen und ändern), Themen (hinzufügen, abhaken, löschen), Wissenslücken als Liste (hinzufügen, abhaken, löschen), Links mit Name und Adresse (anlegen, ändern, löschen, antippen zum Öffnen)
 - [x] Durchschnitt und erreichte ECTS über der Modulliste, nur aus vorhandenen Noten berechnet (ECTS-gewichtet, keine Prognosen, kein Notenziel-Rechner)
@@ -98,6 +98,15 @@
 - [x] `versionCode` auf 11 erhöht (CI)
 - [ ] Gerätetest: Modul anlegen/ändern (Name, Farbe, ECTS, Note/„Noch offen“, Archiv), Umbenennen prüfen, Kennzahlen über der Liste, Notizen mehrzeilig bearbeiten und anlegen, Themen und Wissenslücken hinzufügen/abhaken/löschen, Link anlegen/ändern/öffnen/löschen, Modul löschen und im Papierkorb wiederherstellen, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen
 
+## Schritt 11 – Updates (erledigt)
+- [x] `version.json` aus `BANANIBOII/studienplaner-updates` laden, `versionCode` mit der laufenden App vergleichen; beim Start und höchstens einmal pro Tag im Hintergrund
+- [x] Bereich „Updates“ in den Einstellungen: laufende Version, gefundene Version, „Nach Update suchen“, Fortschritt beim Herunterladen
+- [x] Heruntergeladene APK gegen `sha256` aus `version.json` prüfen; erst nach passender Prüfung installieren (auch beim erneuten Öffnen der Installation)
+- [x] Installation über FileProvider; bei fehlender Erlaubnis Hinweis mit Knopf „Unbekannte Apps installieren“ und „Installieren“
+- [x] Fehlerfälle ruhig mit Grund: kein Netz, 404, Serverfehler, ungültige Antwort, Downloadfehler, falsche Prüfsumme (nichts wird installiert)
+- [x] Unit-Tests für Update-Logik (`UpdateLogicTest`)
+- [x] `versionCode` auf 12 erhöht (CI)
+- [ ] Gerätetest: Bereich „Updates“ öffnen (laufende/gefundene Version), „Nach Update suchen“ mit aktueller Version, Update herunterladen mit Fortschritt, Installation mit und ohne Erlaubnis für unbekannte Apps (Hinweis + Knopf), Flugmodus und 404/falsche Prüfsumme (Grund sichtbar, keine Installation), danach App neu starten und versionCode prüfen
+
 ## Später
 - Weitere Bildschirme (z. B. Karten), KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
-- Update-Prüfung in der App

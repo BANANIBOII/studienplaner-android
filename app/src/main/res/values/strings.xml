@@ -210,4 +210,29 @@
     <string name="account_sync_stale">Nur Zwischenspeicher – letzter Abgleich nicht möglich</string>
     <string name="account_data_none">Noch keine Daten geladen.</string>
     <string name="action_sign_out">Abmelden</string>
+
+    <string name="updates_title">Updates</string>
+    <string name="updates_current_version">Laufende Version</string>
+    <string name="updates_found_version">Gefundene Version</string>
+    <string name="updates_none_found">–</string>
+    <string name="updates_checking">Wird gesucht …</string>
+    <string name="updates_idle">Noch nicht geprüft.</string>
+    <string name="updates_up_to_date">Die App ist aktuell.</string>
+    <string name="updates_available">Neues Update verfügbar.</string>
+    <string name="updates_check">Nach Update suchen</string>
+    <string name="updates_download">Update herunterladen</string>
+    <string name="updates_download_again">Erneut herunterladen</string>
+    <string name="updates_downloading">Update wird geladen …</string>
+    <string name="updates_download_progress">%1$d %%</string>
+    <string name="updates_ready">Update geprüft. Installation wurde geöffnet.</string>
+    <string name="updates_install">Installieren</string>
+    <string name="updates_permission_needed">Der Studienplaner darf noch keine unbekannten Apps installieren. Erlaube es in den Einstellungen und tippe danach auf „Installieren“.</string>
+    <string name="updates_open_permission">Unbekannte Apps installieren</string>
+    <string name="updates_error_no_network">Keine Verbindung. Bitte prüfe dein Netz und versuche es erneut.</string>
+    <string name="updates_error_not_found">Update-Datei nicht gefunden (404).</string>
+    <string name="updates_error_server">Update-Server nicht erreichbar. Bitte versuche es später erneut.</string>
+    <string name="updates_error_invalid">Update-Antwort konnte nicht gelesen werden.</string>
+    <string name="updates_error_download">Download fehlgeschlagen. Bitte versuche es erneut.</string>
+    <string name="updates_error_checksum">Prüfsumme stimmt nicht. Die Datei wird nicht installiert.</string>
+    <string name="updates_error_install">Installation konnte nicht geöffnet werden.</string>
 </resources>

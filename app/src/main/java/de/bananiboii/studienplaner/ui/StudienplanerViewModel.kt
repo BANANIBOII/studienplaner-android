@@ -3,6 +3,7 @@ package de.bananiboii.studienplaner.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import de.bananiboii.studienplaner.BuildConfig
 import de.bananiboii.studienplaner.data.AuthException
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthRepository
@@ -16,15 +17,26 @@ import de.bananiboii.studienplaner.data.SupabaseAuthApi
 import de.bananiboii.studienplaner.data.SupabaseConfig
 import de.bananiboii.studienplaner.data.SupabaseUserDataApi
 import de.bananiboii.studienplaner.data.Todo
+import de.bananiboii.studienplaner.data.UpdateError
+import de.bananiboii.studienplaner.data.UpdateFetchResult
+import de.bananiboii.studienplaner.data.UpdateInstaller
+import de.bananiboii.studienplaner.data.UpdateLogic
+import de.bananiboii.studienplaner.data.UpdatePhase
+import de.bananiboii.studienplaner.data.UpdatePreferenceStore
+import de.bananiboii.studienplaner.data.UpdateRepository
+import de.bananiboii.studienplaner.data.UpdateInfo
+import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DataUiState(
     val doc: UserData? = null,
@@ -62,8 +74,15 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         localStore = SharedPreferencesUserDataStore(application),
     )
 
+    private val updateRepository = UpdateRepository()
+    private val updatePreferences = UpdatePreferenceStore(application)
+    private val updateInstaller = UpdateInstaller(application)
+
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    private val _updateState = MutableStateFlow(UpdateUiState())
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -81,6 +100,14 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             }
             if (session != null) {
                 loadData(session, force = false)
+            }
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            if (_updateState.value.phase == UpdatePhase.Idle &&
+                UpdateLogic.isCheckDue(updatePreferences.lastCheckMillis(), now)
+            ) {
+                checkForUpdatesInternal()
             }
         }
     }
@@ -292,6 +319,129 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     fun deleteModuleLink(moduleName: String, linkId: String) {
         applyLocalEdit { doc, now -> UserDataEdits.deleteModuleLink(doc, moduleName, linkId, now) }
     }
+
+    /** Manuelle Update-Suche aus den Einstellungen. */
+    fun checkForUpdates() {
+        val phase = _updateState.value.phase
+        if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading) return
+        viewModelScope.launch {
+            checkForUpdatesInternal()
+        }
+    }
+
+    /** Lädt die angebotene APK herunter, prüft die SHA-256-Summe und öffnet danach die Installation. */
+    fun downloadUpdate() {
+        val info = when (val phase = _updateState.value.phase) {
+            is UpdatePhase.Available -> phase.info
+            is UpdatePhase.Failed -> phase.info
+            else -> null
+        } ?: return
+        if (_updateState.value.phase is UpdatePhase.Downloading) return
+        viewModelScope.launch {
+            _updateState.update { current ->
+                if (current.phase is UpdatePhase.Available || current.phase is UpdatePhase.Failed) {
+                    current.copy(phase = UpdatePhase.Downloading(info, 0f))
+                } else {
+                    current
+                }
+            }
+            val error = updateRepository.downloadAndVerify(info, updateFile()) { progress ->
+                _updateState.update { current ->
+                    val downloading = current.phase as? UpdatePhase.Downloading
+                    if (downloading != null && downloading.info == info) {
+                        current.copy(phase = UpdatePhase.Downloading(info, progress))
+                    } else {
+                        current
+                    }
+                }
+            }
+            if (error != null) {
+                _updateState.update { current ->
+                    val downloading = current.phase as? UpdatePhase.Downloading
+                    if (downloading != null && downloading.info == info) {
+                        current.copy(phase = UpdatePhase.Failed(error, info))
+                    } else {
+                        current
+                    }
+                }
+                return@launch
+            }
+            openInstaller(info, alreadyVerified = true)
+        }
+    }
+
+    /** Öffnet die Installation einer bereits geprüften APK erneut (z. B. nach Erteilung der Erlaubnis). */
+    fun installUpdate() {
+        val info = when (val phase = _updateState.value.phase) {
+            is UpdatePhase.ReadyToInstall -> phase.info
+            is UpdatePhase.PermissionRequired -> phase.info
+            else -> null
+        } ?: return
+        openInstaller(info, alreadyVerified = false)
+    }
+
+    /** Öffnet die Android-Einstellungen für „Unbekannte Apps installieren“. */
+    fun openInstallPermissionSettings() {
+        updateInstaller.openUnknownSourcesSettings()
+    }
+
+    private suspend fun checkForUpdatesInternal() {
+        _updateState.update { it.copy(phase = UpdatePhase.Checking) }
+        val result = updateRepository.fetchLatest()
+        updatePreferences.markChecked(System.currentTimeMillis())
+        val phase = when (result) {
+            is UpdateFetchResult.Found -> {
+                if (UpdateLogic.isUpdateAvailable(BuildConfig.VERSION_CODE, result.info)) {
+                    UpdatePhase.Available(result.info)
+                } else {
+                    UpdatePhase.UpToDate(result.info)
+                }
+            }
+            is UpdateFetchResult.Failed -> UpdatePhase.Failed(result.error)
+        }
+        _updateState.update { it.copy(phase = phase) }
+    }
+
+    private fun openInstaller(info: UpdateInfo, alreadyVerified: Boolean) {
+        viewModelScope.launch {
+            val file = updateFile()
+            if (!alreadyVerified) {
+                val verified = withContext(Dispatchers.IO) {
+                    file.isFile && runCatching {
+                        file.inputStream().use { UpdateLogic.sha256Hex(it) }
+                    }.getOrNull()?.let { UpdateLogic.checksumMatches(info.sha256, it) } == true
+                }
+                if (!verified) {
+                    val existed = file.exists()
+                    withContext(Dispatchers.IO) { file.delete() }
+                    _updateState.update {
+                        it.copy(
+                            phase = if (existed) {
+                                UpdatePhase.Failed(UpdateError.CHECKSUM_MISMATCH, info)
+                            } else {
+                                UpdatePhase.Available(info)
+                            },
+                        )
+                    }
+                    return@launch
+                }
+            }
+            if (!updateInstaller.canInstallPackages()) {
+                _updateState.update { it.copy(phase = UpdatePhase.PermissionRequired(info)) }
+                return@launch
+            }
+            if (updateInstaller.install(file)) {
+                _updateState.update { it.copy(phase = UpdatePhase.ReadyToInstall(info)) }
+            } else {
+                _updateState.update { it.copy(phase = UpdatePhase.Failed(UpdateError.INSTALL_FAILED, info)) }
+            }
+        }
+    }
+
+    private fun updateFile() = java.io.File(
+        java.io.File(getApplication<Application>().cacheDir, "updates"),
+        "studienplaner-update.apk",
+    )
 
     private fun applyLocalEdit(transform: (UserData, Long) -> UserData) {
         val session = _uiState.value.session ?: return

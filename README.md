@@ -10,7 +10,7 @@ Native Android-App für den Studienplaner. Kotlin, Jetpack Compose, Material 3 (
 
 Schritt 2: Anmeldung über Supabase Auth mit demselben Konto wie die Web-App. Die Sitzung wird verschlüsselt gespeichert (Android Keystore, AES-GCM); die Einstellungen enthalten Theme-Auswahl und Abmelden. Die App nutzt nur die öffentlichen Werte aus `config.js` der Web-App: Supabase-URL und Anon-Key.
 
-Schritt 3: Signierte APK. Die CI baut bei jedem Push auf `main` eine signierte Release-APK, zählt `versionCode` in `version.properties` hoch, prüft Signatur und SHA-256 und veröffentlicht `studienplaner.apk` und `version.json` im öffentlichen Repo `BANANIBOII/studienplaner-updates`. Die App prüft Updates noch nicht selbst; das kommt in einem späteren Schritt.
+Schritt 3: Signierte APK. Die CI baut bei jedem Push auf `main` eine signierte Release-APK, zählt `versionCode` in `version.properties` hoch, prüft Signatur und SHA-256 und veröffentlicht `studienplaner.apk` und `version.json` im öffentlichen Repo `BANANIBOII/studienplaner-updates`. Die App prüft Updates seit Schritt 11 selbst.
 
 Schritt 4: Daten lesen, zusammenführen, schreiben. Die App liest `user_data` in ein Kotlin-Datenmodell (feldgleich zum JSON der Web-App), führt lokal und Cloud über einen gemeinsamen Stand zusammen, speichert lokal zwischen (offline lesbar) und schreibt mit `updated_at`-Prüfung zurück. Auf der Platzhalterseite gibt es dafür einen schlichten Funktionstest. Bildschirme folgen später.
 
@@ -25,6 +25,8 @@ Schritt 8: Aufräumen und Aufgaben anlegen. In „Heute“ lassen sich Aufgaben 
 Schritt 9: Kalender. Die Monatsansicht im Material-You-Stil zeigt Wochentage und Tage des Monats, wechselt den Monat per Pfeil und Wischen und markiert heute. Tage mit Einträgen tragen kleine Markierungspunkte je Art (Termin, To-Do, Abgabe, Klausur) in eigener Farbe. Ein Tag antippen zeigt die Einträge des Tages unter dem Kalender, mit Uhrzeit falls vorhanden; Antippen eines Eintrags öffnet den vorhandenen Termin- oder Aufgaben-Editor. Der Knopf „Heute“ springt zum aktuellen Tag. Der Kalender ist über das Kalender-Symbol in „Heute“ erreichbar; die untere Leiste bleibt bei vier Reitern. Nur Monatsansicht, keine Wochen- oder Jahresansicht, keine Gestaltung der Web-Looks.
 
 Schritt 10: Module bearbeiten. Module lassen sich neu anlegen und ändern: Name, Farbe aus der Palette der Web-App, ECTS, Note oder „Noch offen“ und Archiv-Schalter. Die Modulliste zeigt über den Modulen Durchschnitt und erreichte ECTS, berechnet nur aus vorhandenen Noten (ECTS-gewichtet, ohne Prognosen). Auf der Detailseite sind Notizen als mehrzeiliger Text bearbeitbar und neu anlegbar, Themen können hinzugefügt, abgehakt und gelöscht werden, Wissenslücken werden als Liste geführt (Modulebene, Themen, Notizen) und Links mit Name und Adresse lassen sich anlegen, ändern, löschen und zum Öffnen antippen. Alle Änderungen werden sofort lokal gespeichert und dann mit Merge und `updated_at` hochgeladen; bei Fehler erscheint der Hinweis mit „Erneut senden“. Das Löschen eines Moduls verschiebt es wie in der Web-App in den Papierkorb, aus dem es wiederhergestellt werden kann.
+
+Schritt 11: Update-Prüfung. Die App lädt `version.json` aus dem öffentlichen Update-Repo, vergleicht den `versionCode` mit der laufenden App und prüft beim Start sowie höchstens einmal pro Tag im Hintergrund. In den Einstellungen zeigt der Bereich „Updates“ die laufende und die gefundene Version, einen Knopf „Nach Update suchen“ und den Fortschritt beim Herunterladen. Die heruntergeladene APK wird gegen `sha256` aus `version.json` geprüft und erst dann über einen FileProvider installiert. Fehlt die Erlaubnis für unbekannte Apps, erscheint ein Hinweis mit Knopf zu den Einstellungen. Kein Netz, 404 und falsche Prüfsumme werden ruhig mit Grund angezeigt; bei falscher Prüfsumme wird nichts installiert.
 
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
@@ -110,6 +112,16 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/trash/TrashLogic.kt`, `ui/trash/TrashScreen.kt` – Papierkorb-Typ „Modul“, Wiederherstellen
 - `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Modul-Editor-Route und Änderungen über den vorhandenen Weg (sofort lokal, dann Upload mit Merge und `updated_at`, Fehlerhinweis mit „Erneut senden“)
 - Tests: `app/src/test/.../ui/modules/ModuleEditLogicTest.kt`, erweiterte `ModuleLogicTest.kt`, `TrashLogicTest.kt`, `UserDataEditsTest.kt`, `UserDataJsonTest.kt`
+
+## Oberfläche (Schritt 11)
+
+- `data/UpdateLogic.kt` – `version.json` lesen, `versionCode` vergleichen, Tagesintervall, SHA-256 und Update-Phasen
+- `data/UpdateRepository.kt` – `version.json` und APK laden, Fortschritt melden und SHA-256 vor dem Umbenennen in die Zieldatei prüfen
+- `data/UpdatePreferences.kt`, `data/UpdateInstaller.kt` – letzte Prüfung merken (SharedPreferences), FileProvider-Installation und Einstellungen für unbekannte Apps
+- `ui/SettingsScreen.kt` – Bereich „Updates“ mit laufender und gefundener Version, „Nach Update suchen“, Downloadfortschritt, Hinweis bei fehlender Erlaubnis und Fehlergründen
+- `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Hintergrundprüfung beim Start (höchstens einmal pro Tag), manuelle Suche, Download, SHA-256-Prüfung vor jeder Installation
+- `AndroidManifest.xml`, `res/xml/update_file_paths.xml` – `REQUEST_INSTALL_PACKAGES` und FileProvider
+- Tests: `app/src/test/.../data/UpdateLogicTest.kt`
 
 ## Signierung und Veröffentlichung
 

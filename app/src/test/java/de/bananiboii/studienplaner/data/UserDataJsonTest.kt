@@ -279,7 +279,7 @@ class UserDataJsonTest {
     @Test
     fun moduleLevelGapsAreReadAndWritten() {
         val text = """
-            {"modules":{"Mathe":{"color":"#2dd4bf","ects":5,
+            {"modules":{"Mathe":{"color":"#2dd4bf","ects":5,"topics":[],"notes":[],
              "luecken":[{"id":"mg1","text":"Modullücke","done":true,"unknownGap":1}],
              "unknownModule":"keep"}}}
         """.trimIndent()

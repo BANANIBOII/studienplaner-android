@@ -51,8 +51,9 @@ object UserDataJson {
     private val TRASH_KEYS = setOf("id", "type", "data", "extra", "deletedAt")
     private val SETTINGS_KEYS = setOf(
         "semester", "plan", "presets", "coachGoal", "breaks", "kinds", "kindGone", "icsSync",
-        "planHead", "planMarks", "kiGelesen", "notify",
+        "planHead", "planMarks", "kiGelesen", "notify", "gradeGoal",
     )
+    private val GRADE_GOAL_KEYS = setOf("avg", "ects", "scenario")
     private val PLAN_KEYS = setOf("todo", "abgabe", "klausur", "done")
     private val PRESET_KEYS = setOf("id", "name", "colors")
     private val BREAK_KEYS = setOf("id", "name", "from", "to")
@@ -280,7 +281,16 @@ object UserDataJson {
         planMarks = o["planMarks"],
         kiGelesen = o["kiGelesen"],
         notify = o.obj("notify"),
+        gradeGoal = o.obj("gradeGoal")?.let(::parseGradeGoal),
         extras = o.remaining(SETTINGS_KEYS),
+    )
+
+    /** Liest das Notenziel (`settings.gradeGoal` der Web-App, Felder `avg`, `ects`, `scenario`). */
+    fun parseGradeGoal(o: JsonObject): GradeGoal = GradeGoal(
+        avg = o.dbl("avg") ?: GradeGoal.DEFAULT_AVG,
+        ects = o.dbl("ects")?.let { Math.round(it).toInt() } ?: GradeGoal.DEFAULT_ECTS,
+        scenario = o.dbl("scenario") ?: GradeGoal.DEFAULT_SCENARIO,
+        extras = o.remaining(GRADE_GOAL_KEYS),
     )
 
     private fun parsePlanColors(o: JsonObject): PlanColors = PlanColors(
@@ -520,6 +530,16 @@ object UserDataJson {
         s.planMarks?.let { m["planMarks"] = it }
         s.kiGelesen?.let { m["kiGelesen"] = it }
         s.notify?.let { m["notify"] = it }
+        s.gradeGoal?.let { m["gradeGoal"] = gradeGoalToJson(it) }
+        return JsonObject(m)
+    }
+
+    private fun gradeGoalToJson(g: GradeGoal): JsonObject {
+        val m = LinkedHashMap<String, JsonElement>()
+        m.putAll(g.extras)
+        m["avg"] = numberToJson(g.avg)
+        m["ects"] = JsonPrimitive(g.ects)
+        m["scenario"] = numberToJson(g.scenario)
         return JsonObject(m)
     }
 

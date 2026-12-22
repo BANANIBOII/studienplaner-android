@@ -168,6 +168,23 @@ data class TrashItem(
     val extras: JsonObject = JsonObject(emptyMap()),
 )
 
+/**
+ * Notenziel der Web-App (`settings.gradeGoal`): Ziel-Schnitt, Ziel-ECTS und erwartete Note
+ * offener Module („Was wäre, wenn …“). Unbekannte Felder bleiben in `extras` erhalten.
+ */
+data class GradeGoal(
+    val avg: Double = DEFAULT_AVG,
+    val ects: Int = DEFAULT_ECTS,
+    val scenario: Double = DEFAULT_SCENARIO,
+    val extras: JsonObject = JsonObject(emptyMap()),
+) {
+    companion object {
+        const val DEFAULT_AVG = 2.5
+        const val DEFAULT_ECTS = 180
+        const val DEFAULT_SCENARIO = 2.0
+    }
+}
+
 data class Settings(
     val semester: String? = "WiSe 2026/27",
     val plan: PlanColors? = PlanColors(),
@@ -181,6 +198,7 @@ data class Settings(
     val planMarks: JsonElement? = null,
     val kiGelesen: JsonElement? = null,
     val notify: JsonObject? = null,
+    val gradeGoal: GradeGoal? = null,
     val extras: JsonObject = JsonObject(emptyMap()),
 )
 

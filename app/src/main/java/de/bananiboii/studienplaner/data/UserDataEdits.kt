@@ -67,6 +67,32 @@ object UserDataEdits {
         )
     }
 
+    /**
+     * Speichert das Notenziel wie die Web-App in `settings.gradeGoal` (`avg`, `ects`, `scenario`).
+     * Werte außerhalb der Grenzen (Schnitt 1–5, ECTS 1–400) werden nicht übernommen.
+     */
+    fun updateGradeGoal(data: UserData, avg: Double, ects: Int, scenario: Double, nowMillis: Long): UserData {
+        val cleanAvg = Math.round(avg * 10.0) / 10.0
+        if (!cleanAvg.isFinite() || cleanAvg < 1.0 || cleanAvg > 5.0) return data
+        if (ects < 1 || ects > 400) return data
+        val cleanScenario = if (scenario.isFinite() && scenario >= 1.0 && scenario <= 5.0) {
+            Math.round(scenario * 10.0) / 10.0
+        } else {
+            GradeGoal.DEFAULT_SCENARIO
+        }
+        val updated = GradeGoal(
+            avg = cleanAvg,
+            ects = ects,
+            scenario = cleanScenario,
+            extras = data.settings.gradeGoal?.extras ?: JsonObject(emptyMap()),
+        )
+        if (data.settings.gradeGoal == updated) return data
+        return data.copy(
+            settings = data.settings.copy(gradeGoal = updated),
+            updatedAt = nowMillis,
+        )
+    }
+
     /** Legt ein Modul an oder ändert es; beim Umbenennen bleiben Termine, Aufgaben und Untermodule verknüpft. */
     fun upsertModule(
         data: UserData,

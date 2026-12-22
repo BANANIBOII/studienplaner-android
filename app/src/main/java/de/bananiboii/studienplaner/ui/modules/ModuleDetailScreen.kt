@@ -127,6 +127,9 @@ fun ModuleDetailScreen(
             }
         } else {
             val detail = remember(moduleName, module) { ModuleLogic.detail(moduleName, module) }
+            val goal = ModuleLogic.gradeGoal(data)
+            val goalOverview = remember(data.modules, goal) { ModuleLogic.goalOverview(data.modules, goal) }
+            val goalHint = remember(module, goalOverview) { ModuleLogic.goalHint(module, goalOverview) }
             val uriHandler = LocalUriHandler.current
             var newNoteText by rememberSaveable(moduleName) { mutableStateOf("") }
             var newTopicTitle by rememberSaveable(moduleName) { mutableStateOf("") }
@@ -143,6 +146,8 @@ fun ModuleDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
             ) {
                 SummaryCard(summary = detail.summary)
+
+                GradeGoalCard(overview = goalOverview, hint = goalHint)
 
                 SectionTitle(
                     text = stringResource(R.string.module_notes_title),

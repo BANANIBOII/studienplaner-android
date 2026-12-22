@@ -367,6 +367,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onUpdateModuleNote = appViewModel::updateModuleNote,
                                     onSaveModuleLink = appViewModel::saveModuleLink,
                                     onDeleteModuleLink = appViewModel::deleteModuleLink,
+                                    onSaveGradeGoal = appViewModel::setGradeGoal,
                                     onRetry = appViewModel::refreshData,
                                     onToggleTodo = appViewModel::toggleTodoDone,
                                     onOpenTodo = { todoId ->
@@ -506,6 +507,7 @@ private fun DataContent(
     onUpdateModuleNote: (String, String, String) -> Unit,
     onSaveModuleLink: (String, Link) -> Unit,
     onDeleteModuleLink: (String, String) -> Unit,
+    onSaveGradeGoal: (Double, Int, Double) -> Unit,
     onRetry: () -> Unit,
     onToggleTodo: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
@@ -693,6 +695,7 @@ private fun DataContent(
                             onRefresh = onRetry,
                             onOpenModule = onOpenModule,
                             onAddModule = onOpenNewModule,
+                            onSaveGradeGoal = onSaveGradeGoal,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

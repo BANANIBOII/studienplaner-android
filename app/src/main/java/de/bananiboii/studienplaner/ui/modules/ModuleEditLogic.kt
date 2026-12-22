@@ -46,6 +46,19 @@ data class LinkValidation(
     val errors: LinkFormErrors,
 )
 
+data class GoalFormErrors(
+    val avg: Boolean = false,
+    val ects: Boolean = false,
+) {
+    val hasErrors: Boolean get() = avg || ects
+}
+
+data class GoalValidation(
+    val avg: Double?,
+    val ects: Int?,
+    val errors: GoalFormErrors,
+)
+
 /**
  * Reine Formularlogik für Module und Links: Name, Farbe aus der Palette der Web-App,
  * ECTS, Note oder „noch offen“, Archiv-Schalter sowie Link-Name und -Adresse.
@@ -170,6 +183,18 @@ object ModuleEditLogic {
             return null
         }
         return url
+    }
+
+    /** Prüft Ziel-Schnitt (1,0–5,0) und Ziel-ECTS (1–400) wie die Eingabefelder der Web-App. */
+    fun validateGoal(avgText: String, ectsText: String): GoalValidation {
+        val avgRaw = parseDecimal(avgText)
+        val avgBad = avgRaw == null || !avgRaw.isFinite() || avgRaw < 1.0 || avgRaw > 5.0
+        val avg = if (avgBad) null else Math.round(avgRaw!! * 10.0) / 10.0
+        val ectsRaw = parseDecimal(ectsText)
+        val ectsBad = ectsRaw == null || !ectsRaw.isFinite() || ectsRaw < 1.0 || ectsRaw > 400.0
+        val ects = if (ectsBad) null else Math.round(ectsRaw!!).toInt()
+        val errors = GoalFormErrors(avg = avgBad, ects = ectsBad)
+        return GoalValidation(avg = avg, ects = ects, errors = errors)
     }
 
     fun validateLink(titleText: String, urlText: String): LinkValidation {

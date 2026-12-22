@@ -1,11 +1,18 @@
 package de.bananiboii.studienplaner.ui.modules
 
+import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.GradeGoal
+import de.bananiboii.studienplaner.data.Kind
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.Note
 import de.bananiboii.studienplaner.data.NoteGap
+import de.bananiboii.studienplaner.data.Settings
 import de.bananiboii.studienplaner.data.Topic
 import de.bananiboii.studienplaner.data.TopicGap
+import de.bananiboii.studienplaner.data.UserData
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -250,5 +257,253 @@ class ModuleLogicTest {
         assertEquals(2, overview.gradedCount)
         assertEquals("2,5", overview.averageLabel)
         assertEquals("0", overview.achievedEctsLabel)
+    }
+
+    @Test
+    fun kindAndDozentHelpersMirrorTheWebApp() {
+        val settings = Settings(
+            kinds = listOf(Kind(id = "vl", label = "Vorlesung"), Kind(id = "sem", label = "Seminar")),
+            kindGone = mapOf("alt" to "Altes Fach"),
+        )
+        assertEquals(listOf("vl", "sem"), ModuleLogic.kindList(settings).map { it.id })
+        assertEquals("Seminar", ModuleLogic.kindLabel("sem", settings))
+        assertEquals("Altes Fach", ModuleLogic.kindLabel("alt", settings))
+        assertEquals("Tutorium", ModuleLogic.kindLabel("tut", settings))
+        assertEquals("xyz", ModuleLogic.kindLabel("xyz", settings))
+        assertEquals(listOf("vl", "ueb", "tut", "sonst"), ModuleLogic.kindList(Settings()).map { it.id })
+
+        val descInfo = ModuleLogic.parseEventDesc("Art: Übung\nDozent: Dr. Muster\nRaum: A1")
+        assertEquals("Übung", descInfo["art"])
+        assertEquals("Dr. Muster", descInfo["dozent"])
+        assertEquals("Dr. Muster", ModuleLogic.dozentOf(Event(id = "e1", desc = "Art: Übung\nDozent: Dr. Muster")))
+        assertEquals("Frau Prof", ModuleLogic.dozentOf(Event(id = "e2", dozent = " Frau Prof ", desc = "Dozent: Dr. Muster")))
+        assertEquals("", ModuleLogic.dozentOf(Event(id = "e3", desc = "nur Text")))
+
+        val events = listOf(
+            Event(id = "e1", name = "Mathe I", desc = "Art: Vorlesung\nDozent: Dr. Muster", short = "MA1"),
+            Event(id = "e2", name = "Mathe I", dozent = "Dr. Muster", short = "MA1"),
+            Event(id = "e3", name = "Mathe I", desc = "Dozent: Frau Prof"),
+            Event(id = "e4", name = "Mathe Übung", desc = "Art: Übung"),
+            Event(id = "e5", name = "Tutorium Mathe"),
+        )
+        assertEquals(listOf("Dr. Muster", "Frau Prof"), ModuleLogic.moduleDozenten("Mathe I", events))
+        assertEquals(listOf("MA1"), ModuleLogic.moduleShortCodes("Mathe I", events))
+        assertEquals("vl", ModuleLogic.moduleKindOf("Mathe I", Module(), events))
+        assertEquals("ueb", ModuleLogic.moduleKindOf("Mathe Übung", Module(), events))
+        assertEquals("tut", ModuleLogic.moduleKindOf("Tutorium Mathe", Module(), events))
+        assertEquals("sem", ModuleLogic.moduleKindOf("Mathe I", Module(kind = "sem"), events))
+    }
+
+    @Test
+    fun browseFiltersByKindStatusArchiveAndSearchesFields() {
+        val modules = mapOf(
+            "Mathe I" to Module(
+                kind = "vl",
+                ects = 5.0,
+                grade = 2.0,
+                topics = listOf(Topic(id = "t1", title = "Vektorräume")),
+                notes = listOf(
+                    Note(id = "n1", date = "2026-12-01", done = "Ableitung geübt", todo = "Stochastik wiederholen"),
+                    Note(id = "n2", date = "2026-12-20", done = "Ableitung Grenzwerte", todo = ""),
+                ),
+            ),
+            "Mathe Übung" to Module(
+                ects = 3.0,
+                grade = null,
+                notes = listOf(Note(id = "n3", date = "2026-12-10", done = "Übungsblatt Ableitung", todo = "")),
+            ),
+            "Alt" to Module(kind = "vl", ects = 4.0, grade = 1.0, archived = true),
+        )
+        val events = listOf(
+            Event(id = "e1", name = "Mathe I", dozent = "Dr. Muster", short = "MA1"),
+            Event(id = "e2", name = "Mathe Übung", desc = "Art: Übung\nDozent: Frau Prof"),
+        )
+        val settings = Settings()
+
+        assertEquals(
+            listOf("vl", "ueb", "tut", "sonst"),
+            ModuleLogic.filterKinds(modules, events, settings).map { it.id },
+        )
+
+        val all = ModuleLogic.browse(modules, events, settings, "", null, ModuleStatusFilter.ALL, showArchived = true)
+        assertEquals(listOf("Alt", "Mathe I", "Mathe Übung"), all.modules.map { it.name })
+        assertFalse(all.searching)
+
+        val noArchive = ModuleLogic.browse(modules, events, settings, "", null, ModuleStatusFilter.ALL, showArchived = false)
+        assertEquals(listOf("Mathe I", "Mathe Übung"), noArchive.modules.map { it.name })
+
+        val open = ModuleLogic.browse(modules, events, settings, "", null, ModuleStatusFilter.OPEN, showArchived = true)
+        assertEquals(listOf("Mathe Übung"), open.modules.map { it.name })
+        val graded = ModuleLogic.browse(modules, events, settings, "", null, ModuleStatusFilter.GRADED, showArchived = false)
+        assertEquals(listOf("Mathe I"), graded.modules.map { it.name })
+
+        val lecture = ModuleLogic.browse(modules, events, settings, "", "vl", ModuleStatusFilter.ALL, showArchived = false)
+        assertEquals(listOf("Mathe I"), lecture.modules.map { it.name })
+        val exercise = ModuleLogic.browse(modules, events, settings, "", "ueb", ModuleStatusFilter.ALL, showArchived = false)
+        assertEquals(listOf("Mathe Übung"), exercise.modules.map { it.name })
+
+        val byDozent = ModuleLogic.browse(modules, events, settings, "muster", null, ModuleStatusFilter.ALL, showArchived = false)
+        assertTrue(byDozent.searching)
+        assertEquals(listOf("Mathe I"), byDozent.modules.map { it.name })
+        assertTrue(byDozent.notes.isEmpty())
+        val byShort = ModuleLogic.browse(modules, events, settings, "ma1", null, ModuleStatusFilter.ALL, showArchived = false)
+        assertEquals(listOf("Mathe I"), byShort.modules.map { it.name })
+        val byTopic = ModuleLogic.browse(modules, events, settings, "vektor", null, ModuleStatusFilter.ALL, showArchived = false)
+        assertEquals(listOf("Mathe I"), byTopic.modules.map { it.name })
+
+        val byNote = ModuleLogic.browse(modules, events, settings, "ableitung", null, ModuleStatusFilter.ALL, showArchived = false)
+        assertTrue(byNote.modules.isEmpty())
+        assertEquals(listOf("n2", "n3", "n1"), byNote.notes.map { it.noteId })
+        assertEquals("20.12.2026", byNote.notes.first().dateLabel)
+        assertEquals("Mathe I", byNote.notes.first().moduleName)
+        assertEquals("Stochastik wiederholen", byNote.notes.last().todo)
+
+        val byNoteInExercise = ModuleLogic.browse(modules, events, settings, "ableitung", "ueb", ModuleStatusFilter.ALL, showArchived = false)
+        assertEquals(listOf("n3"), byNoteInExercise.notes.map { it.noteId })
+
+        val noHit = ModuleLogic.browse(modules, events, settings, "zzz", null, ModuleStatusFilter.ALL, showArchived = false)
+        assertTrue(noHit.searching)
+        assertTrue(noHit.modules.isEmpty())
+        assertTrue(noHit.notes.isEmpty())
+    }
+
+    @Test
+    fun gradeGoalReadsSettingsAndFallsBackToWebDeviceState() {
+        val fromSettings = ModuleLogic.gradeGoal(
+            UserData(settings = Settings(gradeGoal = GradeGoal(avg = 2.2, ects = 120, scenario = 2.5))),
+        )
+        assertEquals(2.2, fromSettings.avg, 0.0001)
+        assertEquals(120, fromSettings.ects)
+        assertEquals(2.5, fromSettings.scenario, 0.0001)
+
+        val default = ModuleLogic.gradeGoal(UserData())
+        assertEquals(2.5, default.avg, 0.0001)
+        assertEquals(180, default.ects)
+        assertEquals(2.0, default.scenario, 0.0001)
+
+        val geraet = UserData(
+            extras = JsonObject(
+                mapOf(
+                    "geraetStand" to JsonObject(
+                        mapOf(
+                            "gradeGoal" to JsonObject(
+                                mapOf("avg" to JsonPrimitive(1.7), "ects" to JsonPrimitive(90)),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val fallback = ModuleLogic.gradeGoal(geraet)
+        assertEquals(1.7, fallback.avg, 0.0001)
+        assertEquals(90, fallback.ects)
+        assertEquals(2.0, fallback.scenario, 0.0001)
+
+        val settingsWins = geraet.copy(settings = Settings(gradeGoal = GradeGoal(avg = 3.0, ects = 60, scenario = 2.0)))
+        assertEquals(60, ModuleLogic.gradeGoal(settingsWins).ects)
+
+        val invalid = ModuleLogic.normalizeGradeGoal(GradeGoal(avg = 0.5, ects = 500, scenario = 7.0))
+        assertEquals(2.5, invalid.avg, 0.0001)
+        assertEquals(180, invalid.ects)
+        assertEquals(2.0, invalid.scenario, 0.0001)
+    }
+
+    @Test
+    fun goalOverviewComputesNeedAndStatesLikeTheWebApp() {
+        val modules = mapOf(
+            "Mathe" to Module(grade = 1.7, ects = 5.0),
+            "Physik" to Module(grade = 2.7, ects = 10.0),
+            "Offen" to Module(grade = null, ects = 5.0),
+            "OffenOhneEcts" to Module(grade = null, ects = null),
+        )
+        val overview = ModuleLogic.goalOverview(modules, GradeGoal(avg = 2.5, ects = 30, scenario = 2.0))
+        assertEquals(15.0, overview.doneEcts, 0.0001)
+        assertEquals(30, overview.ects)
+        assertEquals(15.0, overview.missingEcts, 0.0001)
+        assertEquals(2.6333, overview.need, 0.001)
+        assertEquals("2,6", overview.needLabel)
+        assertEquals("15", overview.missingEctsLabel)
+        assertEquals("30", overview.goalEctsLabel)
+        assertEquals("2,5", overview.goalAvgLabel)
+        assertEquals("2,4", overview.averageLabel)
+        assertEquals(50, overview.pct)
+        assertEquals(GoalState.NEEDED, overview.state)
+        assertNull(overview.bestSchnittLabel)
+        assertEquals(1, overview.openCount)
+        assertEquals("5", overview.openEctsLabel)
+        assertEquals(2, overview.gradedCount)
+
+        val unreachable = ModuleLogic.goalOverview(
+            mapOf("A" to Module(grade = 3.0, ects = 10.0)),
+            GradeGoal(avg = 1.0, ects = 20, scenario = 2.0),
+        )
+        assertEquals(GoalState.UNREACHABLE, unreachable.state)
+        assertEquals(-1.0, unreachable.need, 0.0001)
+        assertEquals("2,0", unreachable.bestSchnittLabel)
+
+        val safe = ModuleLogic.goalOverview(
+            mapOf("A" to Module(grade = 1.0, ects = 10.0)),
+            GradeGoal(avg = 3.9, ects = 20, scenario = 2.0),
+        )
+        assertEquals(GoalState.SAFE, safe.state)
+        assertEquals("6,8", safe.needLabel)
+
+        val reached = ModuleLogic.goalOverview(
+            mapOf("A" to Module(grade = 2.0, ects = 20.0), "B" to Module(grade = null, ects = 5.0)),
+            GradeGoal(avg = 2.5, ects = 20, scenario = 2.0),
+        )
+        assertEquals(GoalState.REACHED, reached.state)
+        assertEquals(0.0, reached.missingEcts, 0.0001)
+        assertEquals(100, reached.pct)
+
+        val noGrades = ModuleLogic.goalOverview(
+            mapOf("A" to Module(grade = null, ects = 5.0)),
+            GradeGoal(),
+        )
+        assertEquals(GoalState.NO_GRADES, noGrades.state)
+        assertEquals(0, noGrades.pct)
+        assertNull(noGrades.averageLabel)
+        assertEquals("2,5", noGrades.needLabel)
+        assertEquals("180", noGrades.missingEctsLabel)
+    }
+
+    @Test
+    fun goalHintTellsWhatEachModuleContributes() {
+        val modules = mapOf(
+            "Mathe" to Module(grade = 1.7, ects = 5.0),
+            "OhneEcts" to Module(grade = 2.3, ects = 0.0),
+            "Offen" to Module(grade = null, ects = 5.0),
+            "OffenOhneEcts" to Module(grade = null, ects = null),
+        )
+        val overview = ModuleLogic.goalOverview(modules, GradeGoal(avg = 2.5, ects = 30, scenario = 2.0))
+        val graded = ModuleLogic.goalHint(modules.getValue("Mathe"), overview)
+        assertEquals(ModuleGoalStatus.GRADED, graded.status)
+        assertEquals("1,7", graded.gradeLabel)
+        assertEquals("5", graded.ectsLabel)
+        val gradedNoEcts = ModuleLogic.goalHint(modules.getValue("OhneEcts"), overview)
+        assertEquals(ModuleGoalStatus.GRADED_NO_ECTS, gradedNoEcts.status)
+        assertEquals("2,3", gradedNoEcts.gradeLabel)
+        val open = ModuleLogic.goalHint(modules.getValue("Offen"), overview)
+        assertEquals(ModuleGoalStatus.OPEN_NEEDED, open.status)
+        assertEquals("5", open.ectsLabel)
+        assertEquals("2,7", open.needLabel)
+        val openNoEcts = ModuleLogic.goalHint(modules.getValue("OffenOhneEcts"), overview)
+        assertEquals(ModuleGoalStatus.OPEN_NO_ECTS, openNoEcts.status)
+
+        val safeOverview = ModuleLogic.goalOverview(
+            mapOf("A" to Module(grade = 1.0, ects = 10.0)),
+            GradeGoal(avg = 3.9, ects = 20, scenario = 2.0),
+        )
+        assertEquals(ModuleGoalStatus.OPEN_SAFE, ModuleLogic.goalHint(Module(grade = null, ects = 5.0), safeOverview).status)
+        val unreachableOverview = ModuleLogic.goalOverview(
+            mapOf("A" to Module(grade = 3.0, ects = 10.0)),
+            GradeGoal(avg = 1.0, ects = 20, scenario = 2.0),
+        )
+        assertEquals(ModuleGoalStatus.OPEN_UNREACHABLE, ModuleLogic.goalHint(Module(grade = null, ects = 5.0), unreachableOverview).status)
+        val reachedOverview = ModuleLogic.goalOverview(
+            mapOf("A" to Module(grade = 2.0, ects = 20.0)),
+            GradeGoal(avg = 2.5, ects = 20, scenario = 2.0),
+        )
+        assertEquals(ModuleGoalStatus.OPEN_REACHED, ModuleLogic.goalHint(Module(grade = null, ects = 5.0), reachedOverview).status)
     }
 }

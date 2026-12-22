@@ -71,6 +71,51 @@ class UserDataEditsTest {
     }
 
     @Test
+    fun updateGradeGoalWritesWebFormatAndKeepsSettings() {
+        val now = utcMillis(2026, 12, 22, 12, 0)
+        val data = UserData(
+            settings = Settings(
+                semester = "WiSe 2026/27",
+                gradeGoal = GradeGoal(
+                    avg = 2.5,
+                    ects = 180,
+                    scenario = 2.0,
+                    extras = JsonObject(mapOf("keep" to JsonPrimitive("ja"))),
+                ),
+                extras = JsonObject(mapOf("unknownSetting" to JsonPrimitive(1))),
+            ),
+            updatedAt = 100L,
+        )
+
+        val updated = UserDataEdits.updateGradeGoal(data, 2.46, 150, 1.8, now)
+        assertEquals(now, updated.updatedAt)
+        val goal = updated.settings.gradeGoal!!
+        assertEquals(2.5, goal.avg, 0.0001)
+        assertEquals(150, goal.ects)
+        assertEquals(1.8, goal.scenario, 0.0001)
+        assertEquals("ja", (goal.extras["keep"] as JsonPrimitive).content)
+        assertEquals("WiSe 2026/27", updated.settings.semester)
+        assertEquals("1", (updated.settings.extras["unknownSetting"] as JsonPrimitive).content)
+
+        val json = UserDataJson.toJson(updated)
+        val settingsJson = json["settings"] as JsonObject
+        val goalJson = settingsJson["gradeGoal"] as JsonObject
+        assertEquals("2.5", (goalJson["avg"] as JsonPrimitive).content)
+        assertEquals("150", (goalJson["ects"] as JsonPrimitive).content)
+        assertEquals("1.8", (goalJson["scenario"] as JsonPrimitive).content)
+        assertEquals("ja", (goalJson["keep"] as JsonPrimitive).content)
+
+        val parsed = UserDataJson.parse(json.toString())
+        assertEquals(150, parsed.settings.gradeGoal!!.ects)
+        assertEquals(1.8, parsed.settings.gradeGoal!!.scenario, 0.0001)
+        assertEquals(2.5, parsed.settings.gradeGoal!!.avg, 0.0001)
+
+        assertSame(updated, UserDataEdits.updateGradeGoal(updated, 6.0, 150, 2.0, now + 1))
+        assertSame(updated, UserDataEdits.updateGradeGoal(updated, 2.0, 0, 2.0, now + 1))
+        assertSame(updated, UserDataEdits.updateGradeGoal(updated, 2.5, 150, 1.8, now + 1))
+    }
+
+    @Test
     fun toggleTodoWithUnknownIdReturnsSameDocument() {
         val data = UserData(todos = listOf(todo("t1")), updatedAt = 100L)
         val result = UserDataEdits.toggleTodoDone(data, "fehlt", 200L)

@@ -381,6 +381,11 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, now -> UserDataEdits.deleteModuleLink(doc, moduleName, linkId, now) }
     }
 
+    /** Speichert das Notenziel wie die Web-App in `settings.gradeGoal` (Schnitt, ECTS, Szenario-Note). */
+    fun setGradeGoal(avg: Double, ects: Int, scenario: Double) {
+        applyLocalEdit { doc, now -> UserDataEdits.updateGradeGoal(doc, avg, ects, scenario, now) }
+    }
+
     /** „Gewusst“/„Nochmal“ für eine Karte; plant den nächsten Termin wie in der Web-App. */
     fun reviewCard(cardId: String, known: Boolean) {
         applyLocalEdit { doc, now ->

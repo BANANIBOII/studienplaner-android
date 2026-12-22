@@ -181,6 +181,16 @@
 - [x] `versionCode` auf 19 erhöht (CI)
 - [ ] Gerätetest: Lerncoach öffnen, Üben mit „Antwort zeigen“, „Gewusst“ und „Nochmal“ (Karte kommt ans Ende der Warteschlange, Fortschritt stimmt), Themen je Modul mit Fortschritt und Metadaten, Statistik mit fälligen Karten, Wiederholungen, Trefferquote, Verlauf und Serie, Gegenprobe in der Web-App (`nextReview`, `wdhIv`, `lernLog`); UI wurde nicht visuell geprüft
 
+## Schritt 20 – Module: Suche, Filter, Notenziel (erledigt)
+- [x] Suche in der Modulliste: Modulname, Dozenten aus den Terminen (`dozent`, sonst `Dozent:` aus der ICS-Beschreibung), Kürzel (`short`, als „Nummer“), dazu Art, Thema, Link und Notizen; Treffer in Notizen mit Datum, Modul und „Noch zu lernen“ nach Datum sortiert, Tippen öffnet das Modul
+- [x] Filter: Art (aus `settings.kinds` bzw. erkannt wie `modKindOf`), Status (Alle, Offene Leistungen, Benotet), dazu weiter „Archiv anzeigen“; aktive Filter (Suche, Art, Status) stehen als Zeile „Filter aktiv: …“ da, „Zurücksetzen“ leert sie; Suche und Filter lassen sich kombinieren
+- [x] Notenziel wie die Web-App im Format `settings.gradeGoal` (`avg`, `ects`, `scenario`; unbekannte Felder bleiben): Ziel-Schnitt und Ziel-ECTS ändern, Fortschritt, „x von y ECTS (z %) · bisher Ø … · n Module ohne Note“ und der Hinweis, was noch nötig ist (nicht erreichbar, gut im Plan, nötiger Schnitt, Ziel erreicht, noch keine Note); liest ersatzweise `geraetStand.gradeGoal` aus dem Web-Gerätestand, schreibt `geraetStand` nicht
+- [x] Je Modul eine Notenziel-Zeile in der Liste und eine Karte im Moduldetail („Dieses Modul: …“ mit Note/ECTS oder nötigem Schnitt); Noten, ECTS, Themen, Notizen, Wissenslücken und Links bleiben unverändert an ihrem Platz
+- [x] Web-Abgleich: die Web-App hat weder Semester-, Status- noch „offene Leistungen“-Filter und keine Modulfelder Dozent/Nummer/Semester; übernommen sind Suche (Name, Mitschriften) und Art-/Archiv-Filter sowie das Notenziel; Abweichungen stehen unter „Später“
+- [x] Unit-Tests für Arten/Dozent, Suche, Filter, Notenziel-Kennzahlen, Modul-Hinweise, Ziel-Prüfung und Speichern im Web-Format (`ModuleLogicTest`, `ModuleEditLogicTest`, `UserDataEditsTest`)
+- [x] `versionCode` auf 20 erhöht (CI)
+- [ ] Gerätetest: Suche (Name, Dozent, Kürzel, Notiz) mit Notiz-Treffern, Filter Art/Status/Offene Leistungen/Archiv, Zeile „Filter aktiv“ und „Zurücksetzen“, Notenziel ändern, Anzeige in Liste und Moduldetail, Gegenprobe in der Web-App (`settings.gradeGoal` übernehmen und in „Noten & ECTS“/„Notenziel“ lesen), Prüfung, dass Noten, ECTS, Themen, Notizen, Wissenslücken und Links unverändert sind; UI wurde nicht visuell geprüft
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), Konflikt-Auflösung in der Oberfläche
-- Weitere Lücken aus dem Web-Abgleich (Lerncoach: Klausur-Bereitschaft, Lernplan/Lernblöcke, „Später“, Lernstand-Übernahme aus dem KI-Abschluss, Notizen/Protokolle, Tagesziel in den Einstellungen; Zoom und Ansichten im Stundenplan, Einstellungen, Import/Export, Sync-Push und Konfliktanzeige)
+- Weitere Lücken aus dem Web-Abgleich (Module: Semester-Filter, eigenes Feld für Modulnummer, Dozent/Semester/Status als eigene Modulfelder, eigenes Notenziel je Modul, „Was wäre, wenn …“-Szenario mit erwarteter Note; Lerncoach: Klausur-Bereitschaft, Lernplan/Lernblöcke, „Später“, Lernstand-Übernahme aus dem KI-Abschluss, Notizen/Protokolle, Tagesziel in den Einstellungen; Zoom und Ansichten im Stundenplan, Einstellungen, Import/Export, Sync-Push und Konfliktanzeige)

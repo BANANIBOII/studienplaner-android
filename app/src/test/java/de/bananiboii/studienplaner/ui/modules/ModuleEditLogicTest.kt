@@ -205,4 +205,28 @@ class ModuleEditLogicTest {
         assertNull(ModuleEditLogic.openableUrl("   "))
         assertNull(ModuleEditLogic.openableUrl(null))
     }
+
+    @Test
+    fun goalValidationAcceptsCommaRoundsAndRejectsOutOfRange() {
+        val ok = ModuleEditLogic.validateGoal("2,56", "150,4")
+        assertFalse(ok.errors.hasErrors)
+        assertEquals(2.6, ok.avg!!, 0.0001)
+        assertEquals(150, ok.ects)
+
+        val whole = ModuleEditLogic.validateGoal(" 3 ", "180")
+        assertFalse(whole.errors.hasErrors)
+        assertEquals(3.0, whole.avg!!, 0.0001)
+        assertEquals(180, whole.ects)
+
+        val bad = ModuleEditLogic.validateGoal("0,5", "401")
+        assertTrue(bad.errors.avg)
+        assertTrue(bad.errors.ects)
+        assertNull(bad.avg)
+        assertNull(bad.ects)
+
+        val empty = ModuleEditLogic.validateGoal("", "abc")
+        assertTrue(empty.errors.hasErrors)
+        assertNull(empty.avg)
+        assertNull(empty.ects)
+    }
 }

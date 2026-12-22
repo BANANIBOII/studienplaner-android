@@ -9,6 +9,9 @@ import java.util.TimeZone
 
 data class GridRange(val startMin: Int, val endMin: Int)
 
+/** Beschriftung der Zeitachse: volle Stunden fett, halbe Stunden klein und blasser (wie im Web). */
+data class AxisLabel(val minute: Int, val label: String, val half: Boolean)
+
 data class WeekDayInfo(
     val iso: String,
     val weekdayIndex: Int,
@@ -57,8 +60,8 @@ data class WeekSchedule(
  * die Farbe kommt aus `modules[name].color` (Standard wie in der Web-App #64748b).
  */
 object WeekLogic {
-    const val DEFAULT_START_MIN = 8 * 60
-    const val DEFAULT_END_MIN = 18 * 60
+    const val DEFAULT_START_MIN = 7 * 60
+    const val DEFAULT_END_MIN = 20 * 60
     const val FALLBACK_COLOR = 0xFF64748BL
     val WEEKDAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
@@ -144,7 +147,34 @@ object WeekLogic {
         return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
     }
 
-    /** Zeitraum des Rasters: Standard 8–18 Uhr, erweitert sich auf ganze Stunden um alle Termine. */
+    /** Uhrzeit als Minuten seit Mitternacht in der angegebenen Zeitzone. */
+    fun minutesOfDay(nowMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): Int {
+        val cal = Calendar.getInstance(timeZone, Locale.GERMANY)
+        cal.timeInMillis = nowMillis
+        return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    }
+
+    /**Beschriftungen der Zeitachse im Takt von 30 Minuten (wie im Web), inklusive Randzeilen. */
+    fun axisLabels(range: GridRange, stepMin: Int = 30): List<AxisLabel> {
+        val step = stepMin.coerceAtLeast(5)
+        val first = ((range.startMin + step - 1) / step) * step
+        val out = ArrayList<AxisLabel>()
+        var minute = first
+        while (minute <= range.endMin) {
+            out.add(AxisLabel(minute = minute, label = formatTime(minute), half = minute % 60 != 0))
+            minute += step
+        }
+        return out
+    }
+
+    /** Höhe der roten Jetzt-Linie in Minuten ab Rasterbeginn; nur heute und nur im Zeitraum. */
+    fun nowLineOffset(range: GridRange, nowMinutes: Int, isToday: Boolean = true): Int? {
+        if (!isToday) return null
+        if (nowMinutes < range.startMin || nowMinutes > range.endMin) return null
+        return nowMinutes - range.startMin
+    }
+
+    /** Zeitraum des Rasters: Standard 7–20 Uhr wie im Web, erweitert sich auf ganze Stunden um alle Termine. */
     fun gridRange(events: List<Event>): GridRange {
         var start = DEFAULT_START_MIN
         var end = DEFAULT_END_MIN
@@ -229,7 +259,7 @@ object WeekLogic {
                         title = event.name,
                         startMin = item.start,
                         endMin = item.end,
-                        timeLabel = formatTime(item.start),
+                        timeLabel = "${formatTime(item.start)}–${formatTime(item.end)}",
                         room = event.room?.trim()?.takeIf { it.isNotEmpty() },
                         colorArgb = moduleColorArgb(event.name, modules),
                         lane = lanesFor[idx],

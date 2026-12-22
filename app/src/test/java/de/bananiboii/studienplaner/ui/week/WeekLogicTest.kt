@@ -105,8 +105,8 @@ class WeekLogicTest {
     @Test
     fun gridRangeDefaultsAndExpandsToWholeHours() {
         val empty = WeekLogic.gridRange(emptyList())
-        assertEquals(8 * 60, empty.startMin)
-        assertEquals(18 * 60, empty.endMin)
+        assertEquals(7 * 60, empty.startMin)
+        assertEquals(20 * 60, empty.endMin)
 
         val range = WeekLogic.gridRange(
             listOf(
@@ -143,7 +143,7 @@ class WeekLogicTest {
         assertEquals(0, c.lane)
         assertEquals(1, c.lanes)
         assertEquals("Mathe", a.title)
-        assertEquals("08:00", a.timeLabel)
+        assertEquals("08:00–09:30", a.timeLabel)
         assertEquals("A1", a.room)
         assertEquals(0xFF2DD4BFL, a.colorArgb)
         assertEquals(0xFF64748BL, b.colorArgb)
@@ -171,7 +171,7 @@ class WeekLogicTest {
         val early = positioned.first { it.id == "early" }
         assertEquals(8 * 60, early.startMin)
         assertEquals(8 * 60 + 30, early.endMin)
-        assertEquals("08:00", early.timeLabel)
+        assertEquals("08:00–08:30", early.timeLabel)
         val late = positioned.first { it.id == "late" }
         assertEquals(18 * 60, late.endMin)
         assertTrue(positioned.first { it.id == "cancelled" }.cancelled)
@@ -235,7 +235,37 @@ class WeekLogicTest {
 
         val emptyDoc = WeekLogic.scheduleForWeek(UserData(), today, 0, utc)
         assertFalse(emptyDoc.hasEvents)
-        assertEquals(8 * 60, emptyDoc.range.startMin)
-        assertEquals(18 * 60, emptyDoc.range.endMin)
+        assertEquals(7 * 60, emptyDoc.range.startMin)
+        assertEquals(20 * 60, emptyDoc.range.endMin)
+    }
+
+    @Test
+    fun axisLabelsShowEveryHalfHourLikeWeb() {
+        val labels = WeekLogic.axisLabels(GridRange(7 * 60, 20 * 60))
+
+        assertEquals(27, labels.size)
+        assertEquals(AxisLabel(7 * 60, "07:00", half = false), labels.first())
+        assertEquals(AxisLabel(7 * 60 + 30, "07:30", half = true), labels[1])
+        assertEquals(AxisLabel(12 * 60, "12:00", half = false), labels.first { it.minute == 12 * 60 })
+        assertEquals(AxisLabel(20 * 60, "20:00", half = false), labels.last())
+        assertEquals(13, labels.count { !it.half })
+        assertEquals(14, labels.count { it.half })
+    }
+
+    @Test
+    fun nowLineIsOnlyShownTodayAndInsideTheRange() {
+        val range = GridRange(7 * 60, 20 * 60)
+
+        assertEquals(90, WeekLogic.nowLineOffset(range, 8 * 60 + 30, isToday = true))
+        assertEquals(0, WeekLogic.nowLineOffset(range, 7 * 60, isToday = true))
+        assertEquals(13 * 60, WeekLogic.nowLineOffset(range, 20 * 60, isToday = true))
+        assertNull(WeekLogic.nowLineOffset(range, 8 * 60 + 30, isToday = false))
+        assertNull(WeekLogic.nowLineOffset(range, 6 * 60 + 59, isToday = true))
+        assertNull(WeekLogic.nowLineOffset(range, 20 * 60 + 1, isToday = true))
+    }
+
+    @Test
+    fun minutesOfDayUsesLocalTime() {
+        assertEquals(12 * 60, WeekLogic.minutesOfDay(millis(2026, 12, 22), utc))
     }
 }

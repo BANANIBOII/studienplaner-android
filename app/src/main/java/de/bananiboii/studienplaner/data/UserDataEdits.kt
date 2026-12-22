@@ -48,6 +48,25 @@ object UserDataEdits {
         return data.copy(todos = todos, updatedAt = nowMillis)
     }
 
+    /**
+     * Ändert die Web-kompatiblen Benachrichtigungs-Einstellungen in `settings.notify`
+     * (globale Vorwarnzeit, Modul-Erinnerungen, Fristen am Morgen). Andere Einstellungen und
+     * unbekannte Felder in `settings.notify` bleiben erhalten.
+     */
+    fun updateNotify(
+        data: UserData,
+        nowMillis: Long,
+        transform: (JsonObject) -> JsonObject,
+    ): UserData {
+        val current = data.settings.notify ?: JsonObject(emptyMap())
+        val updated = transform(current)
+        if (data.settings.notify != null && updated == current) return data
+        return data.copy(
+            settings = data.settings.copy(notify = updated),
+            updatedAt = nowMillis,
+        )
+    }
+
     /** Legt ein Modul an oder ändert es; beim Umbenennen bleiben Termine, Aufgaben und Untermodule verknüpft. */
     fun upsertModule(
         data: UserData,

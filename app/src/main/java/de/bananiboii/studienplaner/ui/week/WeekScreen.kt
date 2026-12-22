@@ -2,6 +2,7 @@ package de.bananiboii.studienplaner.ui.week
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -37,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,14 +61,16 @@ import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.components.TopLevelHeader
 import de.bananiboii.studienplaner.ui.theme.AppColors
-import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val START_PAGE = 2000
 private const val PAGE_COUNT = 4001
 private const val MIN_EVENT_MINUTES = 52
 private val AxisWidth = 42.dp
+private val NowColorDark = Color(0xFFF43F5E)
+private val NowColorLight = Color(0xFFE11D48)
 
 @Composable
 fun WeekScreen(
@@ -76,14 +82,22 @@ fun WeekScreen(
     onNewEvent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val todayMillis = remember { System.currentTimeMillis() }
+    // Wie im Web: jede Minute neu zeichnen, damit die rote Jetzt-Linie mitwandert.
+    val nowMillis by produceState(initialValue = System.currentTimeMillis()) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            value = now
+            delay((60_000L - (now % 60_000L)).coerceAtLeast(1_000L))
+        }
+    }
     val timeZone = remember { TimeZone.getDefault() }
     val pagerState = rememberPagerState(initialPage = START_PAGE, pageCount = { PAGE_COUNT })
     val scope = rememberCoroutineScope()
     val weekOffset = pagerState.currentPage - START_PAGE
-    val currentInfo = remember(pagerState.currentPage, todayMillis, timeZone) {
-        WeekLogic.weekInfo(todayMillis, weekOffset, timeZone)
+    val currentInfo = remember(pagerState.currentPage, nowMillis, timeZone) {
+        WeekLogic.weekInfo(nowMillis, weekOffset, timeZone)
     }
+    val nowMinutes = remember(nowMillis, timeZone) { WeekLogic.minutesOfDay(nowMillis, timeZone) }
     val range = remember(data.events) { WeekLogic.gridRange(data.events) }
     val prevLabel = stringResource(R.string.week_prev)
     val nextLabel = stringResource(R.string.week_next)
@@ -161,10 +175,15 @@ fun WeekScreen(
                 .weight(1f)
                 .fillMaxWidth(),
         ) { page ->
-            val schedule = remember(page, data, todayMillis, timeZone) {
-                WeekLogic.scheduleForWeek(data, todayMillis, page - START_PAGE, timeZone)
+            val schedule = remember(page, data, nowMillis, timeZone) {
+                WeekLogic.scheduleForWeek(data, nowMillis, page - START_PAGE, timeZone)
             }
-            WeekGrid(schedule = schedule, range = range, onOpenEvent = onOpenEvent)
+            WeekGrid(
+                schedule = schedule,
+                range = range,
+                nowMinutes = nowMinutes,
+                onOpenEvent = onOpenEvent,
+            )
         }
     }
 }
@@ -222,7 +241,12 @@ private fun WeekdayHeaderRow(info: WeekInfo) {
 }
 
 @Composable
-private fun WeekGrid(schedule: WeekSchedule, range: GridRange, onOpenEvent: (String) -> Unit) {
+private fun WeekGrid(
+    schedule: WeekSchedule,
+    range: GridRange,
+    nowMinutes: Int,
+    onOpenEvent: (String) -> Unit,
+) {
     val gridHeight = ((range.endMin - range.startMin) * 1f).dp
     val scrollState = rememberScrollState()
     val outline = MaterialTheme.colorScheme.outlineVariant
@@ -248,15 +272,24 @@ private fun WeekGrid(schedule: WeekSchedule, range: GridRange, onOpenEvent: (Str
                 var minute = range.startMin
                 while (minute <= range.endMin) {
                     val y = (minute - range.startMin) * minutePx
-                    drawLine(
-                        color = outline.copy(
-                            alpha = if (minute == range.startMin || minute == range.endMin) 0.75f else 0.45f,
-                        ),
-                        start = Offset(axisPx, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                    minute += 60
+                    val isHour = minute % 60 == 0
+                    val edge = minute == range.startMin || minute == range.endMin
+                    if (isHour || edge) {
+                        drawLine(
+                            color = outline.copy(alpha = if (edge) 0.75f else 0.45f),
+                            start = Offset(axisPx, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    } else {
+                        drawLine(
+                            color = outline.copy(alpha = 0.22f),
+                            start = Offset(axisPx, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+                    minute += 30
                 }
                 for (day in 0..7) {
                     val x = axisPx + day * dayWidth
@@ -272,7 +305,16 @@ private fun WeekGrid(schedule: WeekSchedule, range: GridRange, onOpenEvent: (Str
             Row(modifier = Modifier.fillMaxSize()) {
                 TimeAxis(range = range)
                 schedule.days.forEach { day ->
-                    DayColumn(day = day, range = range, onOpenEvent = onOpenEvent)
+                    DayColumn(
+                        day = day,
+                        range = range,
+                        nowOffsetMin = if (day.info.isToday) {
+                            WeekLogic.nowLineOffset(range, nowMinutes, true)
+                        } else {
+                            null
+                        },
+                        onOpenEvent = onOpenEvent,
+                    )
                 }
             }
 
@@ -290,25 +332,29 @@ private fun WeekGrid(schedule: WeekSchedule, range: GridRange, onOpenEvent: (Str
 
 @Composable
 private fun TimeAxis(range: GridRange) {
+    val gridHeight = ((range.endMin - range.startMin) * 1f).dp
+    val labels = remember(range) { WeekLogic.axisLabels(range) }
+    val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier = Modifier
             .width(AxisWidth)
             .fillMaxHeight(),
     ) {
-        val firstHour = range.startMin / 60
-        val lastHour = range.endMin / 60
-        for (hour in firstHour..lastHour) {
-            val y = ((hour * 60 - range.startMin) * 1f).dp
-            val offsetY = if (hour == lastHour) y - 16.dp else y + 2.dp
+        labels.forEach { label ->
+            val y = ((label.minute - range.startMin) * 1f).dp
+            val offsetY = (y - if (label.half) 6.dp else 7.dp)
+                .coerceIn(0.dp, (gridHeight - 14.dp).coerceAtLeast(0.dp))
             Text(
-                text = String.format(Locale.US, "%02d:00", hour),
+                text = label.label,
                 modifier = Modifier
-                    .offset(y = offsetY.coerceAtLeast(0.dp))
+                    .offset(y = offsetY)
                     .width(AxisWidth)
-                    .padding(end = 6.dp),
-                style = MaterialTheme.typography.labelSmall,
+                    .padding(end = 4.dp),
+                fontSize = if (label.half) 9.sp else 11.sp,
+                lineHeight = 12.sp,
+                fontWeight = if (label.half) FontWeight.Medium else FontWeight.Bold,
                 textAlign = TextAlign.End,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (label.half) textColor.copy(alpha = 0.65f) else textColor,
                 maxLines = 1,
             )
         }
@@ -316,7 +362,12 @@ private fun TimeAxis(range: GridRange) {
 }
 
 @Composable
-private fun RowScope.DayColumn(day: DaySchedule, range: GridRange, onOpenEvent: (String) -> Unit) {
+private fun RowScope.DayColumn(
+    day: DaySchedule,
+    range: GridRange,
+    nowOffsetMin: Int?,
+    onOpenEvent: (String) -> Unit,
+) {
     BoxWithConstraints(
         modifier = Modifier
             .weight(1f)
@@ -347,6 +398,39 @@ private fun RowScope.DayColumn(day: DaySchedule, range: GridRange, onOpenEvent: 
                 EventCard(event = event, onClick = { onOpenEvent(event.id) })
             }
         }
+        if (nowOffsetMin != null) {
+            val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+            val nowColor = if (dark) NowColorDark else NowColorLight
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val y = nowOffsetMin
+                    .coerceIn(0, range.endMin - range.startMin)
+                    .dp.toPx()
+                if (y in 0f..size.height) {
+                    drawLine(
+                        color = nowColor.copy(alpha = 0.22f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 6.dp.toPx(),
+                    )
+                    drawLine(
+                        color = nowColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 2.dp.toPx(),
+                    )
+                    drawCircle(
+                        color = nowColor.copy(alpha = 0.25f),
+                        radius = 7.dp.toPx(),
+                        center = Offset(0f, y),
+                    )
+                    drawCircle(
+                        color = nowColor,
+                        radius = 5.dp.toPx(),
+                        center = Offset(0f, y),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -359,14 +443,16 @@ private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
         surface = MaterialTheme.colorScheme.surfaceContainerLow,
         darkTheme = dark,
     )
+    val danger = if (dark) NowColorDark else NowColorLight
     val shape = MaterialTheme.shapes.extraSmall
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .alpha(if (event.cancelled) 0.75f else 1f)
+            .alpha(if (event.cancelled) 0.45f else 1f)
             .clip(shape)
             .background(container)
+            .then(if (event.cancelled) Modifier.border(2.dp, danger, shape) else Modifier)
             .clickable(onClick = onClick),
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -410,6 +496,17 @@ private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+        if (event.cancelled) {
+            // Rote Diagonale von links unten nach rechts oben wie im Web.
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawLine(
+                    color = danger,
+                    start = Offset(0f, size.height),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 2.dp.toPx(),
+                )
             }
         }
     }

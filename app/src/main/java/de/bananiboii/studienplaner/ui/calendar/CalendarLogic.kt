@@ -81,13 +81,15 @@ object CalendarLogic {
         val days = (1..daysInMonth).map { day ->
             val iso = String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
             val entries = entriesByDate[iso].orEmpty()
+            // Ausgefallene Termine zählen wie im Web nicht als Markierung oder Eintrag im Monat.
+            val visible = entries.filterNot { it.cancelled }
             CalendarDay(
                 iso = iso,
                 dayOfMonth = day,
                 weekdayIndex = (firstWeekdayIndex + day - 1) % 7,
                 isToday = iso == todayIso,
-                markers = CalendarEntryKind.entries.filter { kind -> entries.any { it.kind == kind } },
-                entryCount = entries.size,
+                markers = CalendarEntryKind.entries.filter { kind -> visible.any { it.kind == kind } },
+                entryCount = visible.size,
             )
         }
         val cells: List<CalendarDay?> = List(firstWeekdayIndex) { null } + days

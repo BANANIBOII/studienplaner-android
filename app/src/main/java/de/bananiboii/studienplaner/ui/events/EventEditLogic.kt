@@ -14,6 +14,7 @@ data class EventDraft(
     val endMin: Int,
     val room: String?,
     val note: String?,
+    val cancelled: Boolean = false,
 )
 
 data class EventFormErrors(
@@ -125,6 +126,7 @@ object EventEditLogic {
         endText: String,
         roomText: String,
         noteText: String,
+        cancelled: Boolean = false,
     ): EventValidation {
         val chosen = subject?.trim()?.takeIf { it.isNotEmpty() }
         val subjectError = chosen == null || chosen !in moduleOptions
@@ -149,6 +151,7 @@ object EventEditLogic {
                 endMin = endMin!!,
                 room = roomText.trim().takeIf { it.isNotEmpty() },
                 note = noteText.trim().takeIf { it.isNotEmpty() },
+                cancelled = cancelled,
             )
         } else {
             null
@@ -157,8 +160,9 @@ object EventEditLogic {
     }
 
     /**
-     * Baut den Termin. Beim Ändern bleiben alle übrigen Felder (z. B. `topicId`, `cancelled`, `extras`)
-     * des bestehenden Termins erhalten; beim Anlegen wird nur `id` neu vergeben.
+     * Baut den Termin. Beim Ändern bleiben alle übrigen Felder (z. B. `topicId`, `reminders`, `extras`)
+     * des bestehenden Termins erhalten; `cancelled` kommt wie im Web aus dem Formular (true/false).
+     * Beim Anlegen wird nur `id` neu vergeben; ohne Ausfall bleibt `cancelled` leer.
      */
     fun buildEvent(existing: Event?, draft: EventDraft, newId: String = newEventId()): Event {
         if (existing != null) {
@@ -169,6 +173,7 @@ object EventEditLogic {
                 end = draft.endMin,
                 room = draft.room,
                 desc = draft.note,
+                cancelled = if (draft.cancelled) true else false,
             )
         }
         return Event(
@@ -179,6 +184,7 @@ object EventEditLogic {
             end = draft.endMin,
             room = draft.room,
             desc = draft.note,
+            cancelled = if (draft.cancelled) true else null,
         )
     }
 

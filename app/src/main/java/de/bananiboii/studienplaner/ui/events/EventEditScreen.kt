@@ -1,18 +1,22 @@
 package de.bananiboii.studienplaner.ui.events
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +95,7 @@ fun EventEditScreen(
     }
     var roomText by rememberSaveable { mutableStateOf(existing?.room.orEmpty()) }
     var noteText by rememberSaveable { mutableStateOf(existing?.desc.orEmpty()) }
+    var cancelled by rememberSaveable { mutableStateOf(existing?.cancelled == true) }
     var errors by remember { mutableStateOf(EventFormErrors()) }
     var subjectMenuOpen by remember { mutableStateOf(false) }
 
@@ -106,6 +112,7 @@ fun EventEditScreen(
             endText = endText,
             roomText = roomText,
             noteText = noteText,
+            cancelled = cancelled,
         )
         errors = validation.errors
         val draft = validation.draft
@@ -266,6 +273,24 @@ fun EventEditScreen(
                         )
                     }
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { cancelled = !cancelled },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = cancelled,
+                    onCheckedChange = { cancelled = it },
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.event_cancelled_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
 
             OutlinedTextField(

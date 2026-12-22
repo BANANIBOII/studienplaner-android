@@ -18,6 +18,8 @@ import kotlinx.serialization.json.longOrNull
  *
  * Standard: Erinnerung am Tag davor und am Tag selbst, jeweils zur gewählten Uhrzeit (Standard 08:00).
  * Die Vorlaufzeit ist zusätzlich: aus, am Vortag oder eine Stunde vor Beginn.
+ * Dazu kommen die Web-Einstellungen aus `settings.notify`: Modul-Erinnerungen (an/aus und
+ * Vorwarnzeit je Modul) und Fristen am Morgen (offene Aufgaben der Woche).
  * Abgehakte Aufgaben, vergangene und abgesagte Termine erzeugen keine Erinnerung.
  */
 object ReminderLogic {
@@ -25,7 +27,9 @@ object ReminderLogic {
     const val TEST_REMINDER_ID = 990_001
     const val TEST_DELAY_MS = 60_000L
     private const val MINUTES_PER_DAY = 24 * 60
+    private const val ONE_MINUTE_MS = 60L * 1_000L
     private const val ONE_HOUR_MS = 60L * 60L * 1_000L
+    private val WEEKDAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
     private val ISO_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
     private val CLOCK = Regex("""^(\d{1,2})[:.](\d{2})$""")
 
@@ -44,6 +48,7 @@ object ReminderLogic {
         if (!settings.enabled) return emptyList()
         val clockMinutes = settings.timeMinutes.coerceIn(0, MINUTES_PER_DAY - 1)
         val candidates = ArrayList<Candidate>()
+        val notify = NotifySettings.parse(data.settings.notify)
 
         data.events.forEach { event ->
             if (event.cancelled == true) return@forEach
@@ -59,6 +64,24 @@ object ReminderLogic {
             val room = event.room?.trim()?.takeIf { it.isNotEmpty() }
             val roomSuffix = if (room != null) ", Raum $room" else ""
             val text = "Termin um $startLabel Uhr$roomSuffix"
+
+            // Modul-Erinnerung wie in der Web-App: vor dem Termin, wenn das Modul eingeschaltet ist.
+            val moduleOn = notify.mods[event.name]?.on ?: NotifySettings.moduleDefaultOn(event.name, data)
+            if (moduleOn) {
+                val leadMin = notify.moduleEffectiveLead(event.name)
+                val duplicateHour = settings.lead == ReminderLead.ONE_HOUR_BEFORE && leadMin == 60
+                val moduleTrigger = startMillis - leadMin * ONE_MINUTE_MS
+                if (!duplicateHour && moduleTrigger > nowMillis) {
+                    val dozent = event.dozent?.trim()?.takeIf { it.isNotEmpty() }
+                    val moduleText = buildString {
+                        append("Beginnt um $startLabel Uhr")
+                        if (room != null) append(", Raum $room")
+                        if (dozent != null) append(", $dozent")
+                    }
+                    val moduleTitle = if (leadMin <= 0) "Jetzt: $name" else "In $leadMin Min: $name"
+                    candidates.add(Candidate(moduleTrigger, moduleTitle, moduleText))
+                }
+            }
 
             val dayOf = localMillis(dateIso, clockMinutes, 0, timeZone)
             if (dayOf != null && dayOf > nowMillis && dayOf < endMillis) {
@@ -120,6 +143,10 @@ object ReminderLogic {
             }
         }
 
+        if (notify.fristenOn) {
+            addFristenCandidates(notify.fristenTimeMinutes, data, nowMillis, timeZone, candidates)
+        }
+
         return candidates
             .filter { it.triggerAtMillis > nowMillis }
             .sortedWith(
@@ -135,6 +162,82 @@ object ReminderLogic {
                     text = candidate.text,
                 )
             }
+    }
+
+    private data class FristenItem(val dueIso: String, val title: String)
+
+    /** Fristen am Morgen: jeden Tag die offenen Aufgaben bis zum Ende der jeweiligen Woche. */
+    private fun addFristenCandidates(
+        fristenMinutes: Int,
+        data: UserData,
+        nowMillis: Long,
+        timeZone: TimeZone,
+        candidates: MutableList<Candidate>,
+    ) {
+        val open = data.todos.mapNotNull { todo ->
+            if (todo.done) return@mapNotNull null
+            val rawDue = todo.endDate?.trim()?.takeIf { it.isNotEmpty() }
+                ?: todo.date?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val dueIso = normalizeIsoDate(rawDue) ?: return@mapNotNull null
+            FristenItem(dueIso, todo.title.trim().ifEmpty { "Ohne Titel" })
+        }.sortedWith(compareBy<FristenItem> { it.dueIso }.thenBy { it.title })
+        if (open.isEmpty()) return
+
+        val time = fristenMinutes.coerceIn(0, MINUTES_PER_DAY - 1)
+        val base = Calendar.getInstance(timeZone, Locale.GERMANY).apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        for (offset in 0..7) {
+            val day = (base.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, offset) }
+            val dayIso = isoOf(day)
+            val trigger = localMillis(dayIso, time, 0, timeZone) ?: continue
+            if (trigger <= nowMillis) continue
+            val weekday = (day.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+            val sunday = (day.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 6 - weekday) }
+            val sundayIso = isoOf(sunday)
+            val due = open.filter { it.dueIso >= dayIso && it.dueIso <= sundayIso }
+            if (due.isEmpty()) continue
+            val shown = due.take(4).joinToString(" · ") { item ->
+                "${item.title} (${shortDueLabel(item.dueIso, dayIso)})"
+            }
+            val text = if (due.size > 4) "$shown · +${due.size - 4} weitere" else shown
+            candidates.add(Candidate(trigger, "Fristen diese Woche", text))
+        }
+    }
+
+    private fun isoOf(calendar: Calendar): String = String.format(
+        Locale.US,
+        "%04d-%02d-%02d",
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH) + 1,
+        calendar.get(Calendar.DAY_OF_MONTH),
+    )
+
+    private fun shortDueLabel(dueIso: String, dayIso: String): String {
+        if (dueIso == dayIso) return "heute"
+        val dayCal = isoCalendar(dayIso) ?: return dueIso
+        val tomorrow = (dayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
+        if (dueIso == isoOf(tomorrow)) return "morgen"
+        val dueCal = isoCalendar(dueIso) ?: return dueIso
+        val weekday = (dueCal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        val parts = dueIso.split("-")
+        return "${WEEKDAY_SHORT[weekday]} ${parts[2]}.${parts[1]}."
+    }
+
+    private fun isoCalendar(iso: String): Calendar? {
+        val parts = iso.split("-")
+        val year = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        val month = parts.getOrNull(1)?.toIntOrNull() ?: return null
+        val day = parts.getOrNull(2)?.toIntOrNull() ?: return null
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.GERMANY).apply {
+            clear()
+            set(year, month - 1, day, 12, 0, 0)
+        }
     }
 
     fun formatClock(minutes: Int): String {

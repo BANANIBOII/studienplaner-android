@@ -135,6 +135,7 @@
     <string name="event_end_before_start">Das Ende muss nach dem Beginn liegen.</string>
     <string name="event_room_label">Raum</string>
     <string name="event_note_label">Kurze Notiz</string>
+    <string name="event_cancelled_label">Diese Stunde fällt aus</string>
     <string name="event_save">Speichern</string>
     <string name="event_cancel">Abbrechen</string>
     <string name="event_not_found">Dieser Termin ist nicht mehr vorhanden.</string>
@@ -302,4 +303,15 @@
     <string name="reminder_channel_description">Erinnerungen an Termine und Aufgaben</string>
     <string name="reminder_test_title">Test-Erinnerung</string>
     <string name="reminder_test_text">Erinnerungen funktionieren auf diesem Gerät.</string>
+    <string name="module_reminders_title">Modul-Erinnerungen</string>
+    <string name="module_reminders_text">Vor jedem Termin kommt eine Nachricht mit Name, Uhrzeit und Raum. Vorlesungen sind standardmäßig an, Übungen und Tutorien aus.</string>
+    <string name="module_reminders_lead_all">Vorwarnzeit für alle</string>
+    <string name="module_reminders_lead_module">Eigene Vorwarnzeit</string>
+    <string name="module_reminders_empty">Noch keine Module vorhanden.</string>
+    <string name="module_reminders_default_lead">Standard (%1$d min)</string>
+    <string name="module_reminders_minutes">%1$d min</string>
+    <string name="fristen_title">Fristen am Morgen</string>
+    <string name="fristen_text">Jeden Tag um die gewählte Zeit alle offenen Fristen der Woche.</string>
+    <string name="fristen_time_label">Uhrzeit</string>
+    <string name="fristen_time_picker_title">Uhrzeit für Fristen</string>
 </resources>

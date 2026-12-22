@@ -159,5 +159,16 @@
 - [x] `versionCode` auf 17 erhöht (CI)
 - [ ] Gerätetest: Mensa über „Heute“ öffnen, aktuelle Woche mit Hervorhebung von heute, Woche vor/zurück und „Heute“, Gerichte mit Preisen, Kennzeichnungen und Allergenen, Feiertag/leerer Tag mit Hinweis, Flugmodus mit und ohne Zwischenspeicher (Hinweis + „Erneut versuchen“), schmales Handy und dunkles Design; UI wurde nicht visuell geprüft
 
+## Schritt 18 – Web-Abgleich, erste Korrekturen (erledigt)
+- [x] App-Symbol wie das Web-Icon: adaptives Icon (blauer Hintergrund, weißer Kalender mit farbigen Kacheln), rundes und eckiges Legacy-Icon in allen Dichten, monochrome Ebene
+- [x] Stundenplan: Zeitachse mit Uhrzeiten alle 30 Minuten, Raster 7–20 Uhr wie im Web, feine Halbstundenlinien; rote Jetzt-Linie in der Heute-Spalte, die minutengenau weiterläuft; Terminblöcke zeigen Start–Ende
+- [x] Entfällt: Häkchen „Diese Stunde fällt aus“ im Termin-Editor; ausgefallene Termine erscheinen im Stundenplan und in der Tagesliste abgeschwächt, rot umrandet und durchgestrichen (wie im Web); sie zählen nicht als Kalender-Markierung und lösen keine Erinnerung aus; Feld `cancelled` wird mit der Web-App geteilt
+- [x] Modul-Erinnerungen und Fristen am Morgen wie im Web: Einstellungen in `settings.notify` (globale Vorwarnzeit, Schalter und eigene Vorwarnzeit je Modul, Vorlesungen standardmäßig an, Übungen/Tutorien aus; Fristen an/aus und Uhrzeit); übrige Web-Felder bleiben erhalten; lokale Planung zusätzlich zu den bisherigen Erinnerungen
+- [x] Lückenliste Web-App gegen APK erstellt (Lerncoach, Stundenplan/Heute/Kalender, Module, Erinnerungen, Einstellungen, Daten, Synchronisierung); nur aufgelistet, nicht umgesetzt
+- [x] Unit-Tests angepasst und ergänzt (`WeekLogicTest`, `EventEditLogicTest`, `CalendarLogicTest`, `ReminderLogicTest`, `NotifySettingsTest`)
+- [x] `versionCode` auf 18 erhöht (CI)
+- [ ] Gerätetest: neues App-Symbol (rund, eckig, adaptiv), Zeitachse und mitlaufende rote Jetzt-Linie im Stundenplan, Termin als entfallen markieren und in Stundenplan, Heute und Kalender prüfen, in der Web-App Gegenprobe für „entfällt“ und die neuen Erinnerungseinstellungen, Test-Erinnerungen und echte Modul-/Fristen-Erinnerungen prüfen; UI wurde nicht visuell geprüft
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), Konflikt-Auflösung in der Oberfläche
+- Weitere Lücken aus dem Web-Abgleich (Lerncoach-Themen/Notizen, Zoom und Ansichten im Stundenplan, Einstellungen, Import/Export, Sync-Push und Konfliktanzeige)

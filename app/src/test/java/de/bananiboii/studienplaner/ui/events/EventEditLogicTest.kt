@@ -211,9 +211,42 @@ class EventEditLogicTest {
         assertEquals("A1", edited.room)
         assertEquals("Kurz", edited.desc)
         assertEquals("t1", edited.topicId)
-        assertEquals(true, edited.cancelled)
+        assertEquals(false, edited.cancelled)
         assertEquals("ku", edited.short)
         assertEquals("D", edited.dozent)
+    }
+
+    @Test
+    fun cancelledComesFromTheFormLikeWeb() {
+        val cancelledDraft = EventDraft(
+            subject = "Mathe",
+            dateIso = "2026-12-22",
+            startMin = 8 * 60,
+            endMin = 9 * 60,
+            room = null,
+            note = null,
+            cancelled = true,
+        )
+        val created = EventEditLogic.buildEvent(existing = null, draft = cancelledDraft, newId = "evt-c")
+        assertEquals(true, created.cancelled)
+
+        val validation = EventEditLogic.validate(
+            subject = "Mathe",
+            moduleOptions = listOf("Mathe"),
+            dateText = "22.12.2026",
+            startText = "08:00",
+            endText = "09:00",
+            roomText = "",
+            noteText = "",
+            cancelled = true,
+        )
+        assertEquals(true, validation.draft?.cancelled)
+
+        val existing = Event(id = "e1", name = "Mathe", cancelled = true)
+        val kept = EventEditLogic.buildEvent(existing, cancelledDraft.copy(cancelled = false))
+        assertEquals(false, kept.cancelled)
+        val marked = EventEditLogic.buildEvent(existing, cancelledDraft)
+        assertEquals(true, marked.cancelled)
     }
 
     @Test

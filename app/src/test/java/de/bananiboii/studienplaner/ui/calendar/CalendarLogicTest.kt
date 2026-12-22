@@ -163,6 +163,36 @@ class CalendarLogicTest {
     }
 
     @Test
+    fun cancelledEventsDoNotCountInMonthMarkersButStayInDayList() {
+        val today = millis(2026, 12, 22)
+        val data = UserData(
+            events = listOf(
+                Event(
+                    id = "e1",
+                    name = "Mathe",
+                    date = "2026-12-22",
+                    start = 480,
+                    end = 570,
+                    cancelled = true,
+                ),
+                Event(id = "e2", name = "Physik", date = "2026-12-23", start = 480, end = 570),
+            ),
+        )
+        val month = CalendarLogic.monthForOffset(today, 0, data, utc)
+
+        val day22 = month.days.first { it.iso == "2026-12-22" }
+        assertTrue(day22.markers.isEmpty())
+        assertEquals(0, day22.entryCount)
+        val day23 = month.days.first { it.iso == "2026-12-23" }
+        assertEquals(listOf(CalendarEntryKind.EVENT), day23.markers)
+        assertEquals(1, day23.entryCount)
+
+        val dayEntries = CalendarLogic.entriesForDay(data, "2026-12-22")
+        assertEquals(1, dayEntries.size)
+        assertTrue(dayEntries.single().cancelled)
+    }
+
+    @Test
     fun dayLabelFormatsGermanWeekdayAndDate() {
         assertEquals("Dienstag, 22. Dezember 2026", CalendarLogic.dayLabel("2026-12-22"))
         assertEquals("kein Datum", CalendarLogic.dayLabel("kein Datum"))

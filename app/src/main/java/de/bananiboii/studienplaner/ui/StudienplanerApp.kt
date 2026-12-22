@@ -49,6 +49,7 @@ import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
 import de.bananiboii.studienplaner.data.Todo
+import de.bananiboii.studienplaner.reminders.NotifySettings
 import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
@@ -267,7 +268,10 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         },
                                         modifier = Modifier.fillMaxSize(),
                                     )
-                                    else -> SettingsScreen(
+                                    else -> {
+                                        val notifyDoc = state.data.doc
+                                        val notifySettings = notifyDoc?.let { NotifySettings.parse(it.settings.notify) }
+                                        SettingsScreen(
                                         themeMode = themeMode,
                                         onThemeModeChange = onThemeModeChange,
                                         session = session,
@@ -289,6 +293,17 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         onReminderTimeChange = appViewModel::setReminderTime,
                                         onReminderLeadChange = appViewModel::setReminderLead,
                                         onTestReminder = appViewModel::scheduleTestReminder,
+                                        notifySettings = notifySettings,
+                                        notifyModules = if (notifyDoc != null && notifySettings != null) {
+                                            NotifySettings.moduleOptions(notifyDoc, notifySettings)
+                                        } else {
+                                            emptyList()
+                                        },
+                                        onNotifyLeadChange = appViewModel::setNotifyLead,
+                                        onModuleNotifyEnabledChange = appViewModel::setModuleNotifyEnabled,
+                                        onModuleNotifyLeadChange = appViewModel::setModuleNotifyLead,
+                                        onFristenEnabledChange = appViewModel::setFristenEnabled,
+                                        onFristenTimeChange = appViewModel::setFristenTime,
                                         onSignOut = {
                                             showAccount = false
                                             showTrash = false
@@ -306,7 +321,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             appViewModel.signOut()
                                         },
                                         modifier = Modifier.fillMaxSize(),
-                                    )
+                                        )
+                                    }
                                 }
 
                                 else -> DataContent(

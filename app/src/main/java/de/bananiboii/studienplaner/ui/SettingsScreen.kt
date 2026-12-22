@@ -27,10 +27,13 @@ import de.bananiboii.studienplaner.data.UpdateError
 import de.bananiboii.studienplaner.data.UpdatePhase
 import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.infoOrNull
+import de.bananiboii.studienplaner.reminders.NotifyModuleOption
+import de.bananiboii.studienplaner.reminders.NotifySettings
 import de.bananiboii.studienplaner.reminders.ReminderLead
 import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppSpacing
+import de.bananiboii.studienplaner.ui.components.ModuleReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
@@ -57,6 +60,13 @@ fun SettingsScreen(
     onReminderTimeChange: (Int) -> Unit = {},
     onReminderLeadChange: (ReminderLead) -> Unit = {},
     onTestReminder: () -> Unit = {},
+    notifySettings: NotifySettings? = null,
+    notifyModules: List<NotifyModuleOption> = emptyList(),
+    onNotifyLeadChange: (Int) -> Unit = {},
+    onModuleNotifyEnabledChange: (String, Boolean) -> Unit = { _, _ -> },
+    onModuleNotifyLeadChange: (String, Int?) -> Unit = { _, _ -> },
+    onFristenEnabledChange: (Boolean) -> Unit = {},
+    onFristenTimeChange: (Int) -> Unit = {},
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
@@ -141,6 +151,17 @@ fun SettingsScreen(
                 onLeadChange = onReminderLeadChange,
                 onTestReminder = onTestReminder,
             )
+            if (notifySettings != null) {
+                ModuleReminderSettingsCard(
+                    settings = notifySettings,
+                    modules = notifyModules,
+                    onGlobalLeadChange = onNotifyLeadChange,
+                    onModuleEnabledChange = onModuleNotifyEnabledChange,
+                    onModuleLeadChange = onModuleNotifyLeadChange,
+                    onFristenEnabledChange = onFristenEnabledChange,
+                    onFristenTimeChange = onFristenTimeChange,
+                )
+            }
             UpdateSection(
                 updateState = updateState,
                 onCheckUpdate = onCheckUpdate,

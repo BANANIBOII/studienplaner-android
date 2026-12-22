@@ -41,6 +41,7 @@ import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
+import de.bananiboii.studienplaner.reminders.NotifySettingsEdits
 import de.bananiboii.studienplaner.reminders.ReminderLead
 import de.bananiboii.studienplaner.reminders.ReminderNotifications
 import de.bananiboii.studienplaner.reminders.ReminderPreferenceStore
@@ -413,6 +414,41 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         val current = _reminderSettings.value
         if (current.lead == lead) return
         updateReminderSettings(current.copy(lead = lead))
+    }
+
+    /** Ändert die globale Vorwarnzeit der Modul-Erinnerungen in `settings.notify` (Web-kompatibel). */
+    fun setNotifyLead(minutes: Int) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setGlobalLead(it, minutes) }
+        }
+    }
+
+    /** Schaltet die Modul-Erinnerungen eines Moduls in `settings.notify.mods` ein oder aus. */
+    fun setModuleNotifyEnabled(moduleName: String, enabled: Boolean) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setModuleOn(it, moduleName, enabled) }
+        }
+    }
+
+    /** Setzt die eigene Vorwarnzeit eines Moduls in Minuten; `null` gilt für die allgemeine Zeit. */
+    fun setModuleNotifyLead(moduleName: String, minutes: Int?) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setModuleLead(it, moduleName, minutes) }
+        }
+    }
+
+    /** Schaltet die Fristen am Morgen in `settings.notify.fristen` ein oder aus. */
+    fun setFristenEnabled(enabled: Boolean) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setFristenOn(it, enabled) }
+        }
+    }
+
+    /** Setzt die Uhrzeit der Fristen am Morgen in `settings.notify.fristen` (Minuten seit Mitternacht). */
+    fun setFristenTime(minutes: Int) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.updateNotify(doc, now) { NotifySettingsEdits.setFristenTime(it, minutes) }
+        }
     }
 
     /** Plant eine Test-Erinnerung in etwa einer Minute. */

@@ -248,8 +248,8 @@ class WeekLogicTest {
         assertEquals(AxisLabel(7 * 60 + 30, "07:30", half = true), labels[1])
         assertEquals(AxisLabel(12 * 60, "12:00", half = false), labels.first { it.minute == 12 * 60 })
         assertEquals(AxisLabel(20 * 60, "20:00", half = false), labels.last())
-        assertEquals(13, labels.count { !it.half })
-        assertEquals(14, labels.count { it.half })
+        assertEquals(14, labels.count { !it.half })
+        assertEquals(13, labels.count { it.half })
     }
 
     @Test

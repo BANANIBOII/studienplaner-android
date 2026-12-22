@@ -89,7 +89,7 @@ fun CalendarScreen(
     val month = remember(pagerState.currentPage, data, todayMillis, timeZone) {
         CalendarLogic.monthForOffset(todayMillis, monthOffset, data, timeZone)
     }
-    var selectedIso by rememberSaveable { mutableStateOf(todayIso) }
+    var selectedIso by rememberSaveable { mutableStateOf<String?>(todayIso) }
     val activeSelectedIso = selectedIso?.takeIf { iso -> month.days.any { it.iso == iso } }
     val entriesByDate = remember(data) { CalendarLogic.entriesByDate(data) }
     val entries = activeSelectedIso?.let { iso -> entriesByDate[iso].orEmpty() }.orEmpty()

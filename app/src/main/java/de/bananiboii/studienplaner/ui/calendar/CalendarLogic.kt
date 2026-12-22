@@ -95,7 +95,7 @@ object CalendarLogic {
             if (row.size == 7) row else row + List(7 - row.size) { null }
         }
         val labelFormat = SimpleDateFormat("MMMM yyyy", Locale.GERMANY).apply {
-            timeZone = timeZone
+            this.timeZone = timeZone
         }
         return CalendarMonth(
             year = year,

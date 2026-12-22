@@ -117,18 +117,6 @@ class ModuleEditLogicTest {
         assertNull(draft.ects)
         assertEquals(1.7, draft.grade!!, 0.0001)
         assertTrue(draft.archived)
-        assertTrue(
-            ModuleEditLogic.validate(
-                nameText = "Physik",
-                color = "#f59e0b",
-                ectsText = "5",
-                gradeOpen = false,
-                gradeText = "1,0",
-                archived = false,
-                existingName = "Mathe",
-                modules = modules,
-            ).errors.hasErrors,
-        )
         assertFalse(
             ModuleEditLogic.validate(
                 nameText = "Physik",

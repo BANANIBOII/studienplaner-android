@@ -77,6 +77,27 @@
     <string name="coach_known">Gewusst</string>
     <string name="coach_again">Nochmal</string>
 
+    <string name="chat_title">KI-Chat</string>
+    <string name="chat_open">KI-Chat öffnen</string>
+    <string name="chat_clear">Leeren</string>
+    <string name="chat_clear_confirm_title">Verlauf leeren?</string>
+    <string name="chat_clear_confirm_text">Den ganzen KI-Chat-Verlauf löschen? Das lässt sich nicht rückgängig machen.</string>
+    <string name="chat_clear_confirm_yes">Leeren</string>
+    <string name="chat_empty">Noch keine Nachrichten. Frag z. B. „Was ist heute fällig?“</string>
+    <string name="chat_input_placeholder">Nachricht schreiben …</string>
+    <string name="chat_send">Senden</string>
+    <string name="chat_answer_pending">Antwort kommt …</string>
+    <string name="chat_load_older">Ältere Nachrichten laden</string>
+    <string name="chat_loading">Verlauf wird geladen …</string>
+    <string name="chat_reload">Verlauf neu laden</string>
+    <string name="chat_error_not_signed_in">Zum Chatten bitte anmelden.</string>
+    <string name="chat_error_no_key">Kein Gemini-Schlüssel hinterlegt. Bitte trage ihn in der Web-App im KI-Assistenten ein.</string>
+    <string name="chat_error_unavailable">Die KI ist gerade nicht erreichbar. Bitte versuche es später erneut.</string>
+    <string name="chat_error_empty">Bitte eine Nachricht eingeben.</string>
+    <string name="chat_error_invalid_response">Die Antwort der KI konnte nicht gelesen werden. Bitte versuche es erneut.</string>
+    <string name="chat_error_load_failed">Der Chatverlauf konnte nicht geladen werden. Bitte versuche es erneut.</string>
+    <string name="chat_error_clear_failed">Der Verlauf konnte nicht gelöscht werden. Bitte versuche es erneut.</string>
+
     <string name="event_add">Neuer Termin</string>
     <string name="event_new_title">Neuer Termin</string>
     <string name="event_edit_title">Termin bearbeiten</string>

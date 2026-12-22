@@ -139,5 +139,14 @@
 - [x] `versionCode` auf 15 erhöht (CI)
 - [ ] Gerätetest: alle Bildschirme hell und dunkel auf einem schmalen Handy ansehen (Karten, Abstände, Knöpfe, Kopfzeilen), Modulfarben auf Karten prüfen, lange Fachnamen in Listen, Detailseite und Formularen prüfen, Leerzustände prüfen; UI wurde nicht visuell geprüft
 
+## Schritt 16 – KI-Chat (erledigt)
+- [x] KI-Chat als eigener Bildschirm, erreichbar über ein Symbol oben in „Heute“ (wie Kalender und Lerncoach)
+- [x] Chatverlauf aus `ki_chat` mit denselben Spalten wie in der Web-App (`id`, `rolle`, `text`, `optionen`, `vorschlag`, `erstellt`): Nutzer- und Antwortblasen, letzte 15 Nachrichten, ältere Nachrichten seitenweise nachladen, Antwortmöglichkeiten der letzten KI-Antwort als Knöpfe
+- [x] Senden über die vorhandene Supabase-Funktion `ki-chat` mit der Sitzung des angemeldeten Kontos, Anzeige „Antwort kommt …“, danach Verlauf neu laden; kein Streaming, keine Spracheingabe, keine Bilder
+- [x] Gemini-Schlüssel bleibt in `user_secrets` auf dem Server; die App lädt, zeigt und loggt ihn nie; verständliche Fehlermeldungen (nicht angemeldet, kein Schlüssel hinterlegt, Funktion nicht erreichbar, keine Verbindung, Sitzung abgelaufen)
+- [x] Verlauf leeren mit Rückfrage (löscht nur die eigenen Zeilen in `ki_chat` wie in der Web-App); Tabelle und Funktion nicht geändert
+- [x] `versionCode` auf 16 erhöht (CI)
+- [ ] Gerätetest: KI-Chat über „Heute“ öffnen, Verlauf laden, Nachricht senden und Antwortblase sehen, „Antwort kommt …“ während der Wartezeit prüfen, Antwortmöglichkeiten antippen, ältere Nachrichten nachladen, Verlauf leeren mit Rückfrage (Abbrechen und Bestätigen), Fehlerfälle prüfen (kein Schlüssel, Flugmodus, abgelaufene Sitzung), langen Text und schmales Handy; danach in der Web-App prüfen, ob derselbe Verlauf erscheint; UI wurde nicht visuell geprüft
+
 ## Später
-- Weitere Bildschirme (z. B. Kartenverwaltung), KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
+- Weitere Bildschirme (z. B. Kartenverwaltung), Mensa, Konflikt-Auflösung in der Oberfläche

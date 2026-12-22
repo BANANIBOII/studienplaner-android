@@ -50,6 +50,8 @@ import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
+import de.bananiboii.studienplaner.ui.chat.AiChatScreen
+import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
@@ -88,11 +90,13 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
     var coachOpen by rememberSaveable { mutableStateOf(false) }
+    var chatOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val uiState by appViewModel.uiState.collectAsState()
     val updateState by appViewModel.updateState.collectAsState()
     val reminderSettings by appViewModel.reminderSettings.collectAsState()
+    val chatState by appViewModel.chatState.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
     val darkTheme = when (themeMode) {
@@ -171,6 +175,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         showTrash = false
                                         calendarOpen = false
                                         coachOpen = false
+                                        chatOpen = false
                                         moduleEditorOpen = false
                                         editingModuleName = null
                                         selectedModuleName = null
@@ -244,6 +249,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             showTrash = false
                                             calendarOpen = false
                                             coachOpen = false
+                                            chatOpen = false
                                             moduleEditorOpen = false
                                             editingModuleName = null
                                             selectedModuleName = null
@@ -282,6 +288,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             showTrash = false
                                             calendarOpen = false
                                             coachOpen = false
+                                            chatOpen = false
                                             moduleEditorOpen = false
                                             editingModuleName = null
                                             selectedModuleName = null
@@ -368,14 +375,32 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         editingTodoId = null
                                     },
                                     calendarOpen = calendarOpen,
-                                    onOpenCalendar = { calendarOpen = true },
+                                    onOpenCalendar = {
+                                        calendarOpen = true
+                                        coachOpen = false
+                                        chatOpen = false
+                                    },
                                     onCloseCalendar = { calendarOpen = false },
                                     coachOpen = coachOpen,
                                     onOpenCoach = {
                                         coachOpen = true
                                         calendarOpen = false
+                                        chatOpen = false
                                     },
                                     onCloseCoach = { coachOpen = false },
+                                    chatOpen = chatOpen,
+                                    onOpenChat = {
+                                        chatOpen = true
+                                        coachOpen = false
+                                        calendarOpen = false
+                                    },
+                                    onCloseChat = { chatOpen = false },
+                                    chatState = chatState,
+                                    onLoadChat = appViewModel::loadChat,
+                                    onLoadOlderChat = appViewModel::loadOlderChat,
+                                    onSendChat = appViewModel::sendChatMessage,
+                                    onClearChat = appViewModel::clearChat,
+                                    onConsumeFailedChatText = appViewModel::consumeFailedChatText,
                                     onReviewCard = appViewModel::reviewCard,
                                     eventEditorOpen = eventEditorOpen,
                                     editingEventId = editingEventId,
@@ -456,6 +481,15 @@ private fun DataContent(
     coachOpen: Boolean,
     onOpenCoach: () -> Unit,
     onCloseCoach: () -> Unit,
+    chatOpen: Boolean,
+    onOpenChat: () -> Unit,
+    onCloseChat: () -> Unit,
+    chatState: AiChatUiState,
+    onLoadChat: () -> Unit,
+    onLoadOlderChat: () -> Unit,
+    onSendChat: (String) -> Unit,
+    onClearChat: () -> Unit,
+    onConsumeFailedChatText: () -> Unit,
     onReviewCard: (String, Boolean) -> Unit,
     eventEditorOpen: Boolean,
     editingEventId: String?,
@@ -521,7 +555,18 @@ private fun DataContent(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    AppTab.TODAY -> if (coachOpen) {
+                    AppTab.TODAY -> if (chatOpen) {
+                        AiChatScreen(
+                            state = chatState,
+                            onLoad = onLoadChat,
+                            onLoadOlder = onLoadOlderChat,
+                            onSend = onSendChat,
+                            onClear = onClearChat,
+                            onFailedTextConsumed = onConsumeFailedChatText,
+                            onBack = onCloseChat,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (coachOpen) {
                         LearningCoachScreen(
                             data = doc,
                             isRefreshing = data.isLoading,
@@ -555,6 +600,7 @@ private fun DataContent(
                             onNewEvent = onOpenNewEvent,
                             onOpenCalendar = onOpenCalendar,
                             onOpenCoach = onOpenCoach,
+                            onOpenChat = onOpenChat,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

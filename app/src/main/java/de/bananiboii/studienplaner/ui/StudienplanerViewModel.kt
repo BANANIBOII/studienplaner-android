@@ -11,11 +11,17 @@ import de.bananiboii.studienplaner.data.AuthRepository
 import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.KI_CHAT_MAX_TEXT_LENGTH
+import de.bananiboii.studienplaner.data.KI_CHAT_PAGE_SIZE
+import de.bananiboii.studienplaner.data.KiChatApi
+import de.bananiboii.studienplaner.data.KiChatException
+import de.bananiboii.studienplaner.data.KiChatFailure
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
 import de.bananiboii.studienplaner.data.SupabaseConfig
+import de.bananiboii.studienplaner.data.SupabaseKiChatApi
 import de.bananiboii.studienplaner.data.SupabaseUserDataApi
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UpdateError
@@ -35,6 +41,8 @@ import de.bananiboii.studienplaner.reminders.ReminderNotifications
 import de.bananiboii.studienplaner.reminders.ReminderPreferenceStore
 import de.bananiboii.studienplaner.reminders.ReminderScheduler
 import de.bananiboii.studienplaner.reminders.ReminderSettings
+import de.bananiboii.studienplaner.ui.chat.AiChatError
+import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.CardReviewResult
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
@@ -82,6 +90,11 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         localStore = SharedPreferencesUserDataStore(application),
     )
 
+    private val kiChatApi: KiChatApi = SupabaseKiChatApi(
+        baseUrl = SupabaseConfig.URL,
+        anonKey = SupabaseConfig.ANON_KEY,
+    )
+
     private val updateRepository = UpdateRepository()
     private val updatePreferences = UpdatePreferenceStore(application)
     private val updateInstaller = UpdateInstaller(application)
@@ -96,6 +109,9 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     private val _reminderSettings = MutableStateFlow(reminderPreferences.loadSettings())
     val reminderSettings: StateFlow<ReminderSettings> = _reminderSettings.asStateFlow()
+
+    private val _chatState = MutableStateFlow(AiChatUiState())
+    val chatState: StateFlow<AiChatUiState> = _chatState.asStateFlow()
 
     init {
         ReminderNotifications.ensureChannel(application)
@@ -137,6 +153,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             try {
                 val session = authRepository.signIn(email, password)
+                _chatState.value = AiChatUiState()
                 _uiState.update {
                     it.copy(
                         isSigningIn = false,
@@ -165,6 +182,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 data = DataUiState(),
             )
         }
+        _chatState.value = AiChatUiState()
         reminderScheduler.cancelAll()
         viewModelScope.launch {
             authRepository.signOut(session)
@@ -521,6 +539,267 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         "studienplaner-update.apk",
     )
 
+    /** Lädt den KI-Chat-Verlauf (letzte Nachrichten) vom Server; wie in der Web-App. */
+    fun loadChat() {
+        val session = _uiState.value.session
+        if (session == null) {
+            _chatState.update { it.copy(isLoading = false, isLoadingOlder = false, error = AiChatError.NOT_SIGNED_IN) }
+            return
+        }
+        val state = _chatState.value
+        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing) return
+        viewModelScope.launch {
+            loadChatInternal(session)
+        }
+    }
+
+    /** Lädt ältere Nachrichten seitenweise nach (15er-Seiten wie in der Web-App). */
+    fun loadOlderChat() {
+        val session = _uiState.value.session
+        if (session == null) {
+            _chatState.update { it.copy(error = AiChatError.NOT_SIGNED_IN) }
+            return
+        }
+        val state = _chatState.value
+        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing || !state.hasMore) return
+        val oldest = state.messages.firstOrNull() ?: return
+        if (oldest.erstellt.isBlank()) {
+            _chatState.update { it.copy(hasMore = false) }
+            return
+        }
+        _chatState.update { it.copy(isLoadingOlder = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    kiChatApi.fetchOlder(active.accessToken, active.userId, oldest.erstellt)
+                }
+                updateSessionIfSame(session, result.session)
+                if (_uiState.value.session?.userId != session.userId) return@launch
+                _chatState.update { current ->
+                    val known = current.messages.map { it.id }.toSet()
+                    val added = result.value.filter { it.id !in known }
+                    current.copy(
+                        messages = added + current.messages,
+                        isLoadingOlder = false,
+                        hasMore = added.isNotEmpty() && result.value.size >= KI_CHAT_PAGE_SIZE,
+                    )
+                }
+            } catch (e: AuthException) {
+                finishChatError(
+                    session = session,
+                    error = mapChatAuthFailure(e.failure, forSend = false),
+                    resetOlder = true,
+                )
+            } catch (_: Exception) {
+                finishChatError(session = session, error = AiChatError.LOAD_FAILED, resetOlder = true)
+            }
+        }
+    }
+
+    /**
+     * Sendet eine Nachricht an die Funktion `ki-chat`. Der Server speichert beide Zeilen in `ki_chat`;
+     * danach wird der Verlauf neu geladen, damit der Stand mit der Web-App übereinstimmt.
+     */
+    fun sendChatMessage(rawText: String) {
+        val text = rawText.trim().take(KI_CHAT_MAX_TEXT_LENGTH)
+        if (text.isEmpty()) {
+            _chatState.update { it.copy(error = AiChatError.EMPTY) }
+            return
+        }
+        val session = _uiState.value.session
+        if (session == null) {
+            _chatState.update { it.copy(error = AiChatError.NOT_SIGNED_IN) }
+            return
+        }
+        val state = _chatState.value
+        if (state.isSending || state.isClearing) return
+        _chatState.update {
+            it.copy(
+                isSending = true,
+                pendingText = text,
+                error = null,
+                failedText = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    kiChatApi.sendMessage(active.accessToken, text)
+                }
+                updateSessionIfSame(session, result.session)
+                if (_uiState.value.session?.userId != session.userId) return@launch
+                loadChatInternal(result.session, afterSend = true)
+            } catch (e: KiChatException) {
+                finishChatError(
+                    session = session,
+                    error = mapKiChatFailure(e.failure),
+                    resetSending = true,
+                    failedText = text,
+                )
+            } catch (e: AuthException) {
+                finishChatError(
+                    session = session,
+                    error = mapChatAuthFailure(e.failure, forSend = true),
+                    resetSending = true,
+                    failedText = text,
+                )
+            } catch (_: Exception) {
+                finishChatError(
+                    session = session,
+                    error = AiChatError.UNAVAILABLE,
+                    resetSending = true,
+                    failedText = text,
+                )
+            }
+        }
+    }
+
+    /** Löscht den ganzen Chatverlauf des angemeldeten Kontos (wie in der Web-App, nur eigene Zeilen). */
+    fun clearChat() {
+        val session = _uiState.value.session
+        if (session == null) {
+            _chatState.update { it.copy(error = AiChatError.NOT_SIGNED_IN) }
+            return
+        }
+        val state = _chatState.value
+        if (state.isLoading || state.isLoadingOlder || state.isSending || state.isClearing) return
+        _chatState.update { it.copy(isClearing = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    kiChatApi.clearHistory(active.accessToken, active.userId)
+                }
+                updateSessionIfSame(session, result.session)
+                if (_uiState.value.session?.userId != session.userId) return@launch
+                _chatState.value = AiChatUiState()
+            } catch (e: AuthException) {
+                val error = when (e.failure) {
+                    AuthFailure.NO_NETWORK -> AiChatError.NO_NETWORK
+                    AuthFailure.SESSION_EXPIRED -> AiChatError.SESSION_EXPIRED
+                    else -> AiChatError.CLEAR_FAILED
+                }
+                finishChatError(session = session, error = error, resetClearing = true)
+            } catch (_: Exception) {
+                finishChatError(session = session, error = AiChatError.CLEAR_FAILED, resetClearing = true)
+            }
+        }
+    }
+
+    /** Nach einer fehlgeschlagenen Sendung wurde der Text wieder ins Eingabefeld gesetzt. */
+    fun consumeFailedChatText() {
+        _chatState.update { state ->
+            if (state.failedText == null) state else state.copy(failedText = null)
+        }
+    }
+
+    private suspend fun loadChatInternal(session: AuthSession, afterSend: Boolean = false) {
+        if (_uiState.value.session?.userId != session.userId) return
+        _chatState.update { it.copy(isLoading = true, error = null) }
+        try {
+            val result = authRepository.runAuthorized(session) { active ->
+                kiChatApi.fetchLatest(active.accessToken, active.userId)
+            }
+            updateSessionIfSame(session, result.session)
+            if (_uiState.value.session?.userId != session.userId) return
+            _chatState.update { current ->
+                val latest = result.value
+                val known = latest.map { it.id }.toSet()
+                val currentIds = current.messages.map { it.id }.toSet()
+                val overlap = latest.any { it.id in currentIds }
+                val older = if (current.loadedOnce && overlap) {
+                    current.messages.filter { it.id !in known }
+                } else {
+                    emptyList()
+                }
+                val hasMore = if (!current.loadedOnce || !overlap) {
+                    latest.size >= KI_CHAT_PAGE_SIZE
+                } else {
+                    current.hasMore
+                }
+                current.copy(
+                    messages = older + latest,
+                    isLoading = false,
+                    hasMore = hasMore,
+                    loadedOnce = true,
+                    error = null,
+                    isSending = if (afterSend) false else current.isSending,
+                    pendingText = if (afterSend) null else current.pendingText,
+                )
+            }
+        } catch (e: AuthException) {
+            finishChatError(
+                session = session,
+                error = mapChatAuthFailure(e.failure, forSend = false),
+                resetLoading = true,
+                resetSending = afterSend,
+            )
+        } catch (_: Exception) {
+            finishChatError(
+                session = session,
+                error = AiChatError.LOAD_FAILED,
+                resetLoading = true,
+                resetSending = afterSend,
+            )
+        }
+    }
+
+    private fun updateSessionIfSame(previous: AuthSession, refreshed: AuthSession) {
+        if (_uiState.value.session?.userId != previous.userId) return
+        _uiState.update { state ->
+            if (state.session?.userId == previous.userId) state.copy(session = refreshed) else state
+        }
+    }
+
+    private fun finishChatError(
+        session: AuthSession,
+        error: AiChatError,
+        resetLoading: Boolean = false,
+        resetOlder: Boolean = false,
+        resetSending: Boolean = false,
+        resetClearing: Boolean = false,
+        failedText: String? = null,
+    ) {
+        if (error == AiChatError.SESSION_EXPIRED) {
+            if (_uiState.value.session?.userId != session.userId) return
+            _chatState.value = AiChatUiState()
+            _uiState.update {
+                it.copy(
+                    session = null,
+                    authMessage = AuthFailure.SESSION_EXPIRED,
+                    data = DataUiState(),
+                )
+            }
+            reminderScheduler.cancelAll()
+            return
+        }
+        if (_uiState.value.session?.userId != session.userId) return
+        _chatState.update { current ->
+            current.copy(
+                isLoading = if (resetLoading) false else current.isLoading,
+                isLoadingOlder = if (resetOlder) false else current.isLoadingOlder,
+                isSending = if (resetSending) false else current.isSending,
+                pendingText = if (resetSending) null else current.pendingText,
+                isClearing = if (resetClearing) false else current.isClearing,
+                error = error,
+                failedText = failedText ?: current.failedText,
+            )
+        }
+    }
+
+    private fun mapChatAuthFailure(failure: AuthFailure, forSend: Boolean): AiChatError = when (failure) {
+        AuthFailure.NO_NETWORK -> AiChatError.NO_NETWORK
+        AuthFailure.SESSION_EXPIRED -> AiChatError.SESSION_EXPIRED
+        else -> if (forSend) AiChatError.UNAVAILABLE else AiChatError.LOAD_FAILED
+    }
+
+    private fun mapKiChatFailure(failure: KiChatFailure): AiChatError = when (failure) {
+        KiChatFailure.NO_KEY -> AiChatError.NO_KEY
+        KiChatFailure.EMPTY -> AiChatError.EMPTY
+        KiChatFailure.UNAVAILABLE -> AiChatError.UNAVAILABLE
+        KiChatFailure.NOT_SIGNED_IN -> AiChatError.NOT_SIGNED_IN
+        KiChatFailure.INVALID_RESPONSE -> AiChatError.INVALID_RESPONSE
+    }
+
     private fun applyLocalEdit(transform: (UserData, Long) -> UserData) {
         val session = _uiState.value.session ?: return
         val current = _uiState.value.data.doc ?: return
@@ -589,6 +868,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     private fun handleDataError(session: AuthSession, failure: AuthFailure) {
         if (_uiState.value.session?.userId != session.userId) return
         if (failure == AuthFailure.SESSION_EXPIRED) {
+            _chatState.value = AiChatUiState()
             _uiState.update {
                 it.copy(
                     session = null,

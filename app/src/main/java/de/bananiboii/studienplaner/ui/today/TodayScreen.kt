@@ -64,6 +64,7 @@ fun TodayScreen(
     onNewEvent: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenCoach: () -> Unit,
+    onOpenChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val nowMillis = remember { System.currentTimeMillis() }
@@ -73,6 +74,7 @@ fun TodayScreen(
     }
     val calendarLabel = stringResource(R.string.calendar_open)
     val coachLabel = stringResource(R.string.coach_open)
+    val chatLabel = stringResource(R.string.chat_open)
 
     Column(modifier = modifier.fillMaxSize()) {
         TopLevelHeader(
@@ -84,6 +86,12 @@ fun TodayScreen(
                     modifier = Modifier.semantics { contentDescription = coachLabel },
                 ) {
                     AppIconView(AppIcon.COACH)
+                }
+                IconButton(
+                    onClick = onOpenChat,
+                    modifier = Modifier.semantics { contentDescription = chatLabel },
+                ) {
+                    AppIconView(AppIcon.CHAT)
                 }
                 IconButton(
                     onClick = onOpenCalendar,

@@ -1,22 +1,6 @@
 name: Web-Sync Temp
 on:
   workflow_dispatch:
-    inputs:
-      d1:
-        description: Teil 1
-        required: true
-      d2:
-        description: Teil 2
-        required: true
-      d3:
-        description: Teil 3
-        required: true
-      d4:
-        description: Teil 4
-        required: true
-      sha256:
-        description: SHA-256
-        required: true
 permissions:
   contents: write
 jobs:
@@ -27,19 +11,13 @@ jobs:
         with:
           fetch-depth: 0
       - name: Dateien anwenden
-        env:
-          D1: ${{ inputs.d1 }}
-          D2: ${{ inputs.d2 }}
-          D3: ${{ inputs.d3 }}
-          D4: ${{ inputs.d4 }}
-          EXPECTED: ${{ inputs.sha256 }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          echo "chunks: ${#D1} ${#D2} ${#D3} ${#D4}"
-          printf '%s' "$D1$D2$D3$D4" | base64 --decode > "$RUNNER_TEMP/part.tar.xz"
-          echo "$EXPECTED  $RUNNER_TEMP/part.tar.xz" | sha256sum -c -
+          cat .sync/p1.txt .sync/p2.txt .sync/p3.txt .sync/p4.txt .sync/p5.txt .sync/p6.txt .sync/p7.txt .sync/p8.txt | base64 --decode > "$RUNNER_TEMP/part.tar.xz"
+          echo "981244180c2a0e72ea2bb61a1f139212239f5add313e01333bfbe7f67141c2ba  $RUNNER_TEMP/part.tar.xz" | sha256sum -c -
+          rm -rf .sync
           mkdir -p "$RUNNER_TEMP/sync"
           tar -xJf "$RUNNER_TEMP/part.tar.xz" -C "$RUNNER_TEMP/sync"
           if [ -f "$RUNNER_TEMP/sync/patch.diff" ]; then
@@ -96,7 +74,7 @@ jobs:
               base_round.resize((dpi, dpi), Image.LANCZOS).save(os.path.join(out, "ic_launcher_round.png"))
           print("icons ok")
           PY
-          git add -A app README.md STATUS.md
+          git add -A app README.md STATUS.md .sync
           if git diff --cached --quiet; then
             echo "Nichts zu aendern."
           else

@@ -15,16 +15,20 @@ import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.CalendarSettings
 import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.DashCardLayout
+import de.bananiboii.studienplaner.data.DeviceApiException
 import de.bananiboii.studienplaner.data.DeviceStand
+import de.bananiboii.studienplaner.data.DevicesApi
 import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.FontScale
 import de.bananiboii.studienplaner.data.KI_CHAT_MAX_TEXT_LENGTH
 import de.bananiboii.studienplaner.data.KI_CHAT_PAGE_SIZE
 import de.bananiboii.studienplaner.data.KiChatApi
 import de.bananiboii.studienplaner.data.KiChatException
 import de.bananiboii.studienplaner.data.KiChatFailure
 import de.bananiboii.studienplaner.data.Link
+import de.bananiboii.studienplaner.data.LocalStandStore
 import de.bananiboii.studienplaner.data.MensaApi
 import de.bananiboii.studienplaner.data.MensaCacheStore
 import de.bananiboii.studienplaner.data.MensaCachedWeek
@@ -36,9 +40,11 @@ import de.bananiboii.studienplaner.data.SharedPreferencesMensaCache
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
 import de.bananiboii.studienplaner.data.SupabaseConfig
+import de.bananiboii.studienplaner.data.SupabaseDevicesApi
 import de.bananiboii.studienplaner.data.SupabaseKiChatApi
 import de.bananiboii.studienplaner.data.SupabaseMensaApi
 import de.bananiboii.studienplaner.data.SupabaseUserDataApi
+import de.bananiboii.studienplaner.data.SupabaseUserSecretsApi
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UpdateError
 import de.bananiboii.studienplaner.data.UpdateFetchResult
@@ -52,6 +58,7 @@ import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
+import de.bananiboii.studienplaner.data.UserSecretsApi
 import de.bananiboii.studienplaner.reminders.NotifySettingsEdits
 import de.bananiboii.studienplaner.reminders.ReminderLead
 import de.bananiboii.studienplaner.reminders.ReminderNotifications
@@ -98,6 +105,8 @@ data class DataUiState(
     val remoteUpdatedAt: String? = null,
     val pendingUpload: Boolean = false,
     val uploadFailed: Boolean = false,
+    val conflicts: Int = 0,
+    val lastSyncAtMillis: Long? = null,
 )
 
 data class AuthUiState(
@@ -150,6 +159,16 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     )
     private val mensaCache: MensaCacheStore = SharedPreferencesMensaCache(application)
 
+    private val userSecretsApi: UserSecretsApi = SupabaseUserSecretsApi(
+        baseUrl = SupabaseConfig.URL,
+        anonKey = SupabaseConfig.ANON_KEY,
+    )
+    private val devicesApi: DevicesApi = SupabaseDevicesApi(
+        baseUrl = SupabaseConfig.URL,
+        anonKey = SupabaseConfig.ANON_KEY,
+    )
+    private val localStandStore = LocalStandStore(application)
+
     private val updateRepository = UpdateRepository()
     private val updatePreferences = UpdatePreferenceStore(application)
     private val updateInstaller = UpdateInstaller(application)
@@ -175,6 +194,15 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     private val _historyState = MutableStateFlow(HistoryUiState())
     val historyState: StateFlow<HistoryUiState> = _historyState.asStateFlow()
+
+    private val _keyState = MutableStateFlow(KeyUiState())
+    val keyState: StateFlow<KeyUiState> = _keyState.asStateFlow()
+
+    private val _devicesState = MutableStateFlow(DevicesUiState())
+    val devicesState: StateFlow<DevicesUiState> = _devicesState.asStateFlow()
+
+    private val _localStandCount = MutableStateFlow(localStandStore.count())
+    val localStandCount: StateFlow<Int> = _localStandCount.asStateFlow()
 
     private data class HistEntry(val snapshot: String, val label: String, val tab: String, val ts: Long)
     private data class LayEntry(
@@ -205,6 +233,12 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                     data = session?.let { active -> cachedState(active.userId) } ?: DataUiState(),
                 )
             }
+            _keyState.value = if (session == null) {
+                KeyUiState(status = KeyStatus.SignInRequired, loaded = true)
+            } else {
+                KeyUiState(userId = session.userId)
+            }
+            _devicesState.value = DevicesUiState(userId = session?.userId)
             scheduleRemindersFromState()
             if (session != null) {
                 loadData(session, force = false)
@@ -233,6 +267,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 _chatState.value = AiChatUiState()
                 resetHistory()
                 resetMensa()
+                _keyState.value = KeyUiState(userId = session.userId)
+                _devicesState.value = DevicesUiState(userId = session.userId)
                 _uiState.update {
                     it.copy(
                         isSigningIn = false,
@@ -262,6 +298,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             )
         }
         _chatState.value = AiChatUiState()
+        _keyState.value = KeyUiState(status = KeyStatus.SignInRequired, loaded = true)
+        _devicesState.value = DevicesUiState()
         resetHistory()
         resetMensa()
         reminderScheduler.cancelAll()
@@ -629,6 +667,212 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     fun setPlanZoom(zoom: Float) {
         applyLocalEdit { doc, _ ->
             DeviceStand.withField(doc, DeviceStand.FIELD_ZOOM_Y, JsonPrimitive(PlanZoom.normalize(zoom)))
+        }
+    }
+
+    /** Schriftgröße wie die Web-App im Gerätestand `geraetStand.fontScale` ablegen (80–150 %). */
+    fun setFontScale(scale: Int) {
+        applyLocalEdit { doc, _ ->
+            DeviceStand.withField(doc, DeviceStand.FIELD_FONT_SCALE, JsonPrimitive(FontScale.normalize(scale)))
+        }
+    }
+
+    /** Kompakte Kopfzeile wie `headset` der Web-App in `settings.planHead` speichern. */
+    fun setPlanHead(value: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.updatePlanHead(doc, value, now) }
+    }
+
+    /** Kategorie-Farbe wie `catcolor` der Web-App in `settings.plan[key]` speichern. */
+    fun setCategoryColor(key: String, hex: String) {
+        applyLocalEdit { doc, now ->
+            val updated = PlanSettings.withCategoryColor(doc, key, hex)
+            if (updated.settings.plan == doc.settings.plan) doc else updated.copy(updatedAt = now)
+        }
+    }
+
+    /** „Alle Daten zurücksetzen“ wie `resetall` der Web-App; Undo bleibt über den Verlauf möglich. */
+    fun resetAllData() {
+        applyLocalEdit { doc, now -> UserDataEdits.resetAll(doc, now) }
+    }
+
+    /** „Stand sichern“ in der Diagnose; gleiche Regeln wie `storeStand("Manuell", true)` im Web. */
+    fun saveLocalStand() {
+        val doc = _uiState.value.data.doc ?: return
+        val added = localStandStore.saveDoc(doc, "Manuell", force = true)
+        _localStandCount.value = localStandStore.count()
+        Toast.makeText(
+            app,
+            if (added) R.string.settings_diagnose_stand_saved else R.string.settings_diagnose_stand_unchanged,
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    /** Liest den Key-Status aus `user_secrets` (nur `updated_at`, nie den Key selbst). */
+    fun loadKeyStatus(force: Boolean = false) {
+        val session = _uiState.value.session
+        if (session == null) {
+            _keyState.value = KeyUiState(status = KeyStatus.SignInRequired, loaded = true)
+            return
+        }
+        val current = _keyState.value
+        if (current.busy) return
+        if (!force && current.userId == session.userId && current.loaded) return
+        val initial = current.userId != session.userId || !current.loaded
+        _keyState.value = KeyUiState(
+            userId = session.userId,
+            status = if (initial) KeyStatus.Loading else current.status,
+            loaded = false,
+            busy = true,
+        )
+        viewModelScope.launch {
+            val status = fetchKeyStatus(session)
+            if (_uiState.value.session?.userId != session.userId) return@launch
+            _keyState.value = KeyUiState(userId = session.userId, status = status, loaded = true, busy = false)
+        }
+    }
+
+    /** Speichert den Gemini-Key wie `saveGeminiKey` der Web-App (Insert, bei 23505 Update). */
+    fun saveGeminiKey(key: String) {
+        val session = _uiState.value.session
+        if (session == null) {
+            Toast.makeText(app, R.string.settings_ki_sign_in_toast, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clean = key.trim()
+        if (clean.isEmpty() || _keyState.value.busy) return
+        _keyState.update { it.copy(userId = session.userId, busy = true) }
+        viewModelScope.launch {
+            val saved = try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    userSecretsApi.saveKey(active.accessToken, active.userId, clean)
+                }
+                updateSessionIfSame(session.userId, result.session)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (_uiState.value.session?.userId != session.userId) return@launch
+            if (!saved) {
+                _keyState.update { it.copy(busy = false) }
+                Toast.makeText(app, R.string.settings_ki_save_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            Toast.makeText(app, R.string.settings_ki_saved_toast, Toast.LENGTH_SHORT).show()
+            val status = fetchKeyStatus(session)
+            if (_uiState.value.session?.userId != session.userId) return@launch
+            _keyState.value = KeyUiState(userId = session.userId, status = status, loaded = true, busy = false)
+        }
+    }
+
+    /** Entfernt den Gemini-Key wie `deleteGeminiKey` der Web-App. */
+    fun deleteGeminiKey() {
+        val session = _uiState.value.session ?: return
+        if (_keyState.value.busy) return
+        _keyState.update { it.copy(userId = session.userId, busy = true) }
+        viewModelScope.launch {
+            val removed = try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    userSecretsApi.deleteKey(active.accessToken, active.userId)
+                }
+                updateSessionIfSame(session.userId, result.session)
+                true
+            } catch (_: Exception) {
+                false
+            }
+            if (_uiState.value.session?.userId != session.userId) return@launch
+            if (!removed) {
+                _keyState.update { it.copy(busy = false) }
+                Toast.makeText(app, R.string.settings_ki_remove_failed, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            Toast.makeText(app, R.string.settings_ki_removed_toast, Toast.LENGTH_SHORT).show()
+            val status = fetchKeyStatus(session)
+            if (_uiState.value.session?.userId != session.userId) return@launch
+            _keyState.value = KeyUiState(userId = session.userId, status = status, loaded = true, busy = false)
+        }
+    }
+
+    /** Lädt die angemeldeten Geräte wie `loadGeraete` der Web-App (Edge Function `geraete`). */
+    fun loadDevices(force: Boolean = false) {
+        val session = _uiState.value.session
+        if (session == null) {
+            _devicesState.value = DevicesUiState()
+            return
+        }
+        val current = _devicesState.value
+        if (current.loading) return
+        if (!force && current.userId == session.userId && (current.devices != null || current.error != null)) return
+        _devicesState.value = DevicesUiState(userId = session.userId, devices = null, loading = true, error = null)
+        viewModelScope.launch {
+            var devices: List<de.bananiboii.studienplaner.data.AccountDevice>? = null
+            var failureRes: Int? = null
+            try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    devicesApi.listDevices(active.accessToken)
+                }
+                updateSessionIfSame(session.userId, result.session)
+                devices = result.value
+                failureRes = null
+            } catch (e: DeviceApiException) {
+                failureRes = if (e.sessionExpired) R.string.settings_devices_error_sign_in else R.string.settings_devices_error_load
+            } catch (e: AuthException) {
+                failureRes = if (e.failure == AuthFailure.SESSION_EXPIRED) {
+                    R.string.settings_devices_error_sign_in
+                } else {
+                    R.string.settings_devices_error_load
+                }
+            } catch (_: Exception) {
+                failureRes = R.string.settings_devices_error_load
+            }
+            if (_uiState.value.session?.userId != session.userId) return@launch
+            _devicesState.value = DevicesUiState(
+                userId = session.userId,
+                devices = devices,
+                loading = false,
+                error = failureRes?.let { app.getString(it) },
+            )
+        }
+    }
+
+    /** Meldet ein anderes Gerät ab wie `geraetAbmelden` der Web-App und lädt die Liste neu. */
+    fun signOutDevice(deviceId: String) {
+        val session = _uiState.value.session ?: return
+        viewModelScope.launch {
+            var toastRes: Int = R.string.settings_devices_signed_out_toast
+            try {
+                val result = authRepository.runAuthorized(session) { active ->
+                    devicesApi.signOutDevice(active.accessToken, deviceId)
+                }
+                updateSessionIfSame(session.userId, result.session)
+            } catch (e: DeviceApiException) {
+                toastRes = if (e.messageText.contains("kann hier nicht")) {
+                    R.string.settings_devices_error_cannot
+                } else {
+                    R.string.settings_devices_error_sign_out
+                }
+            } catch (_: Exception) {
+                toastRes = R.string.settings_devices_error_sign_out
+            }
+            if (_uiState.value.session?.userId != session.userId) return@launch
+            Toast.makeText(app, toastRes, Toast.LENGTH_SHORT).show()
+            _devicesState.value = DevicesUiState(userId = session.userId)
+            loadDevices(force = true)
+        }
+    }
+
+    private suspend fun fetchKeyStatus(session: AuthSession): KeyStatus = try {
+        val result = authRepository.runAuthorized(session) { active ->
+            userSecretsApi.fetchUpdatedAt(active.accessToken, active.userId)
+        }
+        updateSessionIfSame(session.userId, result.session)
+        result.value?.let { KeyStatus.Saved(it) } ?: KeyStatus.None
+    } catch (_: Exception) {
+        KeyStatus.Error
+    }
+
+    private fun updateSessionIfSame(userId: String, refreshed: AuthSession) {
+        _uiState.update { state ->
+            if (state.session?.userId == userId) state.copy(session = refreshed) else state
         }
     }
 
@@ -1558,6 +1802,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         if (error == AiChatError.SESSION_EXPIRED) {
             if (_uiState.value.session?.userId != session.userId) return
             _chatState.value = AiChatUiState()
+            _keyState.value = KeyUiState(status = KeyStatus.SignInRequired, loaded = true)
+            _devicesState.value = DevicesUiState()
             resetHistory()
             resetMensa()
             _uiState.update {
@@ -1619,6 +1865,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 transform(doc, now)
             } ?: return@launch
             if (record) recordHistory(beforeSnap, saved)
+            localStandStore.saveDoc(saved, "Änderung", force = false)
+            _localStandCount.value = localStandStore.count()
             if (!showLocalChange(session, saved)) return@launch
             loadData(session, force = false)
         }
@@ -1696,6 +1944,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                             remoteUpdatedAt = result.remoteUpdatedAt,
                             pendingUpload = result.pendingUpload,
                             uploadFailed = false,
+                            conflicts = result.conflicts.size,
+                            lastSyncAtMillis = System.currentTimeMillis(),
                         ),
                     )
                 }
@@ -1712,6 +1962,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         if (_uiState.value.session?.userId != session.userId) return
         if (failure == AuthFailure.SESSION_EXPIRED) {
             _chatState.value = AiChatUiState()
+            _keyState.value = KeyUiState(status = KeyStatus.SignInRequired, loaded = true)
+            _devicesState.value = DevicesUiState()
             resetHistory()
             resetMensa()
             _uiState.update {
@@ -1745,6 +1997,8 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             remoteUpdatedAt = local.remoteStamp,
             pendingUpload = local.pendingUpload,
             uploadFailed = local.pendingUpload,
+            conflicts = 0,
+            lastSyncAtMillis = local.lastSyncAtMillis,
         )
     }
 }

@@ -41,6 +41,7 @@ data class DashCardLayout(
 object DeviceStand {
     const val KEY = "geraetStand"
     const val FIELD_ZOOM_Y = "zoomY"
+    const val FIELD_FONT_SCALE = "fontScale"
     const val FIELD_NAV_SIDE = "navSide"
     const val FIELD_DASH_ORDER = "dashOrder"
     const val FIELD_LAYOUTS = "layouts"
@@ -63,6 +64,13 @@ object DeviceStand {
     fun zoomY(data: UserData): Float? {
         val raw = (stand(data)[FIELD_ZOOM_Y] as? JsonPrimitive)?.doubleOrNull ?: return null
         return PlanZoom.fromRaw(raw)
+    }
+
+    /** Schriftgröße wie `geraetStand.fontScale` (80–150 %, Schritt 5); `null`, wenn dort keine steht. */
+    fun fontScale(data: UserData): Int? {
+        val raw = (stand(data)[FIELD_FONT_SCALE] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+            ?: return null
+        return FontScale.normalize(raw)
     }
 
     /** Leiste wie `geraetStand.navSide`: "left", "bottom" oder "" (automatisch). */

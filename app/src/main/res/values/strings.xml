@@ -954,4 +954,103 @@
     <string name="topic_delete_confirm">Löschen</string>
     <string name="topic_unklar_prefix">Unklar: %1$s</string>
     <string name="topic_done_badge">✓ 100 %</string>
+
+    <!-- Schritt 36: Einstellungen wie in der Web-App -->
+    <string name="settings_font_title">Schrift &amp; Anzeige</string>
+    <string name="settings_font_scale_label">Schriftgröße: %1$d %% (nur auf diesem Gerät)</string>
+    <string name="settings_category_colors_title">Kategorie-Farben</string>
+    <string name="settings_category_colors_hint">Gelten auf allen Geräten gleich.</string>
+    <string name="settings_category_todo">To-Do</string>
+    <string name="settings_category_abgabe">Abgabe</string>
+    <string name="settings_category_klausur">Klausur</string>
+    <string name="settings_category_done">Erledigt (im Kalender)</string>
+    <string name="settings_category_color_picker">Farbe wählen: %1$s</string>
+
+    <string name="settings_section_schedule">Stundenplan</string>
+    <string name="settings_display_title">Anzeige</string>
+    <string name="settings_plan_head_label">Kopfzeile: Normal zeigt Wochentag und Datum, Kompakt nur den Wochentag</string>
+    <string name="settings_plan_head_normal">Normal</string>
+    <string name="settings_plan_head_compact">Kompakt</string>
+    <string name="settings_plan_height_label">Stundenhöhe (zwei Finger auf dem Stundenplan geht auch)</string>
+    <string name="settings_plan_zoom_minus">−</string>
+    <string name="settings_plan_zoom_percent">%1$d %%</string>
+    <string name="settings_plan_zoom_plus">+</string>
+    <string name="settings_plan_zoom_reset">Standard</string>
+    <string name="settings_plan_display_hint">Zeitachse, Wochenende und Termine stellst du im Menü des Stundenplans ein.</string>
+    <string name="settings_ics_title">Stundenplan-Datei</string>
+    <string name="settings_ics_current">Aktuell: %1$d Termine.</string>
+    <string name="settings_ics_export">Kalender exportieren (.ics)</string>
+    <string name="settings_ics_export_hint">Zum Importieren oder Abonnieren im Handy-Kalender.</string>
+    <string name="settings_ics_export_saved">Kalenderdatei gespeichert (%1$d Termine, %2$d Fristen)</string>
+    <string name="settings_ics_export_failed">Speichern hat nicht geklappt</string>
+
+    <string name="settings_section_ki">KI-Assistent</string>
+    <string name="settings_ki_title">Gemini-Key</string>
+    <string name="settings_ki_explain">Den kostenlosen Key holst du bei Google AI Studio. Er wird auf dem Server gespeichert, nicht auf diesem Gerät, und ist danach nicht mehr auslesbar. Auf allen deinen angemeldeten Geräten steht er dann zur Verfügung.</string>
+    <string name="settings_ki_status_loading">Status wird geladen …</string>
+    <string name="settings_ki_status_sign_in">Anmelden, um den Key zu speichern.</string>
+    <string name="settings_ki_status_none">Kein Key gespeichert.</string>
+    <string name="settings_ki_status_saved">✓ Key gespeichert (%1$s)</string>
+    <string name="settings_ki_status_error">Status gerade nicht abrufbar.</string>
+    <string name="settings_ki_placeholder">Key einfügen</string>
+    <string name="settings_ki_save">Speichern</string>
+    <string name="settings_ki_remove">Key entfernen</string>
+    <string name="settings_ki_remove_confirm">Gemini-Key wirklich entfernen?</string>
+    <string name="settings_ki_remove_confirm_button">Entfernen</string>
+    <string name="settings_ki_saved_toast">✓ Key gespeichert</string>
+    <string name="settings_ki_save_failed">Speichern fehlgeschlagen</string>
+    <string name="settings_ki_sign_in_toast">Zum Speichern bitte anmelden</string>
+    <string name="settings_ki_removed_toast">Key entfernt</string>
+    <string name="settings_ki_remove_failed">Entfernen fehlgeschlagen</string>
+
+    <string name="settings_section_devices">Angemeldete Geräte</string>
+    <string name="settings_devices_title">Angemeldete Geräte</string>
+    <string name="settings_devices_hint">Hier siehst du, wo dein Konto angemeldet ist. Ein anderes Gerät kannst du abmelden, danach muss man sich dort neu anmelden.</string>
+    <string name="settings_devices_sign_in">Anmelden, um die Geräte zu sehen.</string>
+    <string name="settings_devices_name_current">%1$s · dieses Gerät</string>
+    <string name="settings_devices_times">Zuletzt aktiv: %1$s · angemeldet seit %2$s</string>
+    <string name="settings_devices_push_active">✓ Benachrichtigungen aktiv</string>
+    <string name="settings_devices_push_none">Keine Benachrichtigungen auf diesem Gerät</string>
+    <string name="settings_devices_empty">Keine Anmeldungen gefunden.</string>
+    <string name="settings_devices_loading">Lädt …</string>
+    <string name="settings_devices_refresh">Aktualisieren</string>
+    <string name="settings_devices_sign_out_confirm">Dieses Gerät abmelden? Dort musst du dich danach wieder anmelden.</string>
+    <string name="settings_devices_error_sign_in">Bitte einmal neu anmelden, dann werden die Geräte geladen.</string>
+    <string name="settings_devices_error_load">Geräte gerade nicht abrufbar.</string>
+    <string name="settings_devices_error_cannot">Dieses Gerät kann hier nicht abgemeldet werden</string>
+    <string name="settings_devices_error_sign_out">Abmelden hat nicht geklappt</string>
+    <string name="settings_devices_signed_out_toast">✓ Gerät abgemeldet</string>
+
+    <string name="settings_section_diagnose">Diagnose</string>
+    <string name="settings_diagnose_title">Übersicht &amp; Prüfung</string>
+    <string name="settings_diagnose_counts">%1$d Termine · %2$d Aufgaben · %3$d Module</string>
+    <string name="settings_diagnose_notes">%1$d Protokoll-Einträge · %2$d Themen · %3$d im Papierkorb</string>
+    <string name="settings_diagnose_storage">Speicher: App-Daten %1$d KB · Gerätespeicher %2$d KB · lokale Stände: %3$d</string>
+    <string name="settings_diagnose_sync">Abgleich: %1$s · zuletzt %2$s</string>
+    <string name="settings_diagnose_connection">Verbindung: %1$s · Konflikte: %2$s</string>
+    <string name="settings_diagnose_signed_in">angemeldet</string>
+    <string name="settings_diagnose_local_only">nur dieses Gerät</string>
+    <string name="settings_diagnose_never">noch nicht</string>
+    <string name="settings_diagnose_online">online</string>
+    <string name="settings_diagnose_offline">offline</string>
+    <string name="settings_diagnose_conflicts_none">keine</string>
+    <string name="settings_diagnose_conflicts_open">%1$d offen</string>
+    <string name="settings_diagnose_last_error">Letzter Abgleich-Fehler:</string>
+    <string name="settings_diagnose_sync_now">Jetzt abgleichen</string>
+    <string name="settings_diagnose_save_stand">Stand sichern</string>
+    <string name="settings_diagnose_reload">App neu laden</string>
+    <string name="settings_diagnose_stand_saved">Stand gesichert</string>
+    <string name="settings_diagnose_stand_unchanged">Unverändert – keine neue Sicherung nötig</string>
+
+    <string name="settings_cloud_title">Cloud-Sync (Supabase)</string>
+    <string name="settings_cloud_signed_in">Angemeldet als %1$s. Daten, Papierkorb und Verlauf werden zwischen deinen Geräten synchronisiert.</string>
+    <string name="settings_cloud_sync_now">Jetzt synchronisieren</string>
+    <string name="settings_cloud_sign_in">Anmelden</string>
+
+    <string name="settings_reset_title">Alles zurücksetzen</string>
+    <string name="settings_reset_text">Löscht Stundenplan, Protokolle, To-Dos, Karten und den Papierkorb. Mit „Rückgängig“ lässt sich das wieder zurücknehmen. Die Änderung wird auch in der Cloud gespeichert.</string>
+    <string name="settings_reset_button">Alle Daten zurücksetzen</string>
+    <string name="settings_reset_confirm_1">Wirklich ALLE Daten zurücksetzen? Stundenplan, Protokolle, To-Dos, Karten und Papierkorb werden gelöscht.</string>
+    <string name="settings_reset_confirm_2">Letzte Warnung. Das lässt sich nur mit „Rückgängig“ wieder herstellen. Jetzt zurücksetzen?</string>
+    <string name="settings_reset_confirm_button">Löschen</string>
 </resources>

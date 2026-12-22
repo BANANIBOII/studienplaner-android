@@ -145,6 +145,7 @@ fun WeekScreen(
     onSubtitleChange: (String) -> Unit,
     zoomValue: Float = PlanZoom.DEFAULT,
     onZoomCommit: (Float) -> Unit = {},
+    compactHeader: Boolean = false,
     activeTapCount: Int = 0,
     onOpenTodo: (String) -> Unit = {},
     onToggleTodo: (String) -> Unit = {},
@@ -324,6 +325,7 @@ fun WeekScreen(
                         info = weekInfo,
                         dayCount = dayCount,
                         tints = tints,
+                        compact = compactHeader,
                         onDayClick = openDay,
                     )
                 } else {
@@ -665,6 +667,7 @@ private fun WeekdayHeaderRow(
     info: WeekInfo,
     dayCount: Int,
     tints: Map<String, DayTint?>,
+    compact: Boolean,
     onDayClick: (Int) -> Unit,
 ) {
     Row(
@@ -678,6 +681,7 @@ private fun WeekdayHeaderRow(
                 DayHeadCard(
                     day = day,
                     wide = false,
+                    compact = compact,
                     tint = tints[day.iso],
                     onClick = { onDayClick(day.weekdayIndex) },
                     modifier = Modifier
@@ -917,6 +921,7 @@ private fun DayChip(
 private fun DayHeadCard(
     day: WeekDayInfo,
     wide: Boolean,
+    compact: Boolean = false,
     tint: DayTint? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -976,30 +981,32 @@ private fun DayHeadCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        if (today) {
-            Box(
-                modifier = Modifier
-                    .background(accent, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 8.dp, vertical = 1.dp),
-            ) {
+        if (!compact) {
+            Spacer(modifier = Modifier.height(2.dp))
+            if (today) {
+                Box(
+                    modifier = Modifier
+                        .background(accent, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = WeekLogic.formatShortDate(day),
+                        color = background,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            } else {
                 Text(
                     text = WeekLogic.formatShortDate(day),
-                    color = background,
+                    color = muted.copy(alpha = 0.8f),
                     fontSize = 11.sp,
                     lineHeight = 13.sp,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
             }
-        } else {
-            Text(
-                text = WeekLogic.formatShortDate(day),
-                color = muted.copy(alpha = 0.8f),
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                maxLines = 1,
-            )
         }
     }
 }

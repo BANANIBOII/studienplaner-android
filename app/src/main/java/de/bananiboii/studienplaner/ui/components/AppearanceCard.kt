@@ -389,7 +389,7 @@ private fun PresetPreview(colors: ThemeColors, dark: Boolean) {
 }
 
 @Composable
-private fun ColorRow(label: String, value: String, onClick: () -> Unit) {
+internal fun ColorRow(label: String, value: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -427,7 +427,7 @@ private fun ColorRow(label: String, value: String, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColorPickerDialog(
+internal fun ColorPickerDialog(
     title: String,
     current: String?,
     onPick: (String?) -> Unit,

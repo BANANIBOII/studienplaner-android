@@ -67,6 +67,48 @@ data class PlanOptions(
 
 /** Liest und schreibt die Stundenplan-Optionen an denselben Stellen wie die Web-App. */
 object PlanSettings {
+    const val CATEGORY_TODO = "todo"
+    const val CATEGORY_ABGABE = "abgabe"
+    const val CATEGORY_KLAUSUR = "klausur"
+    const val CATEGORY_DONE = "done"
+    const val DEFAULT_TODO_HEX = "#60a5fa"
+    const val DEFAULT_ABGABE_HEX = "#f59e0b"
+    const val DEFAULT_KLAUSUR_HEX = "#f43f5e"
+    const val DEFAULT_DONE_HEX = "#22c55e"
+
+    fun defaultCategoryHex(key: String): String = when (key) {
+        CATEGORY_ABGABE -> DEFAULT_ABGABE_HEX
+        CATEGORY_KLAUSUR -> DEFAULT_KLAUSUR_HEX
+        CATEGORY_DONE -> DEFAULT_DONE_HEX
+        else -> DEFAULT_TODO_HEX
+    }
+
+    /** Kategorie-Farbe aus `settings.plan` wie `catColor`/`seiteDarstDaten` der Web-App. */
+    fun categoryColorHex(data: UserData, key: String): String {
+        val plan = data.settings.plan
+        val raw = when (key) {
+            CATEGORY_ABGABE -> plan?.abgabe
+            CATEGORY_KLAUSUR -> plan?.klausur
+            CATEGORY_DONE -> plan?.done
+            else -> plan?.todo
+        }
+        return raw?.takeIf { it.isNotBlank() } ?: defaultCategoryHex(key)
+    }
+
+    /** Schreibt eine Kategorie-Farbe in `settings.plan[key]`; sie gilt auf allen Geräten gleich. */
+    fun withCategoryColor(data: UserData, key: String, hex: String): UserData {
+        if (key !in listOf(CATEGORY_TODO, CATEGORY_ABGABE, CATEGORY_KLAUSUR, CATEGORY_DONE)) return data
+        val clean = hex.trim().lowercase()
+        if (parseHexArgb(clean) == null) return data
+        val cur = data.settings.plan ?: PlanColors()
+        val updated = cur.copy(
+            todo = if (key == CATEGORY_TODO) clean else (cur.todo ?: DEFAULT_TODO_HEX),
+            abgabe = if (key == CATEGORY_ABGABE) clean else (cur.abgabe ?: DEFAULT_ABGABE_HEX),
+            klausur = if (key == CATEGORY_KLAUSUR) clean else (cur.klausur ?: DEFAULT_KLAUSUR_HEX),
+            done = if (key == CATEGORY_DONE) clean else (cur.done ?: DEFAULT_DONE_HEX),
+        )
+        return data.copy(settings = data.settings.copy(plan = updated))
+    }
 
     /** Leisten & Pausen aus `settings.planMarks` (Array `{id, time, end, label}`). */
     fun marks(data: UserData): List<PlanMark> {

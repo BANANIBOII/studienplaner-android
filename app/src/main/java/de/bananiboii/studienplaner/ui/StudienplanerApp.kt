@@ -3,6 +3,8 @@ package de.bananiboii.studienplaner.ui
 import android.app.Activity
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -80,6 +84,9 @@ import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DesignPreferenceStore
 import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.Event
+import de.bananiboii.studienplaner.data.FontScale
+import de.bananiboii.studienplaner.data.FontScalePreferenceStore
+import de.bananiboii.studienplaner.data.IcsExport
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.PlanMark
@@ -156,7 +163,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val context = LocalContext.current
     val designStore = remember { DesignPreferenceStore(context) }
     val zoomStore = remember { PlanZoomPreferenceStore(context) }
+    val fontStore = remember { FontScalePreferenceStore(context) }
     var localZoom by remember { mutableStateOf(zoomStore.load()) }
+    var localFontScale by remember { mutableStateOf(fontStore.load()) }
     var themeMode by remember { mutableStateOf(designStore.loadThemeMode()) }
     var design by remember { mutableStateOf(designStore.loadDesign()) }
     var selectedTabName by rememberSaveable { mutableStateOf(AppTab.STUNDENPLAN.name) }
@@ -197,7 +206,13 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     val chatState by appViewModel.chatState.collectAsState()
     val mensaState by appViewModel.mensaState.collectAsState()
     val historyState by appViewModel.historyState.collectAsState()
+    val keyState by appViewModel.keyState.collectAsState()
+    val devicesState by appViewModel.devicesState.collectAsState()
+    val localStandCount by appViewModel.localStandCount.collectAsState()
     val selectedTab = runCatching { AppTab.valueOf(selectedTabName) }.getOrDefault(AppTab.STUNDENPLAN)
+    LaunchedEffect(uiState.session?.userId) {
+        if (uiState.session != null) showLoginSettings = false
+    }
 
     // Zoom wie in der Web-App: Wert aus `geraetStand.zoomY`, lokaler Zwischenspeicher als Rückfall.
     val docZoom = uiState.data.doc?.let { DeviceStand.zoomY(it) }
@@ -214,6 +229,23 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
         zoomStore.save(normalized)
         appViewModel.setPlanZoom(normalized)
     }
+
+    // Schriftgröße wie im Web: `geraetStand.fontScale` im Dokument, lokaler Zwischenspeicher als Rückfall.
+    val docFontScale = uiState.data.doc?.let { DeviceStand.fontScale(it) }
+    LaunchedEffect(docFontScale) {
+        if (docFontScale != null && docFontScale != localFontScale) {
+            localFontScale = docFontScale
+            fontStore.save(docFontScale)
+        }
+    }
+    val fontScale = docFontScale ?: localFontScale
+    val onFontScaleChange: (Int) -> Unit = { scale ->
+        val normalized = FontScale.normalize(scale)
+        localFontScale = normalized
+        fontStore.save(normalized)
+        appViewModel.setFontScale(normalized)
+    }
+    val planHeadValue = if (uiState.data.doc?.settings?.planHead == "kompakt") "kompakt" else "normal"
 
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -249,6 +281,48 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
         appViewModel.importBackup(parts, chosen)
     }
 
+    var pendingIcsText by remember { mutableStateOf<String?>(null) }
+    var pendingIcsToast by remember { mutableStateOf<String?>(null) }
+    val icsCreateLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/calendar"),
+    ) { uri ->
+        val text = pendingIcsText
+        val message = pendingIcsToast
+        pendingIcsText = null
+        pendingIcsToast = null
+        if (uri == null || text == null) return@rememberLauncherForActivityResult
+        val ok = try {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } != null
+        } catch (_: Exception) {
+            false
+        }
+        Toast.makeText(
+            context,
+            if (ok) {
+                message ?: context.getString(R.string.settings_ics_export_saved, 0, 0)
+            } else {
+                context.getString(R.string.settings_ics_export_failed)
+            },
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+    val onExportIcs: () -> Unit = {
+        val doc = uiState.data.doc
+        if (doc != null) {
+            pendingIcsText = IcsExport.buildICS(doc)
+            pendingIcsToast = context.getString(
+                R.string.settings_ics_export_saved,
+                IcsExport.eventCount(doc),
+                IcsExport.deadlineCount(doc),
+            )
+            icsCreateLauncher.launch(IcsExport.fileName(System.currentTimeMillis()))
+        }
+    }
+    val onReloadApp: () -> Unit = { (context as? Activity)?.recreate() }
+
     // Status- und Navigationsleiste passend zum gewählten Theme einfärben (helle/dunkle Symbole).
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -260,7 +334,15 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
         }
     }
 
+    val baseDensity = LocalDensity.current
+    val densityScale = fontScale / 100f
+    val scaledDensity = Density(
+        density = baseDensity.density * densityScale,
+        fontScale = baseDensity.fontScale * densityScale,
+    )
+
     StudienplanerTheme(darkTheme = darkTheme, design = design) {
+      CompositionLocalProvider(LocalDensity provides scaledDensity) {
         val state = uiState
         val session = state.session
         when {
@@ -287,6 +369,33 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         design = design,
                         onLookChange = onLookChange,
                         onColorsChange = onColorsChange,
+                        fontScale = fontScale,
+                        onFontScaleChange = onFontScaleChange,
+                        onCategoryColorChange = appViewModel::setCategoryColor,
+                        planHead = planHeadValue,
+                        onPlanHeadChange = appViewModel::setPlanHead,
+                        zoomValue = planZoomValue,
+                        onZoomCommit = onPlanZoomCommit,
+                        onExportIcs = onExportIcs,
+                        isSigningIn = state.isSigningIn,
+                        authMessage = state.authMessage,
+                        onSignIn = appViewModel::signIn,
+                        onSyncNow = appViewModel::refreshData,
+                        onReloadApp = onReloadApp,
+                        onSaveLocalStand = appViewModel::saveLocalStand,
+                        syncError = state.data.error,
+                        conflicts = state.data.conflicts,
+                        lastSyncAtMillis = state.data.lastSyncAtMillis,
+                        localStandCount = localStandCount,
+                        keyState = keyState,
+                        onLoadKeyStatus = { appViewModel.loadKeyStatus() },
+                        onSaveKey = appViewModel::saveGeminiKey,
+                        onDeleteKey = appViewModel::deleteGeminiKey,
+                        devicesState = devicesState,
+                        onLoadDevices = { appViewModel.loadDevices() },
+                        onRefreshDevices = { appViewModel.loadDevices(force = true) },
+                        onSignOutDevice = appViewModel::signOutDevice,
+                        onResetAll = appViewModel::resetAllData,
                         onBack = { showLoginSettings = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -585,6 +694,33 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             onDeleteDesignPreset = appViewModel::deleteDesignPreset,
                                             backupDoc = state.data.doc,
                                             onImportBackup = onImportBackup,
+                                            fontScale = fontScale,
+                                            onFontScaleChange = onFontScaleChange,
+                                            onCategoryColorChange = appViewModel::setCategoryColor,
+                                            planHead = planHeadValue,
+                                            onPlanHeadChange = appViewModel::setPlanHead,
+                                            zoomValue = planZoomValue,
+                                            onZoomCommit = onPlanZoomCommit,
+                                            onExportIcs = onExportIcs,
+                                            isSigningIn = state.isSigningIn,
+                                            authMessage = state.authMessage,
+                                            onSignIn = appViewModel::signIn,
+                                            onSyncNow = appViewModel::refreshData,
+                                            onReloadApp = onReloadApp,
+                                            onSaveLocalStand = appViewModel::saveLocalStand,
+                                            syncError = state.data.error,
+                                            conflicts = state.data.conflicts,
+                                            lastSyncAtMillis = state.data.lastSyncAtMillis,
+                                            localStandCount = localStandCount,
+                                            keyState = keyState,
+                                            onLoadKeyStatus = { appViewModel.loadKeyStatus() },
+                                            onSaveKey = appViewModel::saveGeminiKey,
+                                            onDeleteKey = appViewModel::deleteGeminiKey,
+                                            devicesState = devicesState,
+                                            onLoadDevices = { appViewModel.loadDevices() },
+                                            onRefreshDevices = { appViewModel.loadDevices(force = true) },
+                                            onSignOutDevice = appViewModel::signOutDevice,
+                                            onResetAll = appViewModel::resetAllData,
                                             onSignOut = signOut,
                                             onBack = { showSettings = false },
                                             modifier = Modifier.fillMaxSize(),
@@ -1033,6 +1169,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                 }
             }
         }
+      }
     }
 }
 
@@ -1353,6 +1490,7 @@ private fun DataContent(
                         onSubtitleChange = onPlanSubtitle,
                         zoomValue = zoomValue,
                         onZoomCommit = onZoomCommit,
+                        compactHeader = doc.settings.planHead == "kompakt",
                         activeTapCount = activeTapCount,
                         onOpenTodo = onOpenTodo,
                         onToggleTodo = onToggleTodo,

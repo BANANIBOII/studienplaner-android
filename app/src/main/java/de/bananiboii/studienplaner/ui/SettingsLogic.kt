@@ -7,9 +7,13 @@ package de.bananiboii.studienplaner.ui
 object SettingsLogic {
     const val SECTION_ACCOUNT = "account"
     const val SECTION_APPEARANCE = "appearance"
+    const val SECTION_SCHEDULE = "schedule"
     const val SECTION_COACH = "coach"
     const val SECTION_REMINDERS = "reminders"
     const val SECTION_BACKUP = "backup"
+    const val SECTION_KI = "ki"
+    const val SECTION_DEVICES = "devices"
+    const val SECTION_DIAGNOSE = "diagnose"
     const val SECTION_UPDATES = "updates"
 
     data class Section(val key: String, val keywords: String)
@@ -25,6 +29,10 @@ object SettingsLogic {
                 "expressiv vorlage vorlagen preset akzent hintergrund karte text rote linie uhrzeit",
         ),
         Section(
+            SECTION_SCHEDULE,
+            "stundenplan semester ics kalender kopfzeile stundenhöhe höhe zoom kompakt normal anzeige",
+        ),
+        Section(
             SECTION_COACH,
             "lerncoach tagesziel ziel auffrischung wiederholung serie streak",
         ),
@@ -35,7 +43,20 @@ object SettingsLogic {
         ),
         Section(
             SECTION_BACKUP,
-            "sicherung daten backup export import json kopie vollständige wiederherstellen datei überschreiben cloud sync",
+            "sicherung daten backup export import json kopie vollständige wiederherstellen datei überschreiben " +
+                "cloud sync anmelden passwort zurücksetzen reset",
+        ),
+        Section(
+            SECTION_KI,
+            "ki-assistent ki gemini key schlüssel api assistent",
+        ),
+        Section(
+            SECTION_DEVICES,
+            "angemeldete geräte gerät geraete sitzung abmelden",
+        ),
+        Section(
+            SECTION_DIAGNOSE,
+            "diagnose selbsttest prüfung prüfen fehler konflikt konflikte speicher cache abgleich offline online",
         ),
         Section(
             SECTION_UPDATES,

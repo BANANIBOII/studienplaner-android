@@ -17,21 +17,26 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.BuildConfig
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.AppLook
+import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DeviceDesign
+import de.bananiboii.studienplaner.data.FontScale
+import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.UpdateError
 import de.bananiboii.studienplaner.data.UpdatePhase
@@ -47,10 +52,19 @@ import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.AppearanceCard
 import de.bananiboii.studienplaner.ui.components.BackupCard
+import de.bananiboii.studienplaner.ui.components.CategoryColorsCard
+import de.bananiboii.studienplaner.ui.components.CloudCard
 import de.bananiboii.studienplaner.ui.components.CoachGoalCard
+import de.bananiboii.studienplaner.ui.components.DevicesCard
+import de.bananiboii.studienplaner.ui.components.DiagnoseCard
+import de.bananiboii.studienplaner.ui.components.FontScaleCard
+import de.bananiboii.studienplaner.ui.components.IcsExportCard
+import de.bananiboii.studienplaner.ui.components.KiKeyCard
 import de.bananiboii.studienplaner.ui.components.ModuleReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.NotifyExtrasCard
+import de.bananiboii.studienplaner.ui.components.PlanDisplayCard
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
+import de.bananiboii.studienplaner.ui.components.ResetAllCard
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.components.ThemeCard
@@ -100,7 +114,35 @@ fun SettingsScreen(
     onDeleteDesignPreset: (String) -> Unit = {},
     backupDoc: UserData? = null,
     onImportBackup: (BackupParts, Set<String>) -> Unit = { _, _ -> },
+    fontScale: Int = FontScale.DEFAULT,
+    onFontScaleChange: (Int) -> Unit = {},
+    onCategoryColorChange: (String, String) -> Unit = { _, _ -> },
+    planHead: String = "normal",
+    onPlanHeadChange: (String) -> Unit = {},
+    zoomValue: Float = PlanZoom.DEFAULT,
+    onZoomCommit: (Float) -> Unit = {},
+    onExportIcs: () -> Unit = {},
+    isSigningIn: Boolean = false,
+    authMessage: AuthFailure? = null,
+    onSignIn: (String, String) -> Unit = { _, _ -> },
+    onSyncNow: () -> Unit = {},
+    onReloadApp: () -> Unit = {},
+    onSaveLocalStand: () -> Unit = {},
+    syncError: AuthFailure? = null,
+    conflicts: Int = 0,
+    lastSyncAtMillis: Long? = null,
+    localStandCount: Int = 0,
+    keyState: KeyUiState = KeyUiState(),
+    onLoadKeyStatus: () -> Unit = {},
+    onSaveKey: (String) -> Unit = {},
+    onDeleteKey: () -> Unit = {},
+    devicesState: DevicesUiState = DevicesUiState(),
+    onLoadDevices: () -> Unit = {},
+    onRefreshDevices: () -> Unit = {},
+    onSignOutDevice: (String) -> Unit = {},
+    onResetAll: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     if (onBack != null) {
         BackHandler(onBack = onBack)
     }
@@ -113,11 +155,23 @@ fun SettingsScreen(
     }
     val showAccount = session != null && SettingsLogic.matches(query, SettingsLogic.SECTION_ACCOUNT)
     val showAppearance = SettingsLogic.matches(query, SettingsLogic.SECTION_APPEARANCE)
+    val showSchedule = SettingsLogic.matches(query, SettingsLogic.SECTION_SCHEDULE)
     val showCoach = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_COACH)
     val showReminders = SettingsLogic.matches(query, SettingsLogic.SECTION_REMINDERS)
-    val showBackup = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_BACKUP)
+    val showBackup = SettingsLogic.matches(query, SettingsLogic.SECTION_BACKUP) && (backupDoc != null || session == null)
+    val showKi = SettingsLogic.matches(query, SettingsLogic.SECTION_KI)
+    val showDevices = SettingsLogic.matches(query, SettingsLogic.SECTION_DEVICES)
+    val showDiagnose = SettingsLogic.matches(query, SettingsLogic.SECTION_DIAGNOSE)
     val showUpdates = SettingsLogic.matches(query, SettingsLogic.SECTION_UPDATES)
-    val anything = showAccount || showAppearance || showCoach || showReminders || showBackup || showUpdates
+    val anything = showAccount || showAppearance || showSchedule || showCoach || showReminders ||
+        showBackup || showKi || showDevices || showDiagnose || showUpdates
+
+    LaunchedEffect(showKi, session?.userId) {
+        if (showKi) onLoadKeyStatus()
+    }
+    LaunchedEffect(showDevices, session?.userId) {
+        if (showDevices) onLoadDevices()
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         if (onBack != null) {
@@ -174,6 +228,27 @@ fun SettingsScreen(
                     onSavePreset = onSaveDesignPreset,
                     onDeletePreset = onDeleteDesignPreset,
                 )
+                FontScaleCard(
+                    fontScale = fontScale,
+                    onFontScaleChange = onFontScaleChange,
+                )
+                CategoryColorsCard(
+                    doc = backupDoc ?: UserData(),
+                    onCategoryColorChange = onCategoryColorChange,
+                )
+            }
+
+            if (showSchedule) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.settings_section_schedule))
+                    PlanDisplayCard(
+                        planHead = planHead,
+                        zoomValue = zoomValue,
+                        onPlanHeadChange = onPlanHeadChange,
+                        onZoomCommit = onZoomCommit,
+                    )
+                    IcsExportCard(doc = backupDoc, onExport = onExportIcs)
+                }
             }
 
             if (showAccount) {
@@ -269,13 +344,69 @@ fun SettingsScreen(
                 }
             }
 
-            if (showBackup && backupDoc != null) {
-                BackupCard(
-                    doc = backupDoc,
-                    design = design,
-                    darkTheme = darkMode,
-                    onImport = onImportBackup,
+            if (showBackup) {
+                if (backupDoc != null) {
+                    BackupCard(
+                        doc = backupDoc,
+                        design = design,
+                        darkTheme = darkMode,
+                        onImport = onImportBackup,
+                    )
+                }
+                CloudCard(
+                    email = session?.email,
+                    isSigningIn = isSigningIn,
+                    authMessage = authMessage,
+                    onSignIn = onSignIn,
+                    onSyncNow = onSyncNow,
+                    onSignOut = onSignOut,
                 )
+                if (backupDoc != null) {
+                    ResetAllCard(onResetAll = onResetAll)
+                }
+            }
+
+            if (showKi) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.settings_section_ki))
+                    KiKeyCard(
+                        signedIn = session != null,
+                        keyState = keyState,
+                        onSaveKey = onSaveKey,
+                        onDeleteKey = onDeleteKey,
+                    )
+                }
+            }
+
+            if (showDevices) {
+                DevicesCard(
+                    signedIn = session != null,
+                    devicesState = devicesState,
+                    onRefresh = onRefreshDevices,
+                    onSignOutDevice = onSignOutDevice,
+                )
+            }
+
+            if (showDiagnose) {
+                val snapshot = DiagnosticsLogic.snapshot(
+                    doc = backupDoc,
+                    signedIn = session != null,
+                    lastSyncAtMillis = lastSyncAtMillis,
+                    conflicts = conflicts,
+                    online = DeviceNetwork.isOnline(context),
+                    localKb = LocalStorageUsage.localKb(context),
+                    stands = localStandCount,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.settings_section_diagnose))
+                    DiagnoseCard(
+                        snapshot = snapshot,
+                        syncError = syncError,
+                        onSyncNow = onSyncNow,
+                        onSaveStand = onSaveLocalStand,
+                        onReloadApp = onReloadApp,
+                    )
+                }
             }
 
             if (showUpdates) {

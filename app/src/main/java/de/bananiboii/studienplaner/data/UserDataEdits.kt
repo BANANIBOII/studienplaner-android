@@ -171,6 +171,36 @@ object UserDataEdits {
         )
     }
 
+    /** Kompakte Kopfzeile wie `headset` der Web-App in `settings.planHead` ("normal"/"kompakt"). */
+    fun updatePlanHead(data: UserData, value: String, nowMillis: Long): UserData {
+        val clean = if (value == "kompakt") "kompakt" else "normal"
+        if (data.settings.planHead == clean) return data
+        return data.copy(
+            settings = data.settings.copy(planHead = clean),
+            updatedAt = nowMillis,
+        )
+    }
+
+    /**
+     * „Alle Daten zurücksetzen“ wie `resetall` der Web-App: Events, Module, To-Dos, Karten,
+     * Papierkorb und Einstellungen auf den Standard; der Gerätestand bleibt erhalten
+     * (wie bei „Rückgängig“, das den Verlauf und Gerätestand nicht anfasst).
+     */
+    fun resetAll(data: UserData, nowMillis: Long): UserData {
+        val extras = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>()
+        data.extras["geraetStand"]?.let { extras["geraetStand"] = it }
+        return UserData(
+            events = emptyList(),
+            modules = emptyMap(),
+            todos = emptyList(),
+            cards = emptyList(),
+            trash = emptyList(),
+            settings = Settings(),
+            updatedAt = nowMillis,
+            extras = JsonObject(extras),
+        )
+    }
+
     /**
      * Setzt das Tagesziel des Lerncoachs wie in der Web-App (`coachgoalset`) in `settings.coachGoal`.
      * Mindestens 1; 0 oder fehlend gilt wie im Web als 3. Übrige Einstellungen und Felder bleiben.

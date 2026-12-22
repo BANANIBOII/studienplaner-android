@@ -31,6 +31,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Schriften laden
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/font
+          curl -fsSL --retry 3 -o app/src/main/res/font/inter.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf'
+          curl -fsSL --retry 3 -o app/src/main/res/font/source_serif.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/sourceserif4/SourceSerif4%5Bopsz%2Cwght%5D.ttf'
+          curl -fsSL --retry 3 -o app/src/main/res/font/nunito.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/nunito/Nunito%5Bwght%5D.ttf'
+          test -s app/src/main/res/font/inter.ttf
+          test -s app/src/main/res/font/source_serif.ttf
+          test -s app/src/main/res/font/nunito.ttf
+
       - name: JDK 21 einrichten (mit Gradle-Cache)
         uses: actions/setup-java@v4
         with:

@@ -98,7 +98,8 @@ jobs:
           echo "Build-Tools: $BUILD_TOOLS"
           SIGNER_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")
           echo "$SIGNER_OUT"
-          SIGNER_DIGEST=$(echo "$SIGNER_OUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d '[:space:]')
+          SIGNER_DIGEST=$(printf '%s\n' "$SIGNER_OUT" | sed -n 's/^.*certificate SHA-256 digest: //p' | head -n 1 | tr -d '[:space:]')
+          echo "Signer-Fingerabdruck: $SIGNER_DIGEST"
           if [ "$SIGNER_DIGEST" != "$EXPECTED_SIGNER_SHA256" ]; then
             echo "Unerwarteter Signatur-Fingerabdruck: $SIGNER_DIGEST" >&2
             exit 1

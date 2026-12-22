@@ -1,0 +1,15 @@
+283a4f4c20f4de3c3f3db2ec567a9bcc33cf2ee938254e6874bce4b6deb208c1  README.md
+fc477ef32b2e9e920a5df81d4970c6debe9eacf187782df3a4778bb2b8630547  STATUS.md
+4a3ec21d2810bdac18aeecada2abf8051b774ac679fbf6dc2e6a6f040f23093d  app/src/main/java/de/bananiboii/studienplaner/data/PlanZoom.kt
+3ca115dd7ca890ef7ad7fdd21410fdae335d0dc5068fdeafa5ace13e81108a33  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerApp.kt
+b19c5a4964b33d67050d045d97554319e82d8fcae0db1c9167f7871b31b562d9  app/src/main/java/de/bananiboii/studienplaner/ui/calendar/CalendarScreen.kt
+f876f36c2dffd016b53aa901c39c4be192ccb839a776dee1ff2483d8600301d5  app/src/main/java/de/bananiboii/studienplaner/ui/coach/LearningCoachScreen.kt
+a4f75bc6b3bebe18e73e5e6ecdb8c0347b7cd479d429cb36c6dec3171cfbce7b  app/src/main/java/de/bananiboii/studienplaner/ui/components/AppIcons.kt
+3b51bfde9bd89a744cab4e557ba77c9454058bae62fb27ddba86308fab40c7ef  app/src/main/java/de/bananiboii/studienplaner/ui/components/AppTopBar.kt
+e574014758fc61c5677d1df3944e45985db47285bd1cf6f6a066ee2e71948ddb  app/src/main/java/de/bananiboii/studienplaner/ui/modules/ModulesScreen.kt
+c60a2ea0626c5e639e75c7e8ab1a87054be9ad5b93b5cbe717180dd9064a862b  app/src/main/java/de/bananiboii/studienplaner/ui/theme/AppColors.kt
+6733a14a05b3c08c206abe11262a2b66ef530f4a067b5dba52f9263eecb12697  app/src/main/java/de/bananiboii/studienplaner/ui/today/TodayScreen.kt
+01a66ca83d027f9619252b953276787e63cd04da8a72fbce6b83ee9214b7dcb8  app/src/main/java/de/bananiboii/studienplaner/ui/week/WeekLogic.kt
+2d614e676da868f7190acb7df322b00050b1f46077823366cbf6f50e1ad12c8e  app/src/main/java/de/bananiboii/studienplaner/ui/week/WeekScreen.kt
+0eff8e739c33b1ef5649e597065d7df0716b3e5d6e9556bf53208d8f2d9f5868  app/src/main/res/values/strings.xml
+da4c604ebf77159595e1a32c2bea15e39554f7e6492aef8701261d5e17841e25  app/src/test/java/de/bananiboii/studienplaner/ui/week/WeekLogicTest.kt

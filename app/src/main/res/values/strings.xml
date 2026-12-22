@@ -98,6 +98,26 @@
     <string name="chat_error_load_failed">Der Chatverlauf konnte nicht geladen werden. Bitte versuche es erneut.</string>
     <string name="chat_error_clear_failed">Der Verlauf konnte nicht gelöscht werden. Bitte versuche es erneut.</string>
 
+    <string name="mensa_title">Mensa</string>
+    <string name="mensa_open">Mensa öffnen</string>
+    <string name="mensa_today">Heute</string>
+    <string name="mensa_prev">Vorherige Woche</string>
+    <string name="mensa_next">Nächste Woche</string>
+    <string name="mensa_loading">Speiseplan wird geladen …</string>
+    <string name="mensa_no_plan">Kein Speiseplan für diesen Tag.</string>
+    <string name="mensa_no_data">Keine Daten verfügbar.</string>
+    <string name="mensa_day_not_loaded">Für diesen Tag liegen keine Daten vor.</string>
+    <string name="mensa_allergens">Allergene: %1$s</string>
+    <string name="mensa_student_price">Studierende</string>
+    <string name="mensa_price_bed">Bedienstete</string>
+    <string name="mensa_price_gast">Gäste</string>
+    <string name="mensa_error_title">Speiseplan konnte nicht geladen werden</string>
+    <string name="mensa_error_no_network">Keine Verbindung. Der Speiseplan konnte nicht geladen werden und ist auf diesem Gerät noch nicht gespeichert.</string>
+    <string name="mensa_error_unavailable">Der Speiseplan ist gerade nicht erreichbar. Bitte versuche es später erneut.</string>
+    <string name="mensa_error_invalid_response">Die Antwort der Mensa konnte nicht gelesen werden. Bitte versuche es erneut.</string>
+    <string name="mensa_offline_cached">Offline – angezeigt wird der zuletzt gespeicherte Speiseplan.</string>
+    <string name="mensa_stale_cached">Der Speiseplan konnte nicht aktualisiert werden. Angezeigt wird der zuletzt gespeicherte Stand.</string>
+
     <string name="event_add">Neuer Termin</string>
     <string name="event_new_title">Neuer Termin</string>
     <string name="event_edit_title">Termin bearbeiten</string>

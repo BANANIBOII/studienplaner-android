@@ -58,6 +58,8 @@ import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
 import de.bananiboii.studienplaner.ui.events.EventEditScreen
+import de.bananiboii.studienplaner.ui.mensa.MensaScreen
+import de.bananiboii.studienplaner.ui.mensa.MensaUiState
 import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
 import de.bananiboii.studienplaner.ui.modules.ModuleEditScreen
 import de.bananiboii.studienplaner.ui.modules.ModulesScreen
@@ -91,12 +93,14 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
     var coachOpen by rememberSaveable { mutableStateOf(false) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var mensaOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val uiState by appViewModel.uiState.collectAsState()
     val updateState by appViewModel.updateState.collectAsState()
     val reminderSettings by appViewModel.reminderSettings.collectAsState()
     val chatState by appViewModel.chatState.collectAsState()
+    val mensaState by appViewModel.mensaState.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
     val darkTheme = when (themeMode) {
@@ -176,6 +180,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         calendarOpen = false
                                         coachOpen = false
                                         chatOpen = false
+                                        mensaOpen = false
                                         moduleEditorOpen = false
                                         editingModuleName = null
                                         selectedModuleName = null
@@ -250,6 +255,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             calendarOpen = false
                                             coachOpen = false
                                             chatOpen = false
+                                            mensaOpen = false
                                             moduleEditorOpen = false
                                             editingModuleName = null
                                             selectedModuleName = null
@@ -289,6 +295,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             calendarOpen = false
                                             coachOpen = false
                                             chatOpen = false
+                                            mensaOpen = false
                                             moduleEditorOpen = false
                                             editingModuleName = null
                                             selectedModuleName = null
@@ -379,6 +386,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         calendarOpen = true
                                         coachOpen = false
                                         chatOpen = false
+                                        mensaOpen = false
                                     },
                                     onCloseCalendar = { calendarOpen = false },
                                     coachOpen = coachOpen,
@@ -386,6 +394,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         coachOpen = true
                                         calendarOpen = false
                                         chatOpen = false
+                                        mensaOpen = false
                                     },
                                     onCloseCoach = { coachOpen = false },
                                     chatOpen = chatOpen,
@@ -393,8 +402,22 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         chatOpen = true
                                         coachOpen = false
                                         calendarOpen = false
+                                        mensaOpen = false
                                     },
                                     onCloseChat = { chatOpen = false },
+                                    mensaOpen = mensaOpen,
+                                    onOpenMensa = {
+                                        mensaOpen = true
+                                        chatOpen = false
+                                        coachOpen = false
+                                        calendarOpen = false
+                                    },
+                                    onCloseMensa = { mensaOpen = false },
+                                    mensaState = mensaState,
+                                    onLoadMensa = appViewModel::loadMensa,
+                                    onPreviousMensaWeek = appViewModel::previousMensaWeek,
+                                    onNextMensaWeek = appViewModel::nextMensaWeek,
+                                    onRetryMensa = appViewModel::retryMensa,
                                     chatState = chatState,
                                     onLoadChat = appViewModel::loadChat,
                                     onLoadOlderChat = appViewModel::loadOlderChat,
@@ -490,6 +513,14 @@ private fun DataContent(
     onSendChat: (String) -> Unit,
     onClearChat: () -> Unit,
     onConsumeFailedChatText: () -> Unit,
+    mensaOpen: Boolean,
+    onOpenMensa: () -> Unit,
+    onCloseMensa: () -> Unit,
+    mensaState: MensaUiState,
+    onLoadMensa: () -> Unit,
+    onPreviousMensaWeek: () -> Unit,
+    onNextMensaWeek: () -> Unit,
+    onRetryMensa: () -> Unit,
     onReviewCard: (String, Boolean) -> Unit,
     eventEditorOpen: Boolean,
     editingEventId: String?,
@@ -555,7 +586,18 @@ private fun DataContent(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    AppTab.TODAY -> if (chatOpen) {
+                    AppTab.TODAY -> if (mensaOpen) {
+                        MensaScreen(
+                            state = mensaState,
+                            onLoad = onLoadMensa,
+                            onToday = onLoadMensa,
+                            onPreviousWeek = onPreviousMensaWeek,
+                            onNextWeek = onNextMensaWeek,
+                            onRetry = onRetryMensa,
+                            onBack = onCloseMensa,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (chatOpen) {
                         AiChatScreen(
                             state = chatState,
                             onLoad = onLoadChat,
@@ -601,6 +643,7 @@ private fun DataContent(
                             onOpenCalendar = onOpenCalendar,
                             onOpenCoach = onOpenCoach,
                             onOpenChat = onOpenChat,
+                            onOpenMensa = onOpenMensa,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

@@ -148,5 +148,16 @@
 - [x] `versionCode` auf 16 erhöht (CI)
 - [ ] Gerätetest: KI-Chat über „Heute“ öffnen, Verlauf laden, Nachricht senden und Antwortblase sehen, „Antwort kommt …“ während der Wartezeit prüfen, Antwortmöglichkeiten antippen, ältere Nachrichten nachladen, Verlauf leeren mit Rückfrage (Abbrechen und Bestätigen), Fehlerfälle prüfen (kein Schlüssel, Flugmodus, abgelaufene Sitzung), langen Text und schmales Handy; danach in der Web-App prüfen, ob derselbe Verlauf erscheint; UI wurde nicht visuell geprüft
 
+## Schritt 17 – Mensa (erledigt)
+- [x] Eigener Mensa-Bildschirm, erreichbar über ein Symbol oben in „Heute“ (wie Kalender, Lerncoach und KI-Chat)
+- [x] Woche (Montag bis Freitag) als Liste von Tagen mit Wochentag und Datum, heute hervorgehoben; Woche vor/zurück blättern und Sprung zu „Heute“
+- [x] Gerichte mit Preis (Studierende, dazu Bedienstete und Gäste), Kennzeichnungen (vegetarisch/vegan, Fleisch/Fisch, glutenfrei) und Allergenen, wie die Supabase-Funktion `mensa` sie liefert
+- [x] Datenweg wie in der Web-App: vorhandene Funktion `mensa` mit `?tag=<Datum>` und dem öffentlichen Anon-Key; kein Login, keine Bestellungen, keine Bewertungen, keine Änderung an Funktion oder Tabellen, keine neuen Schlüssel
+- [x] Antwort je Tag lokal zwischenspeichern (app-private SharedPreferences, letzte sechs Wochen); zuletzt geladene Woche bleibt offline lesbar
+- [x] Klare Meldung mit „Erneut versuchen“ bei Fehler oder offline ohne Cache; mit Cache bleiben die gespeicherten Tage sichtbar und ein Hinweisbanner nennt den Grund
+- [x] Unit-Tests für Wochenlogik, Antwort-Abbildung und Cache-Format (`MensaLogicTest`, `MensaJsonTest`)
+- [ ] `versionCode` auf 17 erhöht (CI)
+- [ ] Gerätetest: Mensa über „Heute“ öffnen, aktuelle Woche mit Hervorhebung von heute, Woche vor/zurück und „Heute“, Gerichte mit Preisen, Kennzeichnungen und Allergenen, Feiertag/leerer Tag mit Hinweis, Flugmodus mit und ohne Zwischenspeicher (Hinweis + „Erneut versuchen“), schmales Handy und dunkles Design; UI wurde nicht visuell geprüft
+
 ## Später
-- Weitere Bildschirme (z. B. Kartenverwaltung), Mensa, Konflikt-Auflösung in der Oberfläche
+- Weitere Bildschirme (z. B. Kartenverwaltung), Konflikt-Auflösung in der Oberfläche

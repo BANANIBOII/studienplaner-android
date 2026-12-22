@@ -17,11 +17,16 @@ import de.bananiboii.studienplaner.data.KiChatApi
 import de.bananiboii.studienplaner.data.KiChatException
 import de.bananiboii.studienplaner.data.KiChatFailure
 import de.bananiboii.studienplaner.data.Link
+import de.bananiboii.studienplaner.data.MensaApi
+import de.bananiboii.studienplaner.data.MensaCacheStore
+import de.bananiboii.studienplaner.data.MensaCachedWeek
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.SharedPreferencesMensaCache
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
 import de.bananiboii.studienplaner.data.SupabaseConfig
 import de.bananiboii.studienplaner.data.SupabaseKiChatApi
+import de.bananiboii.studienplaner.data.SupabaseMensaApi
 import de.bananiboii.studienplaner.data.SupabaseUserDataApi
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UpdateError
@@ -46,7 +51,14 @@ import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.CardReviewResult
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
+import de.bananiboii.studienplaner.ui.mensa.MensaLogic
+import de.bananiboii.studienplaner.ui.mensa.MensaUiState
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,6 +107,12 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         anonKey = SupabaseConfig.ANON_KEY,
     )
 
+    private val mensaApi: MensaApi = SupabaseMensaApi(
+        baseUrl = SupabaseConfig.URL,
+        anonKey = SupabaseConfig.ANON_KEY,
+    )
+    private val mensaCache: MensaCacheStore = SharedPreferencesMensaCache(application)
+
     private val updateRepository = UpdateRepository()
     private val updatePreferences = UpdatePreferenceStore(application)
     private val updateInstaller = UpdateInstaller(application)
@@ -112,6 +130,11 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     private val _chatState = MutableStateFlow(AiChatUiState())
     val chatState: StateFlow<AiChatUiState> = _chatState.asStateFlow()
+
+    private val _mensaState = MutableStateFlow(MensaUiState())
+    val mensaState: StateFlow<MensaUiState> = _mensaState.asStateFlow()
+    private var mensaJob: Job? = null
+    private var mensaLoadToken = 0
 
     init {
         ReminderNotifications.ensureChannel(application)
@@ -154,6 +177,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             try {
                 val session = authRepository.signIn(email, password)
                 _chatState.value = AiChatUiState()
+                resetMensa()
                 _uiState.update {
                     it.copy(
                         isSigningIn = false,
@@ -183,6 +207,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
             )
         }
         _chatState.value = AiChatUiState()
+        resetMensa()
         reminderScheduler.cancelAll()
         viewModelScope.launch {
             authRepository.signOut(session)
@@ -692,6 +717,106 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    /** Lädt die aktuelle Mensa-Woche (Montag bis Freitag) über die Supabase-Funktion `mensa`. */
+    fun loadMensa() {
+        loadMensaWeek(0)
+    }
+
+    /** Blättert eine Woche zurück. */
+    fun previousMensaWeek() {
+        loadMensaWeek(_mensaState.value.weekOffset - 1)
+    }
+
+    /** Blättert eine Woche vor. */
+    fun nextMensaWeek() {
+        loadMensaWeek(_mensaState.value.weekOffset + 1)
+    }
+
+    /** Lädt die angezeigte Woche erneut; bei Fehler und vorhandenem Cache bleibt der Cache sichtbar. */
+    fun retryMensa() {
+        loadMensaWeek(_mensaState.value.weekOffset)
+    }
+
+    private fun resetMensa() {
+        mensaLoadToken += 1
+        mensaJob?.cancel()
+        mensaJob = null
+        _mensaState.value = MensaUiState()
+    }
+
+    private fun loadMensaWeek(offset: Int) {
+        val token = ++mensaLoadToken
+        mensaJob?.cancel()
+        val now = System.currentTimeMillis()
+        val timeZone = TimeZone.getDefault()
+        mensaJob = viewModelScope.launch {
+            val infos = MensaLogic.weekDays(now, offset, timeZone)
+            val weekStart = infos.firstOrNull()?.iso.orEmpty()
+            val rangeLabel = MensaLogic.rangeLabel(infos)
+            val cached = withContext(Dispatchers.IO) {
+                runCatching { mensaCache.loadWeek(weekStart) }.getOrNull()
+            }
+            if (token != mensaLoadToken) return@launch
+            val cachedDays = cached?.days?.filter { day -> infos.any { it.iso == day.date } }.orEmpty()
+            val hasCache = cachedDays.isNotEmpty()
+            _mensaState.value = MensaUiState(
+                weekOffset = offset,
+                weekStart = weekStart,
+                rangeLabel = rangeLabel,
+                days = MensaLogic.buildDayItems(infos, cachedDays),
+                isLoading = true,
+                loadedOnce = hasCache,
+                fromCache = hasCache,
+                error = null,
+            )
+            val results = coroutineScope {
+                infos.map { info ->
+                    async {
+                        runCatching { mensaApi.fetchDay(info.iso) }
+                    }
+                }.awaitAll()
+            }
+            if (token != mensaLoadToken) return@launch
+            val failure = results.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (failure == null) {
+                val freshDays = results.mapNotNull { it.getOrNull() }
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        mensaCache.saveWeek(
+                            MensaCachedWeek(
+                                weekStart = weekStart,
+                                days = freshDays,
+                                savedAt = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                }
+                if (token != mensaLoadToken) return@launch
+                _mensaState.value = MensaUiState(
+                    weekOffset = offset,
+                    weekStart = weekStart,
+                    rangeLabel = rangeLabel,
+                    days = MensaLogic.buildDayItems(infos, freshDays),
+                    isLoading = false,
+                    loadedOnce = true,
+                    fromCache = false,
+                    error = null,
+                )
+            } else {
+                _mensaState.value = MensaUiState(
+                    weekOffset = offset,
+                    weekStart = weekStart,
+                    rangeLabel = rangeLabel,
+                    days = MensaLogic.buildDayItems(infos, cachedDays),
+                    isLoading = false,
+                    loadedOnce = true,
+                    fromCache = hasCache,
+                    error = MensaLogic.errorFor(failure),
+                )
+            }
+        }
+    }
+
     private suspend fun loadChatInternal(session: AuthSession, afterSend: Boolean = false) {
         if (_uiState.value.session?.userId != session.userId) return
         _chatState.update { it.copy(isLoading = true, error = null) }
@@ -762,6 +887,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         if (error == AiChatError.SESSION_EXPIRED) {
             if (_uiState.value.session?.userId != session.userId) return
             _chatState.value = AiChatUiState()
+            resetMensa()
             _uiState.update {
                 it.copy(
                     session = null,
@@ -869,6 +995,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         if (_uiState.value.session?.userId != session.userId) return
         if (failure == AuthFailure.SESSION_EXPIRED) {
             _chatState.value = AiChatUiState()
+            resetMensa()
             _uiState.update {
                 it.copy(
                     session = null,

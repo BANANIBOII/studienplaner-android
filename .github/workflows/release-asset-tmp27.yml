@@ -1,0 +1,52 @@
+name: release-asset-tmp27
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: APK und version.json pruefen und Release-Asset ersetzen
+        env:
+          UPDATE_REPO_SSH_KEY: ${{ secrets.UPDATE_REPO_SSH_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$UPDATE_REPO_SSH_KEY" > "$HOME/.ssh/update_repo_key"
+          chmod 600 "$HOME/.ssh/update_repo_key"
+          ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/update_repo_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          UPD=$(mktemp -d)
+          git clone --depth 1 "git@github.com:BANANIBOII/studienplaner-updates.git" "$UPD"
+          cat "$UPD/version.json"
+          cp "$UPD/studienplaner.apk" /tmp/studienplaner-1.0.0.apk
+          UPD="$UPD" APK=/tmp/studienplaner-1.0.0.apk python3 - <<'PY'
+          import hashlib, json, os
+          upd = os.environ["UPD"]
+          with open(os.path.join(upd, "version.json"), encoding="utf-8") as f:
+              v = json.load(f)
+          with open(os.environ["APK"], "rb") as f:
+              data = f.read()
+          sha = hashlib.sha256(data).hexdigest()
+          print("version.json:", json.dumps(v), "apk size:", len(data), "apk sha256:", sha)
+          assert v["versionCode"] == 27, v
+          assert v["versionName"] == "1.0.0", v
+          assert v["size"] == len(data), (v["size"], len(data))
+          assert v["sha256"] == sha, (v["sha256"], sha)
+          PY
+          gh release upload v1.0.0 /tmp/studienplaner-1.0.0.apk --clobber --repo BANANIBOII/studienplaner-android
+          gh release view v1.0.0 --repo BANANIBOII/studienplaner-android --json assets --jq '.assets[] | select(.name=="studienplaner-1.0.0.apk") | {name,size,updatedAt}'
+          ls -l /tmp/studienplaner-1.0.0.apk
+          sha256sum /tmp/studienplaner-1.0.0.apk
+          rm -rf "$UPD" .github/workflows/release-asset-tmp27.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Release-Asset auf Build 27 aktualisieren [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -1,0 +1,96 @@
+name: Web-Sync Temp
+
+on:
+  workflow_dispatch:
+    inputs:
+      data:
+        description: "Base64 (xz)"
+        required: true
+      sha256:
+        description: "SHA-256 der xz-Datei"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Dateien anwenden
+        env:
+          DATA: ${{ inputs.data }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '%s' "$DATA" | base64 --decode > "$RUNNER_TEMP/part.tar.xz"
+          echo "$EXPECTED  $RUNNER_TEMP/part.tar.xz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/sync"
+          tar -xJf "$RUNNER_TEMP/part.tar.xz" -C "$RUNNER_TEMP/sync"
+          if [ -f "$RUNNER_TEMP/sync/patch.diff" ]; then
+            git apply --whitespace=nowarn "$RUNNER_TEMP/sync/patch.diff"
+          fi
+          if [ -d "$RUNNER_TEMP/sync/files" ]; then
+            cp -a "$RUNNER_TEMP/sync/files/." .
+          fi
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import os
+          S = 2048
+          K = S / 512.0
+          COL_BG = "#1e3a8a"
+          COL_BODY = "#ffffff"
+          COL_HEADER = "#1d4ed8"
+          COL_BLUE = "#1d4ed8"
+          COL_ORANGE = "#ea580c"
+          COL_GREEN = "#16a34a"
+          COL_PURPLE = "#9333ea"
+          def rr(d, box, radius, fill):
+              x0, y0, x1, y1 = box
+              d.rounded_rectangle([x0 * K, y0 * K, x1 * K, y1 * K], radius=radius * K, fill=fill)
+          def calendar(d, scale=1.0):
+              def t(v):
+                  return (v - 256) * scale + 256
+              def box(x, y, w, h):
+                  return (t(x), t(y), t(x + w), t(y + h))
+              rr(d, box(96, 120, 320, 300), 24 * scale, COL_BODY)
+              rr(d, box(96, 120, 320, 72), 24 * scale, COL_HEADER)
+              rr(d, box(140, 230, 110, 60), 10 * scale, COL_BLUE)
+              rr(d, box(262, 230, 110, 60), 10 * scale, COL_ORANGE)
+              rr(d, box(140, 312, 110, 60), 10 * scale, COL_GREEN)
+              rr(d, box(262, 312, 110, 60), 10 * scale, COL_PURPLE)
+          def square_icon():
+              im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+              d = ImageDraw.Draw(im)
+              rr(d, (0, 0, 512, 512), 96, COL_BG)
+              calendar(d, 1.0)
+              return im
+          def round_icon():
+              im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+              d = ImageDraw.Draw(im)
+              d.ellipse([0, 0, S, S], fill=COL_BG)
+              calendar(d, 0.78)
+              return im
+          base_sq = square_icon()
+          base_round = round_icon()
+          for name, dpi in [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]:
+              out = f"app/src/main/res/mipmap-{name}"
+              os.makedirs(out, exist_ok=True)
+              base_sq.resize((dpi, dpi), Image.LANCZOS).save(os.path.join(out, "ic_launcher.png"))
+              base_round.resize((dpi, dpi), Image.LANCZOS).save(os.path.join(out, "ic_launcher_round.png"))
+          print("icons ok")
+          PY
+          git add -A app README.md STATUS.md
+          if git diff --cached --quiet; then
+            echo "Nichts zu aendern."
+          else
+            git commit -m "Schritt 18: Web-Abgleich (Icons, Stundenplan, Entfaellt, Erinnerungen) [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

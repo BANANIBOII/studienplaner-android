@@ -1,0 +1,12 @@
+1019a0e53a7c72e7b524130d23c226ffc00bab25dbb55d4b2f7f06c3001644cb  STATUS.md
+ed6b7ffb99883ce38c74801886deac73e62963cb4737ef9d78a42ff649b3af98  README.md
+9ecb31eb1eec044812fafc50b66827f94cc8b0fa276bee7177b03ef4044d9b75  app/src/main/java/de/bananiboii/studienplaner/data/DeviceStand.kt
+c86d24362e163c159172c215f7dbfd045766d54b7d2d9f284136b187ab447941  app/src/main/java/de/bananiboii/studienplaner/data/PlanSettings.kt
+687b708313ab593f1a32920e1dd565a49c9cd3e172755d9e3f086cb368cb7ffe  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerApp.kt
+b06b8fae3e7d2bfcc2a177f7065247bbb720c7f0c414a0bedda807de28d2df5b  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerViewModel.kt
+e26b5ee665260fc9f621844e657ada4431b9f571f4c3c16df72b79514a280ccd  app/src/main/java/de/bananiboii/studienplaner/ui/week/PlanSettingsDialog.kt
+938c9fa72f0eb6e3d4e34950398710fe48eb99b72e891282ec581d8f7551fece  app/src/main/java/de/bananiboii/studienplaner/ui/week/WeekLogic.kt
+7a59c7afd7662ea564eb1e871921608c9c2c717e4277b8e07373171561e29291  app/src/main/java/de/bananiboii/studienplaner/ui/week/WeekScreen.kt
+45774e8624e7436cb3f313d214f718e957ce1e4d302a31b6f6384bf20b54e51d  app/src/main/res/values/strings.xml
+1416389369b8c1b27e9dc7a3075004f7f80585c5b9271bcd673902b6a633a3d1  app/src/test/java/de/bananiboii/studienplaner/data/DeviceStandTest.kt
+acc39edb6801b8ec14f600d4cfff68a57cadb4365ddbe919fc64165c66ea544d  app/src/test/java/de/bananiboii/studienplaner/ui/week/WeekLogicTest.kt

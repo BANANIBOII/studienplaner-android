@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.ui.TabSwipeLogic
 
 /** Zustand des kleinen Punktes am Profilknopf wie `data-sync` der Web-App. */
 enum class ProfileSync { OK, BUSY, ERROR }
@@ -59,6 +63,10 @@ fun AppTopBar(
     canRedo: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    tabIndex: Int? = null,
+    tabCount: Int = 0,
+    swipeEnabled: Boolean = true,
+    onSwipeTab: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -77,7 +85,33 @@ fun AppTopBar(
                 .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    // Seitliches Wischen auf der Kopfzeile wechselt wie im Web den Reiter.
+                    .pointerInput(swipeEnabled, tabIndex, tabCount) {
+                        if (!swipeEnabled || tabIndex == null) return@pointerInput
+                        val minPx = TabSwipeLogic.MIN_SWIPE_DP.dp.toPx()
+                        var start = Offset.Zero
+                        var last = Offset.Zero
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                start = offset
+                                last = offset
+                            },
+                            onHorizontalDrag = { change, _ -> last = change.position },
+                            onDragEnd = {
+                                TabSwipeLogic.headerTarget(
+                                    current = tabIndex,
+                                    count = tabCount,
+                                    dx = last.x - start.x,
+                                    dy = last.y - start.y,
+                                    minPx = minPx,
+                                )?.let(onSwipeTab)
+                            },
+                        )
+                    },
+            ) {
                 Text(
                     text = title,
                     color = onBackground,

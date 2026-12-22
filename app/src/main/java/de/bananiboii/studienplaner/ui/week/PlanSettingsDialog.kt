@@ -81,6 +81,7 @@ fun PlanSettingsDialog(
     onLook: (String, String) -> Unit,
     onResetLook: () -> Unit,
     onMarks: (List<PlanMark>) -> Unit,
+    onPlanEdit: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val card = MaterialTheme.colorScheme.surfaceContainerLow
@@ -133,6 +134,20 @@ fun PlanSettingsDialog(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
+
+                    TextButton(
+                        onClick = {
+                            onPlanEdit()
+                            close()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.plan_edit_menu_entry),
+                            color = onSurface,
+                            fontSize = 14.sp,
+                        )
+                    }
 
                     SectionTitle(stringResource(R.string.plan_settings_section_view))
 

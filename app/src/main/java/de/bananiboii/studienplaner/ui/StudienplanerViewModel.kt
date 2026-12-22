@@ -16,6 +16,7 @@ import de.bananiboii.studienplaner.data.CalendarSettings
 import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.DashCardLayout
 import de.bananiboii.studienplaner.data.DeviceStand
+import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.EncryptedSessionStore
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.KI_CHAT_MAX_TEXT_LENGTH
@@ -294,6 +295,11 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     /** Legt einen Termin an oder ändert ihn; die Änderung steht sofort lokal und wird dann hochgeladen. */
     fun saveEvent(event: Event) {
         applyLocalEdit { doc, now -> UserDataEdits.upsertEvent(doc, event, now) }
+    }
+
+    /** Verschiebt oder kopiert einen Termin per Ziehen im Stundenplan wie `evdrop` der Web-App. */
+    fun dropEvent(eventId: String, dateIso: String, startMin: Int, mode: DropMode) {
+        applyLocalEdit { doc, now -> UserDataEdits.applyEventDrop(doc, eventId, dateIso, startMin, mode, now) }
     }
 
     /** Trägt einen Ausfall-Zeitraum für eine Vorlesung ein oder nimmt ihn zurück (wie im Web). */

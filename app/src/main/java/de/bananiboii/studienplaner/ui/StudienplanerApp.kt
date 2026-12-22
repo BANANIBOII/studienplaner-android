@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +78,7 @@ import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.DeviceStand
 import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DesignPreferenceStore
+import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
@@ -450,6 +452,12 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                 canRedo = historyState.canRedo,
                                 onUndo = appViewModel::undo,
                                 onRedo = appViewModel::redo,
+                                tabIndex = selectedTab.ordinal,
+                                tabCount = AppTab.entries.size,
+                                swipeEnabled = !overlayOpen && !layoutEdit,
+                                onSwipeTab = { index ->
+                                    AppTab.entries.getOrNull(index)?.let(selectTab)
+                                },
                             )
                         }
                         if (pendingFailed) {
@@ -643,6 +651,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         eventEditorOpen = false
                                         editingEventId = null
                                     },
+                                    onDropEvent = appViewModel::dropEvent,
                                     onSaveTodo = { todo ->
                                         appViewModel.saveTodo(todo)
                                         todoEditorOpen = false
@@ -1011,6 +1020,9 @@ private fun AppTabBar(
     val line = MaterialTheme.colorScheme.outlineVariant
     val accentSoft = lerp(card, accent, 0.22f)
     val tabs = AppTab.entries
+    // Wischen über die Leiste wie `tabScrub`: Reiter unter dem Finger nur hervorheben, beim Loslassen öffnen.
+    var scrubTarget by remember { mutableStateOf<AppTab?>(null) }
+    var longPressFired by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -1032,8 +1044,9 @@ private fun AppTabBar(
                     .padding(6.dp),
             ) {
                 val tabWidth = maxWidth / tabs.size
+                val highlighted = scrubTarget ?: selected
                 val pillOffset by animateDpAsState(
-                    targetValue = tabWidth * selected.ordinal,
+                    targetValue = tabWidth * highlighted.ordinal,
                     animationSpec = tween(durationMillis = 280),
                     label = "tabPill",
                 )
@@ -1045,9 +1058,55 @@ private fun AppTabBar(
                         .clip(RoundedCornerShape(20.dp))
                         .background(accentSoft),
                 )
-                Row(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(tabs.size) {
+                            detectTapGestures(
+                                onPress = { longPressFired = false },
+                                onTap = { pos ->
+                                    val tab = TabSwipeLogic.tabIndexAt(pos.x, size.width.toFloat(), tabs.size)
+                                        ?.let { tabs[it] }
+                                    if (tab != null) {
+                                        if (tab == selected) onActiveTap() else onSelect(tab)
+                                    }
+                                },
+                                onLongPress = {
+                                    longPressFired = true
+                                    scrubTarget = null
+                                    onQuickMenu()
+                                },
+                            )
+                        }
+                        .pointerInput(tabs.size) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { pos ->
+                                    if (!longPressFired) {
+                                        scrubTarget = TabSwipeLogic.tabIndexAt(pos.x, size.width.toFloat(), tabs.size)
+                                            ?.let { tabs[it] }
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    if (scrubTarget != null || !longPressFired) {
+                                        change.consume()
+                                        scrubTarget = TabSwipeLogic.tabIndexAt(
+                                            change.position.x,
+                                            size.width.toFloat(),
+                                            tabs.size,
+                                        )?.let { tabs[it] }
+                                    }
+                                },
+                                onDragEnd = {
+                                    val target = scrubTarget
+                                    scrubTarget = null
+                                    if (target != null && target != selected) onSelect(target)
+                                },
+                                onDragCancel = { scrubTarget = null },
+                            )
+                        },
+                ) {
                     tabs.forEach { tab ->
-                        val active = tab == selected
+                        val active = tab == highlighted
                         val iconScale by animateFloatAsState(
                             targetValue = if (active) 1.12f else 1f,
                             label = "tabScale",
@@ -1062,12 +1121,6 @@ private fun AppTabBar(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(20.dp))
-                                .pointerInput(tab, active) {
-                                    detectTapGestures(
-                                        onTap = { if (active) onActiveTap() else onSelect(tab) },
-                                        onLongPress = { onQuickMenu() },
-                                    )
-                                }
                                 .semantics { role = Role.Tab }
                                 .padding(top = 8.dp, bottom = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1148,6 +1201,7 @@ private fun DataContent(
     onSaveEvent: (Event) -> Unit,
     onDeleteEvent: (String) -> Unit,
     onApplyCancelRange: (String, CancelRangeEdit) -> Unit,
+    onDropEvent: (String, String, Int, DropMode) -> Unit,
     onSaveTodo: (Todo) -> Unit,
     onDeleteTodo: (String) -> Unit,
     onPlanSubtitle: (String) -> Unit,
@@ -1264,6 +1318,7 @@ private fun DataContent(
                         onPlanLook = onPlanLook,
                         onPlanReset = onPlanReset,
                         onPlanMarks = onPlanMarks,
+                        onDropEvent = onDropEvent,
                         modifier = Modifier.fillMaxSize(),
                     )
 

@@ -783,6 +783,14 @@
     <string name="plan_settings_color_apply">Übernehmen</string>
     <string name="plan_settings_color_cancel">Abbrechen</string>
     <string name="plan_settings_settings_button">Einstellungen</string>
+    <string name="plan_edit_menu_entry">Termine verschieben oder kopieren ›</string>
+    <string name="plan_edit_title">Termine bearbeiten</string>
+    <string name="plan_edit_hint">Termin gedrückt halten und auf einen Tag ziehen. Danach fragt die App: verschieben oder kopieren.</string>
+    <string name="event_drop_target">Auf %1$s</string>
+    <string name="event_drop_move">Nur diesen Termin verschieben</string>
+    <string name="event_drop_series">Diesen und alle %1$d späteren Termine verschieben</string>
+    <string name="event_drop_copy">Kopieren</string>
+    <string name="plan_kind_event">Termin</string>
     <string name="plan_kind_todo">To-Do</string>
     <string name="plan_kind_abgabe">Abgabe</string>
     <string name="plan_kind_klausur">Klausur</string>

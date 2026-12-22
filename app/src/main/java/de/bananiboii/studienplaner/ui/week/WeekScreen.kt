@@ -1,12 +1,14 @@
 package de.bananiboii.studienplaner.ui.week
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,9 +32,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -55,6 +61,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,7 +74,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.DropMode
+import de.bananiboii.studienplaner.data.EventDropLogic
 import de.bananiboii.studienplaner.data.PlanMark
 import de.bananiboii.studienplaner.data.PlanOptions
 import de.bananiboii.studienplaner.data.PlanSettings
@@ -76,6 +89,7 @@ import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.theme.LocalNowColor
 import java.util.TimeZone
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -98,6 +112,29 @@ private val NowColorLight = Color(0xFFE11D48)
 /** Ansicht des Stundenplans wie in der Web-App: Woche oder einzelner Tag. */
 private enum class WeekViewMode { WEEK, DAY }
 
+/** Ziel des Verschieben-Dialogs wie `eventDropDaten` der Web-App. */
+private data class EventDropMeta(
+    val eventId: String,
+    val eventName: String,
+    val dateIso: String,
+    val startMin: Int,
+    val targetLabel: String,
+    val later: Int,
+)
+
+/** Laufendes Ziehen eines Termins im Stundenplan: Zieltag, Zielzeit und Fingerposition im Raster. */
+private data class PlanDragState(
+    val eventId: String,
+    val title: String,
+    val durationMin: Int,
+    val targetIndex: Int,
+    val dateIso: String,
+    val startMin: Int,
+    val xPx: Float,
+    val yPx: Float,
+    val inGrid: Boolean,
+)
+
 @Composable
 fun WeekScreen(
     data: UserData,
@@ -115,12 +152,15 @@ fun WeekScreen(
     onPlanLook: (String, String) -> Unit = { _, _ -> },
     onPlanReset: () -> Unit = {},
     onPlanMarks: (List<PlanMark>) -> Unit = {},
+    onDropEvent: (String, String, Int, DropMode) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     var zoom by remember { mutableStateOf(PlanZoom.normalize(zoomValue)) }
     var isZooming by remember { mutableStateOf(false) }
     var viewModeName by rememberSaveable { mutableStateOf(WeekViewMode.WEEK.name) }
     var showPlanMenu by rememberSaveable { mutableStateOf(false) }
+    var planEdit by rememberSaveable { mutableStateOf(false) }
+    var pendingDrop by remember { mutableStateOf<EventDropMeta?>(null) }
     val viewMode = WeekViewMode.valueOf(viewModeName)
 
     // Zoom wie im Web im selben Feld (`geraetStand.zoomY`): ändert sich der Wert von außen, zieht die Ansicht nach.
@@ -210,6 +250,22 @@ fun WeekScreen(
         viewModeName = WeekViewMode.WEEK.name
     }
     BackHandler(enabled = !isWeek) { backToWeek() }
+    BackHandler(enabled = planEdit) { planEdit = false }
+
+    // Ablegen eines Termins: Dialog wie `openEventDrop` der Web-App öffnen.
+    val onEventDropped: (String, String, Int) -> Unit = { eventId, dateIso, startMin ->
+        val event = data.events.firstOrNull { it.id == eventId }
+        if (event != null) {
+            pendingDrop = EventDropMeta(
+                eventId = eventId,
+                eventName = event.name,
+                dateIso = dateIso,
+                startMin = startMin,
+                targetLabel = EventDropLogic.targetLabel(dateIso, startMin),
+                later = EventDropLogic.seriesOf(data.events, event).size,
+            )
+        }
+    }
 
     // Tipp auf den aktiven Reiter wie `planActiveTap` der Web-App:
     // anderer Tag → heute, heute → Woche, andere Woche → aktuelle Woche, sonst → Tagesansicht heute.
@@ -241,6 +297,10 @@ fun WeekScreen(
                 isRefreshing = isRefreshing,
                 onRetry = onRefresh,
             )
+
+            if (planEdit) {
+                PlanEditBar(onDone = { planEdit = false })
+            }
 
             Column(
                 modifier = Modifier
@@ -372,6 +432,8 @@ fun WeekScreen(
                                         marks = markBands,
                                         onOpenEvent = onOpenEvent,
                                         onOpenTodo = onOpenTodo,
+                                        planEdit = planEdit,
+                                        onEventDrop = onEventDropped,
                                     )
                                 } else {
                                     val schedule = remember(page, data, nowMillis, timeZone, range) {
@@ -393,6 +455,8 @@ fun WeekScreen(
                                         marks = markBands,
                                         onOpenEvent = onOpenEvent,
                                         onOpenTodo = onOpenTodo,
+                                        planEdit = planEdit,
+                                        onEventDrop = onEventDropped,
                                     )
                                 }
                             }
@@ -435,8 +499,149 @@ fun WeekScreen(
             onLook = onPlanLook,
             onResetLook = onPlanReset,
             onMarks = onPlanMarks,
+            onPlanEdit = { planEdit = true },
             onDismiss = { showPlanMenu = false },
         )
+    }
+
+    pendingDrop?.let { drop ->
+        EventDropDialog(
+            drop = drop,
+            onMove = {
+                pendingDrop = null
+                onDropEvent(drop.eventId, drop.dateIso, drop.startMin, DropMode.MOVE)
+            },
+            onSeries = {
+                pendingDrop = null
+                onDropEvent(drop.eventId, drop.dateIso, drop.startMin, DropMode.SERIES)
+            },
+            onCopy = {
+                pendingDrop = null
+                onDropEvent(drop.eventId, drop.dateIso, drop.startMin, DropMode.COPY)
+            },
+            onDismiss = { pendingDrop = null },
+        )
+    }
+}
+
+/** Leiste im Bearbeitungsmodus wie `planEditBarHTML` der Web-App. */
+@Composable
+private fun PlanEditBar(onDone: () -> Unit) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PlanPadding, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.plan_edit_title),
+                    color = onSurface,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.plan_edit_hint),
+                    color = muted,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                )
+            }
+            TextButton(onClick = onDone) {
+                Text(stringResource(R.string.plan_settings_done))
+            }
+        }
+    }
+}
+
+/** Rückfrage nach dem Ziehen eines Termins wie `eventDropUI` der Web-App. */
+@Composable
+private fun EventDropDialog(
+    drop: EventDropMeta,
+    onMove: () -> Unit,
+    onSeries: () -> Unit,
+    onCopy: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 16.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = drop.eventName,
+                        color = onSurface,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.event_drop_target, drop.targetLabel),
+                        color = muted,
+                        fontSize = 13.sp,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Button(
+                        onClick = onMove,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(stringResource(R.string.event_drop_move), fontSize = 13.sp)
+                    }
+                    if (drop.later > 0) {
+                        OutlinedButton(
+                            onClick = onSeries,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(stringResource(R.string.event_drop_series, drop.later), fontSize = 13.sp)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onCopy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(stringResource(R.string.event_drop_copy), fontSize = 13.sp)
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.event_cancel), fontSize = 13.sp)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -811,16 +1016,68 @@ private fun PlanGridPage(
     marks: List<PlanMarkBand>,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    planEdit: Boolean = false,
+    onEventDrop: (String, String, Int) -> Unit = { _, _, _ -> },
 ) {
     val outline = MaterialTheme.colorScheme.outlineVariant
     val onSurface = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     val gridColor = options.gridColorArgb?.let { Color(it) }
     val gridHeight = WeekLogic.gridHeightDp(range, hourHeightDp)
+    val density = LocalDensity.current
+    var gridCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var dragState by remember { mutableStateOf<PlanDragState?>(null) }
+    val dates = remember(days) { days.map { it.info.iso } }
+    val hourHeightPx = with(density) { hourHeightDp.dp.toPx() }
+
+    // Zieltag und Zielzeit aus der Fingerposition im Raster wie `moveDrag`/`dropPreview` der Web-App.
+    val buildDrag: (String, String, Int, LayoutCoordinates, Offset) -> PlanDragState? =
+        { id, title, duration, card, local ->
+            val grid = gridCoords
+            if (grid == null || !grid.isAttached || !card.isAttached) {
+                null
+            } else {
+                val point = grid.localPositionOf(card, local)
+                val width = grid.size.width.toFloat()
+                val height = grid.size.height.toFloat()
+                val columnWidth = width / days.size.coerceAtLeast(1)
+                val index = floor(point.x / columnWidth).toInt().coerceIn(0, days.size - 1)
+                val minute = EventDropLogic.dropMinute(point.y, hourHeightPx, range.startMin, range.endMin)
+                PlanDragState(
+                    eventId = id,
+                    title = title,
+                    durationMin = duration,
+                    targetIndex = index,
+                    dateIso = dates.getOrElse(index) { "" },
+                    startMin = minute,
+                    xPx = point.x,
+                    yPx = point.y,
+                    inGrid = point.x >= 0f && point.x <= width && point.y >= 0f && point.y <= height,
+                )
+            }
+        }
+    val onDragStart: (PositionedEvent, LayoutCoordinates, Offset) -> Unit = { event, card, local ->
+        dragState = buildDrag(event.id, event.title, event.endMin - event.startMin, card, local)
+    }
+    val onDragMove: (LayoutCoordinates, Offset) -> Unit = { card, local ->
+        val current = dragState
+        if (current != null) {
+            dragState = buildDrag(current.eventId, current.title, current.durationMin, card, local)
+        }
+    }
+    val onDragEnd: () -> Unit = {
+        val drag = dragState
+        dragState = null
+        if (drag != null && drag.inGrid && drag.dateIso.isNotEmpty()) {
+            onEventDrop(drag.eventId, drag.dateIso, drag.startMin)
+        }
+    }
+    val onDragCancel: () -> Unit = { dragState = null }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { gridCoords = it }
             .then(if (gridColor != null) Modifier.background(gridColor) else Modifier),
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -945,7 +1202,74 @@ private fun PlanGridPage(
                     options = options,
                     onOpenEvent = onOpenEvent,
                     onOpenTodo = onOpenTodo,
+                    planEdit = planEdit,
+                    onDragStart = onDragStart,
+                    onDragMove = onDragMove,
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragCancel,
                 )
+            }
+        }
+
+        // Vorschau wie `dropPreview` und `dragGhost` im Web: Zielspalte und -zeit markieren, Titel am Finger.
+        dragState?.let { drag ->
+            if (drag.inGrid) {
+                val gridWidth = gridCoords?.size?.width ?: 0
+                val columnWidth = with(density) { (gridWidth / days.size.coerceAtLeast(1)).toDp() }
+                val targetX = columnWidth * drag.targetIndex
+                val top = WeekLogic.yDp(drag.startMin, range, hourHeightDp).dp
+                val height = WeekLogic.eventHeightDp(drag.startMin, drag.startMin + drag.durationMin, range, hourHeightDp).dp
+                Box(
+                    modifier = Modifier
+                        .offset(x = targetX)
+                        .width(columnWidth)
+                        .fillMaxHeight()
+                        .drawBehind {
+                            drawRect(color = accent.copy(alpha = 0.08f))
+                            drawRect(color = accent, style = Stroke(width = 2.dp.toPx()))
+                        },
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = targetX + 2.dp, y = top)
+                        .width((columnWidth - 4.dp).coerceAtLeast(1.dp))
+                        .height(height)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accent.copy(alpha = 0.16f))
+                        .dashedOutline(accent, 2.dp, 10.dp)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "${WeekLogic.formatTime(drag.startMin)} – ${WeekLogic.formatTime(drag.startMin + drag.durationMin)}",
+                        color = onSurface,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .offset(
+                            x = with(density) { drag.xPx.toDp() } + 12.dp,
+                            y = (with(density) { drag.yPx.toDp() } - 10.dp).coerceAtLeast(0.dp),
+                        ),
+                    shape = RoundedCornerShape(8.dp),
+                    color = accent,
+                    contentColor = Color.White,
+                    shadowElevation = 6.dp,
+                ) {
+                    Text(
+                        text = drag.title,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -1032,6 +1356,11 @@ private fun RowScope.DayColumn(
     options: PlanOptions,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    planEdit: Boolean,
+    onDragStart: (PositionedEvent, LayoutCoordinates, Offset) -> Unit,
+    onDragMove: (LayoutCoordinates, Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -1057,6 +1386,11 @@ private fun RowScope.DayColumn(
                     item = event,
                     onOpenEvent = onOpenEvent,
                     onOpenTodo = onOpenTodo,
+                    planEdit = planEdit,
+                    onDragStart = onDragStart,
+                    onDragMove = onDragMove,
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragCancel,
                 )
             }
         }
@@ -1101,9 +1435,22 @@ private fun PlanBlockCard(
     item: PositionedEvent,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    planEdit: Boolean,
+    onDragStart: (PositionedEvent, LayoutCoordinates, Offset) -> Unit,
+    onDragMove: (LayoutCoordinates, Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
 ) {
     when (item.kind) {
-        WeekLogic.KIND_EVENT -> EventCard(event = item, onClick = { onOpenEvent(item.id) })
+        WeekLogic.KIND_EVENT -> EventCard(
+            event = item,
+            onClick = { onOpenEvent(item.id) },
+            planEdit = planEdit,
+            onDragStart = onDragStart,
+            onDragMove = onDragMove,
+            onDragEnd = onDragEnd,
+            onDragCancel = onDragCancel,
+        )
         WeekLogic.KIND_ERINNERUNG -> ReminderCard(item = item)
         else -> TodoBlockCard(item = item, onClick = { onOpenTodo(item.id) })
     }
@@ -1211,15 +1558,55 @@ private fun TodoBlockCard(item: PositionedEvent, onClick: () -> Unit) {
 
 /** Terminkarte wie `.ev` der Web-App: volle Modulfarbe, dunklerer Rand, Titel und zwei Zeilen Text. */
 @Composable
-private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
+private fun EventCard(
+    event: PositionedEvent,
+    onClick: () -> Unit,
+    planEdit: Boolean = false,
+    onDragStart: (PositionedEvent, LayoutCoordinates, Offset) -> Unit = { _, _, _ -> },
+    onDragMove: (LayoutCoordinates, Offset) -> Unit = { _, _ -> },
+    onDragEnd: () -> Unit = {},
+    onDragCancel: () -> Unit = {},
+) {
     val background = Color(event.colorArgb)
     val content = AppColors.textOn(event.colorArgb)
     val borderColor = AppColors.eventBorder(event.colorArgb)
     val shape = RoundedCornerShape(9.dp)
+    var cardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragEndedAt by remember { mutableStateOf(0L) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { cardCoords = it }
+            .then(
+                if (planEdit) {
+                    Modifier.pointerInput(event.id, planEdit) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { offset ->
+                                dragging = true
+                                cardCoords?.let { coords -> onDragStart(event, coords, offset) }
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                cardCoords?.let { coords -> onDragMove(coords, change.position) }
+                            },
+                            onDragEnd = {
+                                dragging = false
+                                dragEndedAt = System.currentTimeMillis()
+                                onDragEnd()
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragEndedAt = System.currentTimeMillis()
+                                onDragCancel()
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .alpha(if (event.cancelled) 0.45f else 1f)
             .clip(shape)
             .background(background)
@@ -1228,7 +1615,10 @@ private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
                 color = if (event.cancelled) DangerColor else borderColor,
                 shape = shape,
             )
-            .clickable(onClick = onClick),
+            .clickable {
+                // Nach dem Ziehen nicht versehentlich den Termin-Editor öffnen (wie `suppressClick` im Web).
+                if (!dragging && System.currentTimeMillis() - dragEndedAt > 300) onClick()
+            },
     ) {
         Column(
             modifier = Modifier

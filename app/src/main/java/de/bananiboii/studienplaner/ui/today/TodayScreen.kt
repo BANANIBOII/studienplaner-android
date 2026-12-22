@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
@@ -77,6 +78,8 @@ import de.bananiboii.studienplaner.ui.mensa.MensaDayItem
 import de.bananiboii.studienplaner.ui.mensa.MensaLogic
 import de.bananiboii.studienplaner.ui.mensa.MensaUiState
 import de.bananiboii.studienplaner.ui.theme.AppColors
+import de.bananiboii.studienplaner.ui.week.GridRange
+import de.bananiboii.studienplaner.ui.week.PositionedEvent
 import de.bananiboii.studienplaner.ui.week.WeekLogic
 import java.util.Locale
 import java.util.TimeZone
@@ -108,6 +111,11 @@ fun TodayScreen(
     val timeZone = remember { TimeZone.getDefault() }
     val overview = remember(data, nowMillis, timeZone) {
         TodayLogic.overview(data, nowMillis, timeZone)
+    }
+    // Heutiger Stundenplan-Ausschnitt wie `todayPlanHTML` der Web-App: Termine, Aufgaben mit Uhrzeit
+    // und Erinnerungen, unabhängig vom Zeitraum der Stundenplan-Einstellungen.
+    val todayPlanItems = remember(data, nowMillis, timeZone) {
+        WeekLogic.scheduleForDay(data, nowMillis, 0, timeZone, rangeOverride = GridRange(0, 24 * 60)).events
     }
     val todayIso = remember(nowMillis, timeZone) { WeekLogic.isoDate(nowMillis, timeZone) }
     val deadlines = remember(data, todayIso) { TodayLogic.nextDeadlines(data, todayIso) }
@@ -231,6 +239,7 @@ fun TodayScreen(
                                     onOpenCoach = onOpenCoach,
                                     onEditCustomCard = onEditCustomCard,
                                     onLoadMensa = onLoadMensa,
+                                    todayPlanItems = todayPlanItems,
                                 )
                             }
                         }
@@ -326,6 +335,7 @@ private fun DashboardCardContent(
     onOpenCoach: () -> Unit,
     onEditCustomCard: (String) -> Unit,
     onLoadMensa: () -> Unit,
+    todayPlanItems: List<PositionedEvent> = emptyList(),
 ) {
     when (card.id) {
         TodayLogic.SECTION_NOW -> {
@@ -352,9 +362,10 @@ private fun DashboardCardContent(
         )
 
         TodayLogic.SECTION_PLAN -> PlanCard(
-            overview = overview,
+            items = todayPlanItems,
             editMode = editMode,
             onOpenEvent = onOpenEvent,
+            onOpenTodo = onOpenTodo,
         )
 
         TodayLogic.SECTION_COUNT -> CountdownCard(
@@ -494,12 +505,13 @@ private fun DashboardPanel(
     }
 }
 
-/** „Heute im Stundenplan“ wie die Stundenplan-Karte im Web-Raster. */
+/** „Heute im Stundenplan“ wie die Stundenplan-Karte im Web-Raster: Termine, Aufgaben mit Uhrzeit und Erinnerungen. */
 @Composable
 private fun PlanCard(
-    overview: TodayOverview,
+    items: List<PositionedEvent>,
     editMode: Boolean,
     onOpenEvent: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
 ) {
     DashboardPanel {
         Text(
@@ -508,19 +520,112 @@ private fun PlanCard(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        if (overview.events.isEmpty()) {
+        if (items.isEmpty()) {
             Text(
                 text = stringResource(R.string.dash_plan_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            overview.events.forEach { event ->
-                TodayEventRow(
-                    event = event,
-                    onClick = { onOpenEvent(event.id) },
-                    enabled = !editMode,
+            items.forEach { item ->
+                TodayPlanRow(
+                    item = item,
+                    editMode = editMode,
+                    onOpenEvent = onOpenEvent,
+                    onOpenTodo = onOpenTodo,
                 )
+            }
+        }
+    }
+}
+
+/** Zeile im Dashboard-Stundenplan: Termin, Aufgabe mit Uhrzeit oder Erinnerung wie die Blöcke im Web-Raster. */
+@Composable
+private fun TodayPlanRow(
+    item: PositionedEvent,
+    editMode: Boolean,
+    onOpenEvent: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
+) {
+    val isEvent = item.kind == WeekLogic.KIND_EVENT
+    val isReminder = item.kind == WeekLogic.KIND_ERINNERUNG
+    val accent = if (isReminder) MaterialTheme.colorScheme.primary else Color(item.colorArgb)
+    val clickable = !editMode && !isReminder && item.id.isNotEmpty()
+    val kindLabel = when (item.kind) {
+        WeekLogic.KIND_EVENT -> if (item.cancelled) {
+            stringResource(R.string.today_event_cancelled)
+        } else {
+            stringResource(R.string.plan_kind_event)
+        }
+        WeekLogic.KIND_ERINNERUNG -> stringResource(R.string.plan_kind_erinnerung)
+        WeekLogic.KIND_ABGABE -> stringResource(R.string.plan_kind_abgabe)
+        WeekLogic.KIND_KLAUSUR -> stringResource(R.string.plan_kind_klausur)
+        else -> if (item.done) stringResource(R.string.plan_kind_done) else stringResource(R.string.plan_kind_todo)
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (item.cancelled || item.done) 0.78f else 1f)
+            .then(
+                if (clickable) {
+                    Modifier.clickable {
+                        if (isEvent) onOpenEvent(item.id) else onOpenTodo(item.id)
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .fillMaxHeight()
+                    .background(accent),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = AppSpacing.rowHorizontal, vertical = AppSpacing.rowVertical),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = item.timeLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = kindLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = item.title.trim().ifEmpty { stringResource(R.string.plan_kind_erinnerung) },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (item.cancelled || item.done) TextDecoration.LineThrough else null,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val room = item.room
+                if (isEvent && !room.isNullOrEmpty()) {
+                    Text(
+                        text = room,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

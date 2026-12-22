@@ -50,6 +50,25 @@ object UserDataEdits {
     }
 
     /**
+     * Verschiebt oder kopiert einen Termin per Ziehen im Stundenplan wie `evdrop` der Web-App.
+     * `move` ändert nur diesen Termin, `series` auch alle späteren Termine der Reihe, `copy` legt
+     * eine Kopie mit neuer `id` und gleicher Dauer an.
+     */
+    fun applyEventDrop(
+        data: UserData,
+        eventId: String,
+        dateIso: String,
+        startMin: Int,
+        mode: DropMode,
+        nowMillis: Long,
+        newId: String = "evt-${UUID.randomUUID()}",
+    ): UserData {
+        val events = EventDropLogic.apply(data.events, eventId, dateIso, startMin, mode, newId)
+        if (events === data.events) return data
+        return data.copy(events = events, updatedAt = nowMillis)
+    }
+
+    /**
      * Trägt einen Ausfall-Zeitraum ein wie die Web-App (`cancelrange`) oder nimmt ihn zurück.
      * Alle Termine derselben Vorlesung (`name`) mit Datum zwischen `von` und `bis` (einschließlich)
      * bekommen `cancelled = true` bzw. bei „Findet wieder statt“ `cancelled = false`. Die Termine

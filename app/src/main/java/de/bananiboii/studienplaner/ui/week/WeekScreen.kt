@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +54,8 @@ import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.components.RefreshIconButton
+import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.launch
@@ -81,7 +82,6 @@ fun WeekScreen(
         WeekLogic.weekInfo(todayMillis, weekOffset, timeZone)
     }
     val range = remember(data.events) { WeekLogic.gridRange(data.events) }
-    val refreshLabel = stringResource(R.string.week_refresh)
     val prevLabel = stringResource(R.string.week_prev)
     val nextLabel = stringResource(R.string.week_next)
 
@@ -109,45 +109,14 @@ fun WeekScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(
-                onClick = onRefresh,
-                enabled = !isRefreshing,
-                modifier = Modifier.semantics { contentDescription = refreshLabel },
-            ) {
-                if (isRefreshing) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                } else {
-                    AppIconView(AppIcon.REFRESH)
-                }
-            }
+            RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
         }
 
-        if (staleMessage != null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 14.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = staleMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 8.dp),
-                    )
-                    TextButton(onClick = onRefresh, enabled = !isRefreshing) {
-                        Text(stringResource(R.string.action_retry))
-                    }
-                }
-            }
-        }
+        StaleDataBanner(
+            staleMessage = staleMessage,
+            isRefreshing = isRefreshing,
+            onRetry = onRefresh,
+        )
 
         Row(
             modifier = Modifier

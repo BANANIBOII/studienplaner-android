@@ -47,7 +47,10 @@ import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
+import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
+import de.bananiboii.studienplaner.ui.modules.ModulesScreen
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
+import de.bananiboii.studienplaner.ui.today.TodayScreen
 import de.bananiboii.studienplaner.ui.week.WeekScreen
 
 private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon) {
@@ -65,6 +68,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var selectedTabName by rememberSaveable { mutableStateOf(AppTab.WEEK.name) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
     var showLoginSettings by rememberSaveable { mutableStateOf(false) }
+    var selectedModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val uiState by appViewModel.uiState.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
@@ -131,6 +135,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     selected = selectedTab == tab && !(tab == AppTab.SETTINGS && showAccount),
                                     onClick = {
                                         showAccount = false
+                                        selectedModuleName = null
                                         selectedTabName = tab.name
                                     },
                                     icon = { AppIconView(tab.icon) },
@@ -160,6 +165,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onBack = { showAccount = false },
                                     onSignOut = {
                                         showAccount = false
+                                        selectedModuleName = null
                                         appViewModel.signOut()
                                     },
                                     modifier = Modifier.fillMaxSize(),
@@ -170,7 +176,10 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onThemeModeChange = onThemeModeChange,
                                     session = session,
                                     onOpenAccount = { showAccount = true },
-                                    onSignOut = { appViewModel.signOut() },
+                                    onSignOut = {
+                                        selectedModuleName = null
+                                        appViewModel.signOut()
+                                    },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -178,6 +187,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                             else -> DataContent(
                                 tab = selectedTab,
                                 data = state.data,
+                                selectedModule = selectedModuleName,
+                                onOpenModule = { selectedModuleName = it },
+                                onBackFromModule = { selectedModuleName = null },
                                 onRetry = appViewModel::refreshData,
                             )
                         }
@@ -192,42 +204,62 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
 private fun DataContent(
     tab: AppTab,
     data: DataUiState,
+    selectedModule: String?,
+    onOpenModule: (String) -> Unit,
+    onBackFromModule: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val doc = data.doc
     val error = data.error
     when {
-        doc != null -> when (tab) {
-            AppTab.WEEK -> {
-                val staleMessage = error?.let { failure ->
-                    if (failure == AuthFailure.NO_NETWORK) {
-                        stringResource(R.string.week_offline_cached)
-                    } else {
-                        stringResource(failure.messageRes())
-                    }
+        doc != null -> {
+            val staleMessage = error?.let { failure ->
+                if (failure == AuthFailure.NO_NETWORK) {
+                    stringResource(R.string.week_offline_cached)
+                } else {
+                    stringResource(failure.messageRes())
                 }
-                WeekScreen(
+            }
+            when (tab) {
+                AppTab.WEEK -> WeekScreen(
                     data = doc,
                     isRefreshing = data.isLoading,
                     staleMessage = staleMessage,
                     onRefresh = onRetry,
                     modifier = Modifier.fillMaxSize(),
                 )
+
+                AppTab.TODAY -> TodayScreen(
+                    data = doc,
+                    isRefreshing = data.isLoading,
+                    staleMessage = staleMessage,
+                    onRefresh = onRetry,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                AppTab.MODULES -> if (selectedModule != null) {
+                    ModuleDetailScreen(
+                        moduleName = selectedModule,
+                        data = doc,
+                        isRefreshing = data.isLoading,
+                        staleMessage = staleMessage,
+                        onRefresh = onRetry,
+                        onBack = onBackFromModule,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    ModulesScreen(
+                        data = doc,
+                        isRefreshing = data.isLoading,
+                        staleMessage = staleMessage,
+                        onRefresh = onRetry,
+                        onOpenModule = onOpenModule,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                AppTab.SETTINGS -> Unit
             }
-
-            AppTab.TODAY -> PlaceholderScreen(
-                title = stringResource(R.string.placeholder_today_title),
-                text = stringResource(R.string.placeholder_today_text),
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            AppTab.MODULES -> PlaceholderScreen(
-                title = stringResource(R.string.placeholder_modules_title),
-                text = stringResource(R.string.placeholder_modules_text),
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            AppTab.SETTINGS -> Unit
         }
 
         error != null -> DataErrorScreen(failure = error, onRetry = onRetry)

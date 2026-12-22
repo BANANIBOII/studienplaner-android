@@ -36,7 +36,7 @@
 - [x] `versionCode` auf 5 erhöht
 - [ ] Gerätetest mit eigenem Konto: nacheinander laden, lokal ändern, hochladen, wieder laden; danach in der Web-App prüfen, ob das Test-To-Do „Android-Test“ sichtbar ist
 
-## Schritt 5 – Oberfläche und Wochenansicht (aktuell)
+## Schritt 5 – Oberfläche und Wochenansicht (erledigt)
 - [x] Untere Leiste mit vier Reitern: Heute, Woche, Module, Einstellungen; Material You mit Systemfarben, hell und dunkel, deutsche Beschriftungen
 - [x] Test-Knöpfe von der Platzhalterseite entfernt; Konto über Einstellungen erreichbar (E-Mail, Datenstand, Abmelden)
 - [x] Wochenansicht: Wochenraster mit Fachname, Uhrzeit, Raum und Modulfarbe aus `events` und `modules`; leere Wochen sauber angezeigt
@@ -47,6 +47,16 @@
 - [x] `versionCode` auf 6 erhöht (CI)
 - [ ] Gerätetest: Reiter, Wischen und Pfeile, Heute-Hervorhebung, leere Woche, Aktualisieren, Flugmodus mit und ohne Zwischenspeicher, Konto über Einstellungen, keine Test-Knöpfe
 
+## Schritt 6 – Heute und Module (aktuell)
+- [x] „Heute“: Datum, Termine des Tages in zeitlicher Reihenfolge mit Uhrzeit, Fach, Raum und Farbe; nächster Termin oben hervorgehoben; freundlicher Hinweis bei leerem Tag
+- [x] Fällige offene Aufgaben der nächsten 14 Tage aus `todos`, getrennt nach To-Do, Abgabe und Klausur
+- [x] „Module“: Liste aller Module mit Farbe, Note, ECTS und Zahl der Themen; archivierte Module am Ende über „Archiv anzeigen“
+- [x] Modul-Detailseite mit Notizen, Themen, Wissenslücken und Links, nur lesend
+- [x] Kein Bearbeiten, Anlegen oder Löschen; Ladezustand, Offline-Hinweis und „Erneut versuchen“ wie in der Wochenansicht
+- [x] Unit-Tests für Heute- und Modullogik (`TodayLogicTest`, `ModuleLogicTest`)
+- [x] `versionCode` auf 7 erhöht (CI)
+- [ ] Gerätetest: Heute mit Terminen/Aufgaben und leerem Tag, Archiv-Schalter, Moduldetails (Notizen, Themen, Wissenslücken, Links), Flugmodus mit/ohne Zwischenspeicher, keine Bearbeiten-Knöpfe
+
 ## Später
-- Weitere Bildschirme (Heute, Module), Bearbeiten von Terminen, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
+- Weitere Bildschirme (z. B. Karten), Bearbeiten von Terminen und Modulen, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
 - Update-Prüfung in der App

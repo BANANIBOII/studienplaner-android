@@ -16,6 +16,8 @@ Schritt 4: Daten lesen, zusammenführen, schreiben. Die App liest `user_data` in
 
 Schritt 5: Oberfläche mit unterer Leiste (Heute, Woche, Module, Einstellungen) und der Wochenansicht. Die Wochenansicht zeigt die Termine aus `events` als Wochenraster mit Fachname, Uhrzeit, Raum und Modulfarbe, wechselt die Woche per Pfeil und Wischen und hebt den heutigen Tag hervor. Kopfzeile mit Wochendatum und Aktualisieren-Knopf; ohne Verbindung wird der Zwischenspeicher angezeigt, ohne Zwischenspeicher erscheint „Erneut versuchen“. Nur Lesen, keine Bearbeitung.
 
+Schritt 6: Die Reiter „Heute“ und „Module“ (nur lesend). „Heute“ zeigt Datum, die Termine des Tages in zeitlicher Reihenfolge mit Uhrzeit, Fach, Raum und Farbe, den nächsten Termin hervorgehoben, sowie fällige offene Aufgaben der nächsten Tage getrennt nach To-Do, Abgabe und Klausur. „Module“ listet alle Module mit Farbe, Note, ECTS und Zahl der Themen; archivierte Module erscheinen über „Archiv anzeigen“ am Ende. Tippen öffnet die Detailseite mit Notizen, Themen, Wissenslücken und Links. Kein Bearbeiten, Anlegen oder Löschen.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -43,10 +45,18 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/StudienplanerApp.kt` – untere Leiste mit vier Reitern (Heute, Woche, Module, Einstellungen), Material You mit Systemfarben (ab Android 12), hell und dunkel; Konto über Einstellungen erreichbar
 - `ui/week/WeekLogic.kt` – reine Rechenlogik: Kalenderwoche (ISO), Datumsbereich, Rasterzeitraum, Spaltenlayout bei Überschneidungen, Modulfarben mit Standard `#64748b`
 - `ui/week/WeekScreen.kt` – Wochenraster mit Wochenwechsel per Pfeil und Wischen, Heute-Hervorhebung, Kopfzeile mit Wochendatum und Aktualisieren-Knopf, Hinweis bei veraltetem Zwischenspeicher
-- `ui/PlaceholderScreen.kt` – Platzhalter für Heute und Module
 - `ui/SettingsScreen.kt`, `ui/AccountScreen.kt` – Theme-Auswahl, Konto (E-Mail, Datenstand auf dem Gerät, Abmelden)
 - `ui/components/AppIcons.kt` – eigene Symbole für die Reiter und Pfeile
 - Tests: `app/src/test/.../ui/week/WeekLogicTest.kt`
+
+## Oberfläche (Schritt 6)
+
+- `ui/today/TodayLogic.kt` – reine Rechenlogik: Termine des Tages, nächster Termin, fällige offene Aufgaben der nächsten 14 Tage nach To-Do, Abgabe und Klausur
+- `ui/today/TodayScreen.kt` – „Heute“ mit Datum, hervorgehobenem nächsten Termin, Terminliste und Aufgabenlisten; freundlicher Hinweis bei leerem Tag
+- `ui/modules/ModuleLogic.kt` – Modulliste (aktiv, archiviert am Ende), deutsche Zahlenformatierung, Details mit Themen, Notizen, Wissenslücken und Links
+- `ui/modules/ModulesScreen.kt`, `ui/modules/ModuleDetailScreen.kt` – Modulliste mit Schalter „Archiv anzeigen“ und schreibgeschützte Detailseite
+- `ui/components/ScreenParts.kt` – gemeinsamer Aktualisieren-Knopf, Offline-Hinweis mit „Erneut versuchen“, Abschnittstitel und Hinweiskarte
+- Tests: `app/src/test/.../ui/today/TodayLogicTest.kt`, `app/src/test/.../ui/modules/ModuleLogicTest.kt`
 
 ## Signierung und Veröffentlichung
 

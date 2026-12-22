@@ -43,7 +43,7 @@ jobs:
           gh release view v1.0.0 --repo BANANIBOII/studienplaner-android --json assets --jq '.assets[] | select(.name=="studienplaner-1.0.0.apk") | {name,size,updatedAt}'
           ls -l /tmp/studienplaner-1.0.0.apk
           sha256sum /tmp/studienplaner-1.0.0.apk
-          rm -rf "$UPD" .github/workflows/release-asset-tmp37.yml
+          rm -rf "$UPD"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A

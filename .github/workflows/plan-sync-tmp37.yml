@@ -24,7 +24,8 @@ jobs:
           xz -dc /tmp/bundle.xz > /tmp/mod37.patch
           patch -p1 --batch --forward < /tmp/mod37.patch
           sha256sum -c .sync/files.sha256
-          rm -rf .sync .github/workflows/plan-sync-tmp37.yml
+          git checkout -- .github/workflows/build-apk.yml
+          rm -rf .sync
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A

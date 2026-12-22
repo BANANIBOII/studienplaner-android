@@ -3,6 +3,8 @@ package de.bananiboii.studienplaner.data
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -112,5 +114,148 @@ class UserDataEditsTest {
         assertEquals(now + 1000, added.updatedAt)
         assertEquals(listOf("e1", "e2", "evt-neu"), added.events.map { it.id })
         assertEquals(created, added.events[2])
+    }
+
+    @Test
+    fun upsertTodoAddsNewTodoAndEditsExistingWithoutLosingFields() {
+        val now = utcMillis(2026, 12, 22, 12, 0)
+        val existing = todo("t1", done = true).copy(
+            doneAt = "2026-12-22T09:00:00.000Z",
+            priority = "hoch",
+            endDate = "2026-12-23",
+            subs = listOf(Subtask(id = "s1", title = "Teil 1")),
+            extras = JsonObject(mapOf("extraTodo" to JsonPrimitive("bleibt"))),
+        )
+        val data = UserData(todos = listOf(existing, todo("t2")), updatedAt = 100L)
+        val edited = existing.copy(title = "Blatt neu", type = "abgabe", date = "2026-12-24", module = "Physik")
+
+        val updated = UserDataEdits.upsertTodo(data, edited, now)
+
+        assertEquals(now, updated.updatedAt)
+        assertEquals(listOf("t1", "t2"), updated.todos.map { it.id })
+        val first = updated.todos[0]
+        assertEquals("Blatt neu", first.title)
+        assertEquals("abgabe", first.type)
+        assertEquals("2026-12-24", first.date)
+        assertEquals("Physik", first.module)
+        assertTrue(first.done)
+        assertEquals("2026-12-22T09:00:00.000Z", first.doneAt)
+        assertEquals("hoch", first.priority)
+        assertEquals(listOf("s1"), first.subs?.map { it.id })
+        assertEquals("bleibt", (first.extras["extraTodo"] as JsonPrimitive).content)
+
+        val created = Todo(
+            id = "todo-neu",
+            title = "Neu",
+            type = "klausur",
+            date = "2026-12-25",
+            module = null,
+            done = false,
+        )
+        val added = UserDataEdits.upsertTodo(updated, created, now + 1000)
+
+        assertEquals(now + 1000, added.updatedAt)
+        assertEquals(listOf("t1", "t2", "todo-neu"), added.todos.map { it.id })
+        assertEquals(created, added.todos[2])
+    }
+
+    @Test
+    fun deleteEventMovesToTrashAndRestoreBringsItBack() {
+        val now = utcMillis(2026, 12, 22, 13, 0)
+        val event = Event(
+            id = "e1",
+            name = "Mathe",
+            date = "2026-12-22",
+            start = 480,
+            end = 540,
+            room = "A1",
+            desc = "Kurz",
+            topicId = "top1",
+            cancelled = true,
+        )
+        val data = UserData(events = listOf(event), todos = listOf(todo("t1")), updatedAt = 100L)
+
+        val deleted = UserDataEdits.deleteEvent(data, "e1", now)
+
+        assertEquals(now, deleted.updatedAt)
+        assertTrue(deleted.events.isEmpty())
+        assertEquals(listOf("t1"), deleted.todos.map { it.id })
+        val item = deleted.trash.single()
+        assertEquals("event", item.type)
+        assertEquals(now, item.deletedAt)
+        assertNull(item.extra)
+        assertTrue(item.data is JsonObject)
+
+        val stored = UserDataJson.parse(UserDataJson.toJson(deleted))
+        val trashId = stored.trash.single().id
+        val restored = UserDataEdits.restoreTrash(stored, trashId, now + 1000)
+
+        assertEquals(now + 1000, restored.updatedAt)
+        assertTrue(restored.trash.isEmpty())
+        assertEquals(listOf("e1"), restored.events.map { it.id })
+        val back = restored.events.single()
+        assertEquals("Mathe", back.name)
+        assertEquals("2026-12-22", back.date)
+        assertEquals(480, back.start)
+        assertEquals(540, back.end)
+        assertEquals("A1", back.room)
+        assertEquals("Kurz", back.desc)
+        assertEquals("top1", back.topicId)
+        assertEquals(true, back.cancelled)
+    }
+
+    @Test
+    fun deleteTodoMovesToTrashRestoresAndCanBeDeletedForever() {
+        val now = utcMillis(2026, 12, 22, 14, 0)
+        val data = UserData(todos = listOf(todo("t1"), todo("t2")), updatedAt = 100L)
+
+        val deleted = UserDataEdits.deleteTodo(data, "t1", now)
+
+        assertEquals(now, deleted.updatedAt)
+        assertEquals(listOf("t2"), deleted.todos.map { it.id })
+        val item = deleted.trash.single()
+        assertEquals("todo", item.type)
+        assertEquals(now, item.deletedAt)
+        assertNull(item.extra)
+
+        val stored = UserDataJson.parse(UserDataJson.toJson(deleted))
+        val trashId = stored.trash.single().id
+        val restored = UserDataEdits.restoreTrash(stored, trashId, now + 1000)
+
+        assertEquals(now + 1000, restored.updatedAt)
+        assertTrue(restored.trash.isEmpty())
+        assertEquals(listOf("t2", "t1"), restored.todos.map { it.id })
+        val back = restored.todos.first { it.id == "t1" }
+        assertEquals("Blatt t1", back.title)
+        assertEquals("todo", back.type)
+        assertEquals("2026-12-22", back.date)
+        assertFalse(back.done)
+
+        val deletedAgain = UserDataEdits.deleteTodo(restored, "t1", now + 2000)
+        val secondTrashId = deletedAgain.trash.single().id
+        val permanent = UserDataEdits.deleteTrashItem(deletedAgain, secondTrashId, now + 3000)
+
+        assertEquals(now + 3000, permanent.updatedAt)
+        assertTrue(permanent.trash.isEmpty())
+        assertEquals(listOf("t2"), permanent.todos.map { it.id })
+    }
+
+    @Test
+    fun restoreTrashIgnoresUnsupportedTypesAndPermanentDeleteRemovesThem() {
+        val now = utcMillis(2026, 12, 22, 15, 0)
+        val item = TrashItem(
+            id = "tr-card",
+            type = "card",
+            data = JsonObject(mapOf("id" to JsonPrimitive("c1"), "title" to JsonPrimitive("Moodle"))),
+            deletedAt = now,
+        )
+        val data = UserData(trash = listOf(item), updatedAt = 100L)
+
+        assertSame(data, UserDataEdits.restoreTrash(data, "tr-card", now + 1000))
+
+        val removed = UserDataEdits.deleteTrashItem(data, "tr-card", now + 2000)
+        assertTrue(removed.trash.isEmpty())
+        assertEquals(now + 2000, removed.updatedAt)
+        assertEquals(emptyList<Event>(), removed.events)
     }
 }

@@ -47,6 +47,7 @@ import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
+import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
@@ -55,6 +56,8 @@ import de.bananiboii.studienplaner.ui.modules.ModuleDetailScreen
 import de.bananiboii.studienplaner.ui.modules.ModulesScreen
 import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
 import de.bananiboii.studienplaner.ui.today.TodayScreen
+import de.bananiboii.studienplaner.ui.todos.TodoEditScreen
+import de.bananiboii.studienplaner.ui.trash.TrashScreen
 import de.bananiboii.studienplaner.ui.week.WeekScreen
 
 private enum class AppTab(@StringRes val labelRes: Int, val icon: AppIcon) {
@@ -75,6 +78,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var selectedModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     var eventEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var todoEditorOpen by rememberSaveable { mutableStateOf(false) }
+    var editingTodoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTrash by rememberSaveable { mutableStateOf(false) }
     val uiState by appViewModel.uiState.collectAsState()
     val selectedTab = AppTab.valueOf(selectedTabName)
 
@@ -138,12 +144,15 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                             AppTab.entries.forEach { tab ->
                                 NavigationBarItem(
-                                    selected = selectedTab == tab && !(tab == AppTab.SETTINGS && showAccount),
+                                    selected = selectedTab == tab && !(tab == AppTab.SETTINGS && (showAccount || showTrash)),
                                     onClick = {
                                         showAccount = false
+                                        showTrash = false
                                         selectedModuleName = null
                                         eventEditorOpen = false
                                         editingEventId = null
+                                        todoEditorOpen = false
+                                        editingTodoId = null
                                         selectedTabName = tab.name
                                     },
                                     icon = { AppIconView(tab.icon) },
@@ -160,76 +169,163 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         }
                     },
                 ) { innerPadding ->
-                    Box(
+                    val pendingFailed = state.data.doc != null && state.data.pendingUpload && state.data.uploadFailed
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding),
                     ) {
-                        when (selectedTab) {
-                            AppTab.SETTINGS -> if (showAccount) {
-                                AccountScreen(
-                                    session = session,
-                                    dataState = state.data,
-                                    onBack = { showAccount = false },
-                                    onSignOut = {
-                                        showAccount = false
-                                        selectedModuleName = null
+                        if (pendingFailed) {
+                            PendingUploadBanner(
+                                isRetrying = state.data.isLoading,
+                                onRetry = appViewModel::retryUpload,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        ) {
+                            when (selectedTab) {
+                                AppTab.SETTINGS -> when {
+                                    showTrash -> {
+                                        val doc = state.data.doc
+                                        if (doc != null) {
+                                            TrashScreen(
+                                                data = doc,
+                                                isRefreshing = state.data.isLoading,
+                                                staleMessage = staleMessageFor(state.data),
+                                                onRefresh = appViewModel::refreshData,
+                                                onRestore = appViewModel::restoreTrash,
+                                                onDeleteForever = appViewModel::deleteTrashPermanently,
+                                                onBack = { showTrash = false },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            val failure = state.data.error
+                                            if (failure != null) {
+                                                DataErrorScreen(failure = failure, onRetry = appViewModel::refreshData)
+                                            } else {
+                                                DataLoadingScreen()
+                                            }
+                                        }
+                                    }
+                                    showAccount -> AccountScreen(
+                                        session = session,
+                                        dataState = state.data,
+                                        onBack = { showAccount = false },
+                                        onSignOut = {
+                                            showAccount = false
+                                            showTrash = false
+                                            selectedModuleName = null
+                                            eventEditorOpen = false
+                                            editingEventId = null
+                                            todoEditorOpen = false
+                                            editingTodoId = null
+                                            appViewModel.signOut()
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    else -> SettingsScreen(
+                                        themeMode = themeMode,
+                                        onThemeModeChange = onThemeModeChange,
+                                        session = session,
+                                        onOpenAccount = {
+                                            showTrash = false
+                                            showAccount = true
+                                        },
+                                        onOpenTrash = {
+                                            showAccount = false
+                                            showTrash = true
+                                        },
+                                        onSignOut = {
+                                            showAccount = false
+                                            showTrash = false
+                                            selectedModuleName = null
+                                            eventEditorOpen = false
+                                            editingEventId = null
+                                            todoEditorOpen = false
+                                            editingTodoId = null
+                                            appViewModel.signOut()
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+
+                                else -> DataContent(
+                                    tab = selectedTab,
+                                    data = state.data,
+                                    selectedModule = selectedModuleName,
+                                    onOpenModule = { selectedModuleName = it },
+                                    onBackFromModule = { selectedModuleName = null },
+                                    onRetry = appViewModel::refreshData,
+                                    onToggleTodo = appViewModel::toggleTodoDone,
+                                    onOpenTodo = { todoId ->
+                                        editingTodoId = todoId
+                                        todoEditorOpen = true
+                                    },
+                                    onNewTodo = {
+                                        editingTodoId = null
+                                        todoEditorOpen = true
+                                    },
+                                    onSaveEvent = { event ->
+                                        appViewModel.saveEvent(event)
                                         eventEditorOpen = false
                                         editingEventId = null
-                                        appViewModel.signOut()
                                     },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                SettingsScreen(
-                                    themeMode = themeMode,
-                                    onThemeModeChange = onThemeModeChange,
-                                    session = session,
-                                    onOpenAccount = { showAccount = true },
-                                    onSignOut = {
-                                        selectedModuleName = null
+                                    onDeleteEvent = { eventId ->
+                                        appViewModel.deleteEvent(eventId)
                                         eventEditorOpen = false
                                         editingEventId = null
-                                        appViewModel.signOut()
                                     },
-                                    modifier = Modifier.fillMaxSize(),
+                                    onSaveTodo = { todo ->
+                                        appViewModel.saveTodo(todo)
+                                        todoEditorOpen = false
+                                        editingTodoId = null
+                                    },
+                                    onDeleteTodo = { todoId ->
+                                        appViewModel.deleteTodo(todoId)
+                                        todoEditorOpen = false
+                                        editingTodoId = null
+                                    },
+                                    eventEditorOpen = eventEditorOpen,
+                                    editingEventId = editingEventId,
+                                    onOpenNewEvent = {
+                                        editingEventId = null
+                                        eventEditorOpen = true
+                                    },
+                                    onOpenEvent = { eventId ->
+                                        editingEventId = eventId
+                                        eventEditorOpen = true
+                                    },
+                                    onCloseEventEditor = {
+                                        eventEditorOpen = false
+                                        editingEventId = null
+                                    },
+                                    todoEditorOpen = todoEditorOpen,
+                                    editingTodoId = editingTodoId,
+                                    onCloseTodoEditor = {
+                                        todoEditorOpen = false
+                                        editingTodoId = null
+                                    },
                                 )
                             }
-
-                            else -> DataContent(
-                                tab = selectedTab,
-                                data = state.data,
-                                selectedModule = selectedModuleName,
-                                onOpenModule = { selectedModuleName = it },
-                                onBackFromModule = { selectedModuleName = null },
-                                onRetry = appViewModel::refreshData,
-                                onRetryUpload = appViewModel::retryUpload,
-                                onToggleTodo = appViewModel::toggleTodoDone,
-                                onSaveEvent = { event ->
-                                    appViewModel.saveEvent(event)
-                                    eventEditorOpen = false
-                                    editingEventId = null
-                                },
-                                eventEditorOpen = eventEditorOpen,
-                                editingEventId = editingEventId,
-                                onOpenNewEvent = {
-                                    editingEventId = null
-                                    eventEditorOpen = true
-                                },
-                                onOpenEvent = { eventId ->
-                                    editingEventId = eventId
-                                    eventEditorOpen = true
-                                },
-                                onCloseEventEditor = {
-                                    eventEditorOpen = false
-                                    editingEventId = null
-                                },
-                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun staleMessageFor(data: DataUiState): String? {
+    if (data.pendingUpload && data.uploadFailed) return null
+    val failure = data.error ?: return null
+    return if (failure == AuthFailure.NO_NETWORK) {
+        stringResource(R.string.week_offline_cached)
+    } else {
+        stringResource(failure.messageRes())
     }
 }
 
@@ -241,102 +337,100 @@ private fun DataContent(
     onOpenModule: (String) -> Unit,
     onBackFromModule: () -> Unit,
     onRetry: () -> Unit,
-    onRetryUpload: () -> Unit,
     onToggleTodo: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
+    onNewTodo: () -> Unit,
     onSaveEvent: (Event) -> Unit,
+    onDeleteEvent: (String) -> Unit,
+    onSaveTodo: (Todo) -> Unit,
+    onDeleteTodo: (String) -> Unit,
     eventEditorOpen: Boolean,
     editingEventId: String?,
     onOpenNewEvent: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onCloseEventEditor: () -> Unit,
+    todoEditorOpen: Boolean,
+    editingTodoId: String?,
+    onCloseTodoEditor: () -> Unit,
 ) {
     val doc = data.doc
     val error = data.error
     when {
         doc != null -> {
-            val pendingFailed = data.pendingUpload && data.uploadFailed
-            val staleMessage = if (pendingFailed) {
-                null
+            val staleMessage = staleMessageFor(data)
+            if (eventEditorOpen) {
+                val editingEvent = editingEventId?.let { id ->
+                    doc.events.firstOrNull { it.id == id }
+                }
+                EventEditScreen(
+                    existing = editingEvent,
+                    isNew = editingEventId == null,
+                    modules = doc.modules,
+                    onSave = onSaveEvent,
+                    onDelete = onDeleteEvent,
+                    onBack = onCloseEventEditor,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (todoEditorOpen) {
+                val editingTodo = editingTodoId?.let { id ->
+                    doc.todos.firstOrNull { it.id == id }
+                }
+                TodoEditScreen(
+                    existing = editingTodo,
+                    isNew = editingTodoId == null,
+                    modules = doc.modules,
+                    onSave = onSaveTodo,
+                    onDelete = onDeleteTodo,
+                    onBack = onCloseTodoEditor,
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
-                error?.let { failure ->
-                    if (failure == AuthFailure.NO_NETWORK) {
-                        stringResource(R.string.week_offline_cached)
-                    } else {
-                        stringResource(failure.messageRes())
-                    }
-                }
-            }
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (pendingFailed) {
-                    PendingUploadBanner(
-                        isRetrying = data.isLoading,
-                        onRetry = onRetryUpload,
+                when (tab) {
+                    AppTab.WEEK -> WeekScreen(
+                        data = doc,
+                        isRefreshing = data.isLoading,
+                        staleMessage = staleMessage,
+                        onRefresh = onRetry,
+                        onOpenEvent = onOpenEvent,
+                        onNewEvent = onOpenNewEvent,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                ) {
-                    if (eventEditorOpen) {
-                        val editingEvent = editingEventId?.let { id ->
-                            doc.events.firstOrNull { it.id == id }
-                        }
-                        EventEditScreen(
-                            existing = editingEvent,
-                            isNew = editingEventId == null,
-                            modules = doc.modules,
-                            onSave = onSaveEvent,
-                            onBack = onCloseEventEditor,
+
+                    AppTab.TODAY -> TodayScreen(
+                        data = doc,
+                        isRefreshing = data.isLoading,
+                        staleMessage = staleMessage,
+                        onRefresh = onRetry,
+                        onToggleTodo = onToggleTodo,
+                        onOpenTodo = onOpenTodo,
+                        onNewTodo = onNewTodo,
+                        onOpenEvent = onOpenEvent,
+                        onNewEvent = onOpenNewEvent,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    AppTab.MODULES -> if (selectedModule != null) {
+                        ModuleDetailScreen(
+                            moduleName = selectedModule,
+                            data = doc,
+                            isRefreshing = data.isLoading,
+                            staleMessage = staleMessage,
+                            onRefresh = onRetry,
+                            onBack = onBackFromModule,
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        when (tab) {
-                            AppTab.WEEK -> WeekScreen(
-                                data = doc,
-                                isRefreshing = data.isLoading,
-                                staleMessage = staleMessage,
-                                onRefresh = onRetry,
-                                onOpenEvent = onOpenEvent,
-                                onNewEvent = onOpenNewEvent,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                            AppTab.TODAY -> TodayScreen(
-                                data = doc,
-                                isRefreshing = data.isLoading,
-                                staleMessage = staleMessage,
-                                onRefresh = onRetry,
-                                onToggleTodo = onToggleTodo,
-                                onOpenEvent = onOpenEvent,
-                                onNewEvent = onOpenNewEvent,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-
-                            AppTab.MODULES -> if (selectedModule != null) {
-                                ModuleDetailScreen(
-                                    moduleName = selectedModule,
-                                    data = doc,
-                                    isRefreshing = data.isLoading,
-                                    staleMessage = staleMessage,
-                                    onRefresh = onRetry,
-                                    onBack = onBackFromModule,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                ModulesScreen(
-                                    data = doc,
-                                    isRefreshing = data.isLoading,
-                                    staleMessage = staleMessage,
-                                    onRefresh = onRetry,
-                                    onOpenModule = onOpenModule,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-
-                            AppTab.SETTINGS -> Unit
-                        }
+                        ModulesScreen(
+                            data = doc,
+                            isRefreshing = data.isLoading,
+                            staleMessage = staleMessage,
+                            onRefresh = onRetry,
+                            onOpenModule = onOpenModule,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
+
+                    AppTab.SETTINGS -> Unit
                 }
             }
         }

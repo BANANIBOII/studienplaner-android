@@ -13,6 +13,7 @@ import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
 import de.bananiboii.studienplaner.data.SupabaseAuthApi
 import de.bananiboii.studienplaner.data.SupabaseConfig
 import de.bananiboii.studienplaner.data.SupabaseUserDataApi
+import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
@@ -164,6 +165,71 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch {
             val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
                 UserDataEdits.upsertEvent(doc, event, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Legt eine Aufgabe an oder ändert sie; die Änderung steht sofort lokal und wird dann hochgeladen. */
+    fun saveTodo(todo: Todo) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.upsertTodo(doc, todo, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Verschiebt einen Termin in den Papierkorb; sofort lokal, dann Upload mit Merge und `updated_at`. */
+    fun deleteEvent(eventId: String) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.deleteEvent(doc, eventId, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Verschiebt eine Aufgabe in den Papierkorb; sofort lokal, dann Upload mit Merge und `updated_at`. */
+    fun deleteTodo(todoId: String) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.deleteTodo(doc, todoId, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Stellt einen Termin oder eine Aufgabe aus dem Papierkorb wieder her. */
+    fun restoreTrash(trashId: String) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.restoreTrash(doc, trashId, now)
+            } ?: return@launch
+            if (!showLocalChange(session, saved)) return@launch
+            loadData(session, force = false)
+        }
+    }
+
+    /** Entfernt einen Eintrag endgültig aus dem Papierkorb. */
+    fun deleteTrashPermanently(trashId: String) {
+        val session = _uiState.value.session ?: return
+        val current = _uiState.value.data.doc ?: return
+        viewModelScope.launch {
+            val saved = userDataRepository.saveLocalEdit(session.userId, fallbackDoc = current) { doc, now ->
+                UserDataEdits.deleteTrashItem(doc, trashId, now)
             } ?: return@launch
             if (!showLocalChange(session, saved)) return@launch
             loadData(session, force = false)

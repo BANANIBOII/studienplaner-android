@@ -20,6 +20,8 @@ Schritt 6: Die Reiter „Heute“ und „Module“ (nur lesend). „Heute“ zei
 
 Schritt 7: Bearbeiten (erster Teil). In „Heute“ lassen sich To-Dos abhaken und wieder öffnen. Termine können neu angelegt und über Antippen in „Heute“ oder im Wochenraster geändert werden (Fachtag, Von/Bis, Raum, Fach aus der Modulliste, kurze Notiz). Jede Änderung wird sofort lokal gespeichert und danach mit dem bestehenden Merge und `updated_at` hochgeladen. Scheitert der Upload, bleibt die Änderung mit dem Hinweis „Nicht hochgeladen, wird erneut versucht“ und dem Knopf „Erneut senden“ erhalten. Kein Löschen, kein Modul-Editor, keine Noten, keine Dateien.
 
+Schritt 8: Aufräumen und Aufgaben anlegen. In „Heute“ lassen sich Aufgaben neu anlegen und über Antippen ändern (Titel, Art To-Do/Abgabe/Klausur, Datum, optional Fach). Termine und Aufgaben lassen sich löschen und landen im Papierkorb (`trash`, wie in der Web-App). Der Papierkorb ist über die Einstellungen erreichbar und zeigt Löschdatum sowie „Wiederherstellen“ und „Endgültig löschen“ (mit Rückfrage). Alle Änderungen laufen über den vorhandenen Weg: sofort lokal, dann Upload mit Merge und `updated_at`; bei Fehler erscheint der Hinweis mit „Erneut senden“. Kein Modul-Editor, keine Noten, keine Einstellungen für Erinnerungen.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -65,11 +67,23 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `data/UserDataEdits.kt` – reine Dokumentänderungen: To-Do abhaken/wieder öffnen (`done`, `doneAt`), Termin anlegen/ersetzen
 - `data/UserDataRepository.kt` – `saveLocalEdit` speichert sofort lokal mit `pendingUpload`; laufende Abgleiche verwerfen ihr Ergebnis bei einer neuen lokalen Änderung und starten mit Merge und `updated_at` neu
 - `ui/events/EventEditLogic.kt` – Formularlogik: Datum (`TT.MM.JJJJ`/ISO), Uhrzeit (`HH:MM`), Fachauswahl, Prüfung und Bau des Termins
-- `ui/events/EventEditScreen.kt` – schreibgeschütztes Formular für neuen oder bestehenden Termin (Fachtag, Von/Bis, Raum, Fach, kurze Notiz)
+- `ui/events/EventEditScreen.kt` – Formular für neuen oder bestehenden Termin (Fachtag, Von/Bis, Raum, Fach, kurze Notiz); Löschen verschiebt in den Papierkorb
 - `ui/today/TodayScreen.kt` – Abhaken per Kontrollkästchen, Antippen öffnet den Termin, Plus-Knopf legt einen Termin an; erledigte Aufgaben bleiben im Zeitraum sichtbar
 - `ui/week/WeekScreen.kt` – Antippen eines Termins öffnet ihn, Plus-Knopf legt einen Termin an
 - `ui/components/ScreenParts.kt` – `PendingUploadBanner` („Nicht hochgeladen, wird erneut versucht“ + „Erneut senden“), `AddIconButton`
 - Tests: `app/src/test/.../ui/events/EventEditLogicTest.kt`, `app/src/test/.../data/UserDataEditsTest.kt`, erweiterte `UserDataRepositoryTest.kt` und `TodayLogicTest.kt`
+
+## Oberfläche (Schritt 8)
+
+- `ui/todos/TodoEditLogic.kt` – Formularlogik für Aufgaben: Titel, Art (To-Do, Abgabe, Klausur), Datum, optionales Fach; Prüfung und Bau des To-Dos
+- `ui/todos/TodoEditScreen.kt` – Formular für neue oder bestehende Aufgabe; Löschen verschiebt in den Papierkorb
+- `ui/trash/TrashLogic.kt` – Papierkorb-Anzeige: Art, Titel und Löschdatum, Sortierung nach Löschzeitpunkt
+- `ui/trash/TrashScreen.kt` – Papierkorb mit „Wiederherstellen“ und „Endgültig löschen“ inklusive Rückfrage
+- `data/UserDataEdits.kt` – zusätzlich `upsertTodo`, `deleteEvent`, `deleteTodo`, `restoreTrash`, `deleteTrashItem`; Papierkorb-Einträge mit `id`, `type`, `data`, `deletedAt` wie in der Web-App
+- `ui/SettingsScreen.kt` – „Papierkorb“ über die Einstellungen erreichbar
+- `ui/StudienplanerApp.kt` – globaler Upload-Hinweis mit „Erneut senden“ über allen Reitern, Aufgabe-Editor und Papierkorb-Route
+- `ui/today/TodayScreen.kt` – „Neue Aufgabe“, Antippen einer Aufgabe öffnet das Formular; Abhaken bleibt wie bisher
+- Tests: `app/src/test/.../ui/todos/TodoEditLogicTest.kt`, `app/src/test/.../ui/trash/TrashLogicTest.kt`, erweiterte `UserDataEditsTest.kt` und `UserDataRepositoryTest.kt`
 
 ## Signierung und Veröffentlichung
 

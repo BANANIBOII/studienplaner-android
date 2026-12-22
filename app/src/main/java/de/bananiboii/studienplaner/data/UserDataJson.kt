@@ -105,7 +105,7 @@ object UserDataJson {
 
     // ---------- Lesen ----------
 
-    private fun parseEvent(o: JsonObject): Event {
+    fun parseEvent(o: JsonObject): Event {
         val reminders = o.arr("reminders")?.mapNotNull { (it as? JsonObject)?.let(::parseReminder) }
         return Event(
             id = o.str("id") ?: "",
@@ -218,7 +218,7 @@ object UserDataJson {
         extras = o.remaining(LINK_KEYS),
     )
 
-    private fun parseTodo(o: JsonObject): Todo = Todo(
+    fun parseTodo(o: JsonObject): Todo = Todo(
         id = o.str("id") ?: "",
         title = o.str("title") ?: "",
         type = o.str("type") ?: "todo",
@@ -310,7 +310,7 @@ object UserDataJson {
 
     // ---------- Schreiben ----------
 
-    private fun eventToJson(e: Event): JsonObject {
+    fun eventToJson(e: Event): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(e.extras)
         m["id"] = JsonPrimitive(e.id)
@@ -435,7 +435,7 @@ object UserDataJson {
         return JsonObject(m)
     }
 
-    private fun todoToJson(t: Todo): JsonObject {
+    fun todoToJson(t: Todo): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(t.extras)
         m["id"] = JsonPrimitive(t.id)

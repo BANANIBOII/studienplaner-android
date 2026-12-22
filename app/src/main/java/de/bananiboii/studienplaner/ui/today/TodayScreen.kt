@@ -2,6 +2,7 @@ package de.bananiboii.studienplaner.ui.today
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +53,8 @@ fun TodayScreen(
     staleMessage: String?,
     onRefresh: () -> Unit,
     onToggleTodo: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
+    onNewTodo: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onNewEvent: () -> Unit,
     modifier: Modifier = Modifier,
@@ -120,8 +124,21 @@ fun TodayScreen(
                 HintCard(text = stringResource(R.string.today_no_tasks))
             } else {
                 overview.taskSections.filter { it.tasks.isNotEmpty() }.forEach { section ->
-                    TaskGroupSection(section = section, onToggleTodo = onToggleTodo)
+                    TaskGroupSection(
+                        section = section,
+                        onToggleTodo = onToggleTodo,
+                        onOpenTodo = onOpenTodo,
+                    )
                 }
+            }
+            OutlinedButton(
+                onClick = onNewTodo,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.todo_add))
             }
         }
     }
@@ -283,7 +300,11 @@ private fun TodayEventRow(event: TodayEvent, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TaskGroupSection(section: DueTaskSection, onToggleTodo: (String) -> Unit) {
+private fun TaskGroupSection(
+    section: DueTaskSection,
+    onToggleTodo: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
+) {
     val base = Color(section.colorArgb)
     val label = when (section.group) {
         DueGroup.TODO -> stringResource(R.string.task_group_todo)
@@ -317,13 +338,17 @@ private fun TaskGroupSection(section: DueTaskSection, onToggleTodo: (String) -> 
             )
         }
         section.tasks.forEach { task ->
-            TaskRow(task = task, onToggleTodo = onToggleTodo)
+            TaskRow(task = task, onToggleTodo = onToggleTodo, onOpenTodo = onOpenTodo)
         }
     }
 }
 
 @Composable
-private fun TaskRow(task: DueTask, onToggleTodo: (String) -> Unit) {
+private fun TaskRow(
+    task: DueTask,
+    onToggleTodo: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -343,6 +368,7 @@ private fun TaskRow(task: DueTask, onToggleTodo: (String) -> Unit) {
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .clickable { onOpenTodo(task.id) }
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

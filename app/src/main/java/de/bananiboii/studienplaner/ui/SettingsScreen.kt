@@ -37,6 +37,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onOpenTrash: () -> Unit = {},
 ) {
     if (onBack != null) {
         BackHandler(onBack = onBack)
@@ -124,6 +125,15 @@ fun SettingsScreen(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.settings_open_account))
+                }
+                OutlinedButton(
+                    onClick = onOpenTrash,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.settings_open_trash))
                 }
             }
         }

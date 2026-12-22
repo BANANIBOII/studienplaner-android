@@ -44,7 +44,7 @@ import de.bananiboii.studienplaner.ui.components.AppIconView
 
 /**
  * Formular zum Anlegen und Ändern eines Termins (nur diese Felder: Fachtag, Von/Bis, Raum,
- * Fach aus der Modulliste, kurze Notiz). Kein Löschen, kein Modul-Editor.
+ * Fach aus der Modulliste, kurze Notiz). Löschen verschiebt den Termin in den Papierkorb.
  */
 @Composable
 fun EventEditScreen(
@@ -52,6 +52,7 @@ fun EventEditScreen(
     isNew: Boolean,
     modules: Map<String, Module>,
     onSave: (Event) -> Unit,
+    onDelete: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -325,6 +326,21 @@ fun EventEditScreen(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Text(stringResource(R.string.event_save))
+                }
+            }
+
+            if (existing != null) {
+                OutlinedButton(
+                    onClick = { onDelete(existing.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }

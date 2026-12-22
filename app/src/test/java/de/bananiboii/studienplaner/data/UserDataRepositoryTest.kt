@@ -544,6 +544,59 @@ class UserDataRepositoryTest {
         assertFalse(store.load("user-1")!!.pendingUpload)
     }
 
+    @Test
+    fun deleteToTrashAndRestoreUploadAfterFailedAttempt() = runBlocking {
+        api.putRemote(remoteTodoDoc(todo("real", "Hausaufgabe")))
+        repository.sync(session)
+        now += 1000
+
+        val deleted = repository.saveLocalEdit("user-1") { doc, millis ->
+            UserDataEdits.deleteTodo(doc, "real", millis)
+        }
+        assertNotNull(deleted)
+        assertTrue(deleted!!.todos.isEmpty())
+        assertEquals("todo", deleted.trash.single().type)
+
+        api.offline = true
+        try {
+            repository.sync(session)
+            fail("Offline muss fehlschlagen")
+        } catch (e: AuthException) {
+            assertEquals(AuthFailure.NO_NETWORK, e.failure)
+        }
+        val cached = store.load("user-1")!!
+        assertTrue(cached.pendingUpload)
+        assertTrue(cached.doc.todos.isEmpty())
+        assertEquals("todo", cached.doc.trash.single().type)
+
+        api.offline = false
+        val upload = repository.sync(session)
+        assertTrue(upload.uploaded)
+        assertFalse(upload.pendingUpload)
+        assertTrue(api.remoteDoc()!!.todos.isEmpty())
+        val trashItem = api.remoteDoc()!!.trash.single()
+        assertEquals("todo", trashItem.type)
+
+        now += 1000
+        val restored = repository.saveLocalEdit("user-1") { doc, millis ->
+            UserDataEdits.restoreTrash(doc, trashItem.id, millis)
+        }
+        assertNotNull(restored)
+        assertEquals(listOf("real"), restored!!.todos.map { it.id })
+        assertTrue(restored.trash.isEmpty())
+
+        val upload2 = repository.sync(session)
+        assertTrue(upload2.uploaded)
+        assertEquals(listOf("real"), api.remoteDoc()!!.todos.map { it.id })
+        assertTrue(api.remoteDoc()!!.trash.isEmpty())
+
+        now += 1000
+        val deletedAgain = repository.saveLocalEdit("user-1") { doc, millis ->
+            UserDataEdits.deleteEvent(doc, "fehlt", millis)
+        }
+        assertNull(deletedAgain)
+    }
+
     private class InMemoryUserDataLocalStore : UserDataLocalStore {
         val map = mutableMapOf<String, LocalUserData>()
         override fun load(userId: String): LocalUserData? = map[userId]

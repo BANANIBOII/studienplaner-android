@@ -78,6 +78,34 @@
     <string name="pending_upload_message">Nicht hochgeladen, wird erneut versucht</string>
     <string name="pending_upload_retry">Erneut senden</string>
 
+    <string name="todo_add">Neue Aufgabe</string>
+    <string name="todo_new_title">Neue Aufgabe</string>
+    <string name="todo_edit_title">Aufgabe bearbeiten</string>
+    <string name="todo_title_label">Titel</string>
+    <string name="todo_title_error">Bitte einen Titel eingeben.</string>
+    <string name="todo_type_label">Art</string>
+    <string name="todo_date_label">Datum</string>
+    <string name="todo_module_label">Fach (optional)</string>
+    <string name="todo_module_choose">Kein Fach</string>
+    <string name="todo_module_error">Bitte ein Fach aus der Liste wählen.</string>
+    <string name="todo_not_found">Diese Aufgabe ist nicht mehr vorhanden.</string>
+    <string name="action_delete">Löschen</string>
+
+    <string name="settings_open_trash">Papierkorb</string>
+    <string name="trash_title">Papierkorb</string>
+    <string name="trash_empty">Der Papierkorb ist leer.</string>
+    <string name="trash_untitled">Ohne Titel</string>
+    <string name="trash_deleted_at">Gelöscht am %1$s</string>
+    <string name="trash_restore">Wiederherstellen</string>
+    <string name="trash_delete_forever">Endgültig löschen</string>
+    <string name="trash_confirm_title">Endgültig löschen?</string>
+    <string name="trash_confirm_text">„%1$s“ wird dauerhaft gelöscht und kann nicht wiederhergestellt werden.</string>
+    <string name="trash_confirm_yes">Endgültig löschen</string>
+    <string name="trash_type_event">Termin</string>
+    <string name="trash_type_todo">Aufgabe</string>
+    <string name="trash_type_card">Karte</string>
+    <string name="trash_type_other">Eintrag</string>
+
     <string name="modules_title">Module</string>
     <string name="modules_subtitle">Deine Module</string>
     <string name="modules_show_archived">Archiv anzeigen</string>

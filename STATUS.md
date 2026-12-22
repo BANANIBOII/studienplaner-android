@@ -57,7 +57,7 @@
 - [x] `versionCode` auf 7 erhöht (CI)
 - [ ] Gerätetest: Heute mit Terminen/Aufgaben und leerem Tag, Archiv-Schalter, Moduldetails (Notizen, Themen, Wissenslücken, Links), Flugmodus mit/ohne Zwischenspeicher, keine Bearbeiten-Knöpfe
 
-## Schritt 7 – Bearbeiten, erster Teil (aktuell)
+## Schritt 7 – Bearbeiten, erster Teil (erledigt)
 - [x] To-Do in „Heute“ abhaken und wieder öffnen; Änderung steht sofort lokal und wird dann hochgeladen
 - [x] Neuen Termin anlegen: Fachtag, Uhrzeit von/bis, Raum, Fach aus der Modulliste, kurze Notiz; erscheint im Wochenraster und in „Heute“
 - [x] Bestehenden Termin antippen und dieselben Felder ändern; übrige Felder bleiben erhalten, kein Löschen
@@ -68,6 +68,16 @@
 - [x] `versionCode` auf 8 erhöht (CI)
 - [ ] Gerätetest: To-Do abhaken und wieder öffnen, Termin anlegen und in Woche/Heute sehen, Termin antippen und ändern, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen, ob Änderungen ankommen
 
+## Schritt 8 – Aufräumen und Aufgaben anlegen (aktuell)
+- [x] To-Do anlegen und ändern: Titel, Art (To-Do, Abgabe, Klausur), Datum, optional Fach; Abhaken wie bisher
+- [x] Termin und To-Do löschen und wie in der Web-App in `trash` ablegen (`id`, `type` = `event`/`todo`, `data`, `deletedAt`)
+- [x] Papierkorb über Einstellungen erreichbar, mit Löschdatum sowie „Wiederherstellen“ und „Endgültig löschen“ (Rückfrage beim endgültigen Löschen)
+- [x] Kein Modul-Editor, keine Noten, keine Einstellungen für Erinnerungen
+- [x] Schreiben über den vorhandenen Weg: sofort lokal, dann Upload mit Merge und `updated_at`; bei Fehler sichtbarer Hinweis „Nicht hochgeladen, wird erneut versucht“ und „Erneut senden“ (global über allen Reitern)
+- [x] Unit-Tests für Aufgabenformular, Papierkorb und Dokumentänderungen (`TodoEditLogicTest`, `TrashLogicTest`, `UserDataEditsTest`, `UserDataRepositoryTest`)
+- [x] `versionCode` auf 9 erhöht (CI)
+- [ ] Gerätetest: Aufgabe anlegen/ändern (Titel, Art, Datum, optional Fach), Termin und Aufgabe löschen, Papierkorb öffnen, wiederherstellen, endgültig löschen mit Rückfrage, Flugmodus (Hinweis + „Erneut senden“), danach in der Web-App prüfen
+
 ## Später
-- Weitere Bildschirme (z. B. Karten), Bearbeiten von Terminen und Modulen, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
+- Weitere Bildschirme (z. B. Karten), Modul-Editor, KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
 - Update-Prüfung in der App

@@ -1,0 +1,12 @@
+adef96e06242e819c80fa930da72077903fb2c74d8366974d37a5bd4dc8691c2  README.md
+8ab6feb8ca6e4597ed41e534d54339f055543dd15b6d00d156f84a81d512a16a  STATUS.md
+5fc79aa4b076ddb8371fd07d464cf58e144cb7345f95ba49565e16bf1278fd94  app/src/main/java/de/bananiboii/studienplaner/ui/chat/KiProposalLogic.kt
+31cd0981102c17d4792f776b498eef260c2aef289c0026dcbd2e6d9a9f1c8f64  app/src/main/java/de/bananiboii/studienplaner/ui/chat/AiChatScreen.kt
+69eba9b7dc21ba7e407647d97bd70755311279bf0ce110e8102b636d7809d7f3  app/src/main/java/de/bananiboii/studienplaner/ui/chat/AiChatState.kt
+fffff5d237a342a69798bc5f3b3bf8eb937d327015cb7b2a559a25a85f51f96f  app/src/main/java/de/bananiboii/studienplaner/data/KiChatApi.kt
+cd930f0ca6598b12f7ed693ee081815672bba0c1389488e5620d51ad4795f39d  app/src/main/java/de/bananiboii/studienplaner/data/SupabaseKiChatApi.kt
+77afc6f9c235cf73a09ee6f9f3dcd41c099a9a991ceff3bb8b158e47316f8139  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerViewModel.kt
+a9adec9e1620d7bdbeeec3dce7c813123b6ab2dc413a8810139f32fe0d6dc6b9  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerApp.kt
+826f69a8b022a3f2ebdfb9df2e41024f0dbb5bd2f92f9b8c8d38af9e977b752d  app/src/main/java/de/bananiboii/studienplaner/ui/calendar/CalendarScreen.kt
+f671761e8043d84ce4baefd3a4fb6952b3ab796ad21adae7a7727ffedce98924  app/src/main/res/values/strings.xml
+5c4643ade1de3fc1f55f80feb49f4142566c894e196bee3f98a631228a19194f  app/src/test/java/de/bananiboii/studienplaner/ui/chat/KiProposalLogicTest.kt

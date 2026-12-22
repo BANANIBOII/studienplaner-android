@@ -2,7 +2,7 @@ name: release-asset-tmp37
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   publish:
     runs-on: ubuntu-latest

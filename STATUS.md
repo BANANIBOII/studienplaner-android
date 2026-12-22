@@ -320,6 +320,16 @@
 - [ ] Gerätetest: Tagesziel in den Einstellungen ändern (Web-Gegenprobe `settings.coachGoal`), Fortschritt im Lerncoach, „Notizen als Markdown“ speichern und teilen, „Woche planen“ mit Vorschlag/Lastwarnung/„Lernblöcke anlegen“, „Jetzt dran“ (NotebookLM, Abschluss-Prompt, Einfügen mit leerer/gefüllter Zwischenablage, Später, Klappe mit Textfeld + Vorschau), Themen-Detail (Sicherheit, Lücke, Eintrag hinzufügen/bearbeiten/löschen, Umbenennen, Thema löschen), Hell/Dunkel; UI wurde nicht visuell geprüft
 - [ ] Offen: Löschen von Einträgen/Themen erfolgt nach Rückfrage direkt statt wie im Web in den Papierkorb; „Eintrag bearbeiten“ ändert weiterhin nur den Text (Datum und Unklar-Liste bleiben wie bisher); das Themen-Detail ersetzt die bisherige Themenzeile mit Haken/Löschen im Modul, beides bleibt im Detail erreichbar
 
+## Schritt 34 – KI-Chat mit Vorschlagskarten wie die Web-App (erledigt)
+- [x] Web-Abgleich (`kiChatUI`/`ki-chat`): Die Web-App hat keine festen Texte „Nochmal erklären“, „Beispiel“, „Kürzer“ oder „In Karten umwandeln“. Sie zeigt die in `ki_chat` gespeicherten `optionen` der letzten Nicht-Nutzer-Nachricht, solange nicht gesendet wird (`!d.busy`). Die Supabase-Funktion `ki-chat` erzeugt diese Optionen (bis zu 4, getrimmt, nur bei Rückfragen, sonst leer); Android übernimmt weiterhin Wortlaut, Reihenfolge und Anzahl aus `ki_chat`/`ki-chat` und erfindet keine Vorschläge
+- [x] Antwortmöglichkeiten erscheinen als umbrechende Karten/Knöpfe (`FlowRow`) statt seitlich scrollend und ohne abgeschnittenen Text; ein Tipp sendet den Optionswortlaut direkt als nächste Nachricht (gleicher Sendeweg wie die Eingabe, während Senden/Leeren gesperrt)
+- [x] Offline oder ohne Gemini-Schlüssel (sowie ohne Anmeldung oder bei abgelaufener Sitzung) werden die Karten ausgeblendet; bei anderen Fehlern bleiben sie wie im Web sichtbar
+- [x] Verlauf aus `ki_chat`, Speichern, Fehleranzeige, Abbrechen/Leeren, ältere Nachrichten und alle Felder unverändert; kein Datenformat geändert
+- [x] Unit-Tests für Sichtbarkeit, letzte Antwort, Reihenfolge, Höchstzahl 4, Trimmen und Offline/ohne Key (`AiChatLogicTest`); alle 305 Unit-Tests grün
+- [x] `versionCode` auf 33 erhöht (CI)
+- [ ] Gerätetest: Antwort mit Rückfrage erzeugen (z. B. „Erinnere mich …“), Karten unter der letzten Antwort prüfen, antippen und nächste Nachricht mit demselben Wortlaut sehen, mehrere Karten mit Umbruch auf schmalem Display, Offline/kein Key (Karten verschwinden), Verlauf/Fehler/Leeren; UI wurde nicht visuell geprüft
+- [ ] Offen: Feste Folge-Vorschläge wie „Nochmal erklären“/„Kürzer“ gibt es in der Web-App nicht; die App zeigt nur die echten `optionen` der Funktion `ki-chat`. Vorschlagskarten für Aufgaben/Termine (`vorschlag`: Anlegen/Bearbeiten/Ausführen) fehlen in Android weiterhin
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), Konflikt-Auflösung in der Oberfläche
 - Navigation wie die Web-App: Kurzbefehle/Ziehen der Termine, echtes Ziehen der Rasterkarten per Geste (am Rand Breite, in der Mitte verschieben wie im Web) statt der Dialoge „Karte anpassen“/„Reihenfolge“, Web-Karten-id `todo` in gespeicherten Reihenfolgen (Android führt sie als `tasks`), Rückblick-Fenster

@@ -1,16 +1,18 @@
 package de.bananiboii.studienplaner.ui.chat
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -177,7 +179,7 @@ fun AiChatScreen(
                 }
 
                 else -> {
-                    val lastAssistantId = state.messages.lastOrNull { !it.isUser }?.id
+                    val suggestions = AiChatLogic.suggestions(state)
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -214,10 +216,11 @@ fun AiChatScreen(
                         items(items = state.messages, key = { it.id }) { message ->
                             ChatMessageItem(
                                 message = message,
-                                showOptions = !message.isUser &&
-                                    message.id == lastAssistantId &&
-                                    !state.isSending &&
-                                    !state.isClearing,
+                                options = if (!message.isUser && message.id == suggestions.messageId) {
+                                    suggestions.options
+                                } else {
+                                    emptyList()
+                                },
                                 optionsEnabled = !state.isSending && !state.isClearing,
                                 onOption = onSend,
                             )
@@ -332,10 +335,11 @@ private fun ChatLoading() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatMessageItem(
     message: KiChatMessage,
-    showOptions: Boolean,
+    options: List<String>,
     optionsEnabled: Boolean,
     onOption: (String) -> Unit,
 ) {
@@ -344,25 +348,24 @@ private fun ChatMessageItem(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ChatBubble(text = message.text, isUser = message.isUser)
-        if (!message.isUser && showOptions && message.optionen.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+        if (!message.isUser && options.isNotEmpty()) {
+            // Wie die Web-App: kleine umrandete Knöpfe, umbrechend statt seitlich scrollend.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                message.optionen.forEach { option ->
+                options.forEach { option ->
                     OutlinedButton(
                         onClick = { onOption(option) },
                         enabled = optionsEnabled,
-                        modifier = Modifier.height(40.dp),
+                        modifier = Modifier.heightIn(min = 40.dp),
                         shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text(
                             text = option,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }

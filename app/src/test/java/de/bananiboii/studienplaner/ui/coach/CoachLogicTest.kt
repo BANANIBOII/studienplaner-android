@@ -181,7 +181,7 @@ class CoachLogicTest {
             group.gaps.map { it.sourceType },
         )
         assertEquals("Vektorräume", group.gaps[1].sourceTitle)
-        assertEquals("2026-12-22", group.gaps[2].sourceTitle)
+        assertEquals("22.12.2026", group.gaps[2].sourceTitle)
     }
 
     @Test

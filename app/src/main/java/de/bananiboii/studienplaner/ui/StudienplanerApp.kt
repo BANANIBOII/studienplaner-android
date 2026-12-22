@@ -51,6 +51,7 @@ import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.ThemePreferenceStore
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
+import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.PendingUploadBanner
@@ -86,6 +87,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var editingTodoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
+    var coachOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
     val uiState by appViewModel.uiState.collectAsState()
@@ -162,6 +164,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         showAccount = false
                                         showTrash = false
                                         calendarOpen = false
+                                        coachOpen = false
                                         moduleEditorOpen = false
                                         editingModuleName = null
                                         selectedModuleName = null
@@ -234,6 +237,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             showAccount = false
                                             showTrash = false
                                             calendarOpen = false
+                                            coachOpen = false
                                             moduleEditorOpen = false
                                             editingModuleName = null
                                             selectedModuleName = null
@@ -266,6 +270,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             showAccount = false
                                             showTrash = false
                                             calendarOpen = false
+                                            coachOpen = false
                                             moduleEditorOpen = false
                                             editingModuleName = null
                                             selectedModuleName = null
@@ -354,6 +359,13 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     calendarOpen = calendarOpen,
                                     onOpenCalendar = { calendarOpen = true },
                                     onCloseCalendar = { calendarOpen = false },
+                                    coachOpen = coachOpen,
+                                    onOpenCoach = {
+                                        coachOpen = true
+                                        calendarOpen = false
+                                    },
+                                    onCloseCoach = { coachOpen = false },
+                                    onReviewCard = appViewModel::reviewCard,
                                     eventEditorOpen = eventEditorOpen,
                                     editingEventId = editingEventId,
                                     onOpenNewEvent = {
@@ -430,6 +442,10 @@ private fun DataContent(
     calendarOpen: Boolean,
     onOpenCalendar: () -> Unit,
     onCloseCalendar: () -> Unit,
+    coachOpen: Boolean,
+    onOpenCoach: () -> Unit,
+    onCloseCoach: () -> Unit,
+    onReviewCard: (String, Boolean) -> Unit,
     eventEditorOpen: Boolean,
     editingEventId: String?,
     onOpenNewEvent: () -> Unit,
@@ -494,7 +510,17 @@ private fun DataContent(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    AppTab.TODAY -> if (calendarOpen) {
+                    AppTab.TODAY -> if (coachOpen) {
+                        LearningCoachScreen(
+                            data = doc,
+                            isRefreshing = data.isLoading,
+                            staleMessage = staleMessage,
+                            onRefresh = onRetry,
+                            onReviewCard = onReviewCard,
+                            onBack = onCloseCoach,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else if (calendarOpen) {
                         CalendarScreen(
                             data = doc,
                             isRefreshing = data.isLoading,
@@ -517,6 +543,7 @@ private fun DataContent(
                             onOpenEvent = onOpenEvent,
                             onNewEvent = onOpenNewEvent,
                             onOpenCalendar = onOpenCalendar,
+                            onOpenCoach = onOpenCoach,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

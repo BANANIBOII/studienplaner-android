@@ -67,6 +67,16 @@
     <string name="calendar_kind_abgabe">Abgabe</string>
     <string name="calendar_kind_klausur">Klausur</string>
 
+    <string name="coach_title">Lerncoach</string>
+    <string name="coach_open">Lerncoach öffnen</string>
+    <string name="coach_empty">Heute ist nichts zu wiederholen. Schau später wieder rein.</string>
+    <string name="coach_due_title">Heute wiederholen</string>
+    <string name="coach_gaps_title">Offene Wissenslücken</string>
+    <string name="coach_no_subject">Ohne Fach</string>
+    <string name="coach_untitled">Ohne Titel</string>
+    <string name="coach_known">Gewusst</string>
+    <string name="coach_again">Nochmal</string>
+
     <string name="event_add">Neuer Termin</string>
     <string name="event_new_title">Neuer Termin</string>
     <string name="event_edit_title">Termin bearbeiten</string>

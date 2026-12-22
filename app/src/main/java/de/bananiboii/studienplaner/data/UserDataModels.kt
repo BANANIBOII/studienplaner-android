@@ -153,6 +153,9 @@ data class Card(
     val url: String? = null,
     val note: String? = null,
     val color: String? = null,
+    val module: String? = null,
+    val nextReview: String? = null,
+    val wdhIv: Int? = null,
     val extras: JsonObject = JsonObject(emptyMap()),
 )
 

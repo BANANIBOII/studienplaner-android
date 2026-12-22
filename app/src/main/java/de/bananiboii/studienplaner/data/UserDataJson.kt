@@ -47,7 +47,7 @@ object UserDataJson {
         "done", "doneAt", "subs",
     )
     private val SUBTASK_KEYS = setOf("id", "title", "done")
-    private val CARD_KEYS = setOf("id", "title", "url", "note", "color")
+    private val CARD_KEYS = setOf("id", "title", "url", "note", "color", "module", "nextReview", "wdhIv")
     private val TRASH_KEYS = setOf("id", "type", "data", "extra", "deletedAt")
     private val SETTINGS_KEYS = setOf(
         "semester", "plan", "presets", "coachGoal", "breaks", "kinds", "kindGone", "icsSync",
@@ -248,6 +248,9 @@ object UserDataJson {
         url = o.str("url"),
         note = o.str("note"),
         color = o.str("color"),
+        module = o.str("module"),
+        nextReview = o.str("nextReview"),
+        wdhIv = o.int("wdhIv"),
         extras = o.remaining(CARD_KEYS),
     )
 
@@ -481,6 +484,9 @@ object UserDataJson {
         c.url?.let { m["url"] = JsonPrimitive(it) }
         c.note?.let { m["note"] = JsonPrimitive(it) }
         c.color?.let { m["color"] = JsonPrimitive(it) }
+        c.module?.let { m["module"] = JsonPrimitive(it) }
+        c.nextReview?.let { m["nextReview"] = JsonPrimitive(it) }
+        c.wdhIv?.let { m["wdhIv"] = JsonPrimitive(it) }
         return JsonObject(m)
     }
 

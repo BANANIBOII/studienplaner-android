@@ -68,7 +68,8 @@ class UserDataJsonTest {
             }
           ],
           "cards": [
-            { "id": "c1", "title": "Moodle", "url": "https://moodle.example", "note": "Notiz", "color": "#f59e0b", "unknownCard": 1 }
+            { "id": "c1", "title": "Moodle", "url": "https://moodle.example", "note": "Notiz", "color": "#f59e0b",
+              "module": "Mathe", "nextReview": "2026-12-25", "wdhIv": 3, "unknownCard": 1 }
           ],
           "trash": [
             {
@@ -205,6 +206,9 @@ class UserDataJsonTest {
         assertEquals("https://moodle.example", card.url)
         assertEquals("Notiz", card.note)
         assertEquals("#f59e0b", card.color)
+        assertEquals("Mathe", card.module)
+        assertEquals("2026-12-25", card.nextReview)
+        assertEquals(3, card.wdhIv)
         assertEquals(1, (card.extras["unknownCard"] as JsonPrimitive).content.toInt())
 
         val trash = data.trash.single()

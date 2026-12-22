@@ -28,6 +28,8 @@ Schritt 10: Module bearbeiten. Module lassen sich neu anlegen und ändern: Name,
 
 Schritt 11: Update-Prüfung. Die App lädt `version.json` aus dem öffentlichen Update-Repo, vergleicht den `versionCode` mit der laufenden App und prüft beim Start sowie höchstens einmal pro Tag im Hintergrund. In den Einstellungen zeigt der Bereich „Updates“ die laufende und die gefundene Version, einen Knopf „Nach Update suchen“ und den Fortschritt beim Herunterladen. Die heruntergeladene APK wird gegen `sha256` aus `version.json` geprüft und erst dann über einen FileProvider installiert. Fehlt die Erlaubnis für unbekannte Apps, erscheint ein Hinweis mit Knopf zu den Einstellungen. Kein Netz, 404 und falsche Prüfsumme werden ruhig mit Grund angezeigt; bei falscher Prüfsumme wird nichts installiert.
 
+Schritt 12: Lerncoach, schlichte Fassung. Über ein Symbol oben in „Heute“ öffnet sich der Lerncoach. Er zeigt fällige Karten aus `cards` nach Fach gruppiert mit Anzahl je Fach sowie offene Wissenslücken. „Gewusst“ und „Nochmal“ setzen `nextReview` und `wdhIv` der Karte wie in der Web-App: Stufen 3, 7, 21 Tage, „Nochmal“ 1 Tag. Ist nichts fällig, erscheint eine kurze ruhige Meldung. Kein KI-Chat, keine Prognose, keine Statistiken.
+
 Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienplaner.apk
 
 ## Anmeldung
@@ -122,6 +124,16 @@ Download: https://github.com/BANANIBOII/studienplaner-updates/raw/main/studienpl
 - `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Hintergrundprüfung beim Start (höchstens einmal pro Tag), manuelle Suche, Download, SHA-256-Prüfung vor jeder Installation
 - `AndroidManifest.xml`, `res/xml/update_file_paths.xml` – `REQUEST_INSTALL_PACKAGES` und FileProvider
 - Tests: `app/src/test/.../data/UpdateLogicTest.kt`
+
+## Oberfläche (Schritt 12)
+
+- `data/UserDataModels.kt`, `data/UserDataJson.kt` – Karte um `module` (Fach), `nextReview` und `wdhIv` erweitert; unbekannte Felder bleiben in `extras`
+- `ui/coach/CoachLogic.kt` – fällige Karten nach Fach gruppiert, offene Wissenslücken je Modul, Stufen 3/7/21 Tage, „Nochmal“ 1 Tag, `reviewCard` setzt `nextReview` und `wdhIv`
+- `ui/coach/LearningCoachScreen.kt` – Lerncoach mit Gruppen, Anzahl je Fach, Karten mit „Gewusst“/„Nochmal“, Wissenslücken und ruhiger Leermeldung
+- `ui/today/TodayScreen.kt` – Lerncoach-Symbol oben in „Heute“
+- `ui/components/AppIcons.kt` – Lerncoach-Symbol
+- `ui/StudienplanerViewModel.kt`, `ui/StudienplanerApp.kt` – Route und Kartenbewertung über den vorhandenen Weg (sofort lokal, dann Upload mit Merge und `updated_at`)
+- Tests: `app/src/test/.../ui/coach/CoachLogicTest.kt`, erweiterte `UserDataJsonTest.kt`
 
 ## Signierung und Veröffentlichung
 

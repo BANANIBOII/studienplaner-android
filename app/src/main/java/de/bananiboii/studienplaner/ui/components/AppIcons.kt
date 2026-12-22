@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS, CALENDAR, EDIT, DELETE }
+enum class AppIcon { TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS, CALENDAR, COACH, EDIT, DELETE }
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
 @Composable
@@ -67,6 +67,23 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
             drawCircle(tint, radius = 1.1f * u, center = p(15.5f, 14f))
             drawCircle(tint, radius = 1.1f * u, center = p(8.5f, 17f))
             drawCircle(tint, radius = 1.1f * u, center = p(12f, 17f))
+        }
+
+        AppIcon.COACH -> {
+            val cap = Path().apply {
+                moveTo(12f * u, 4.5f * u)
+                lineTo(20f * u, 8.5f * u)
+                lineTo(12f * u, 12.5f * u)
+                lineTo(4f * u, 8.5f * u)
+                close()
+            }
+            drawPath(cap, tint, style = stroke)
+            drawLine(tint, p(7f, 10.5f), p(7f, 15.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(7f, 15.5f), p(12f, 18f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 18f), p(17f, 15.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(17f, 15.5f), p(17f, 10.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(20f, 8.5f), p(20f, 13.5f), stroke.width, StrokeCap.Round)
+            drawCircle(tint, radius = 1.1f * u, center = p(20f, 14f))
         }
 
         AppIcon.MODULES -> {

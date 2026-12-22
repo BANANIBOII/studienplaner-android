@@ -63,6 +63,7 @@ fun TodayScreen(
     onOpenEvent: (String) -> Unit,
     onNewEvent: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onOpenCoach: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val nowMillis = remember { System.currentTimeMillis() }
@@ -71,6 +72,7 @@ fun TodayScreen(
         TodayLogic.overview(data, nowMillis, timeZone)
     }
     val calendarLabel = stringResource(R.string.calendar_open)
+    val coachLabel = stringResource(R.string.coach_open)
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -90,6 +92,12 @@ fun TodayScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+            }
+            IconButton(
+                onClick = onOpenCoach,
+                modifier = Modifier.semantics { contentDescription = coachLabel },
+            ) {
+                AppIconView(AppIcon.COACH)
             }
             IconButton(
                 onClick = onOpenCalendar,

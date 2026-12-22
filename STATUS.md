@@ -108,5 +108,15 @@
 - [x] `versionCode` auf 12 erhöht (CI)
 - [ ] Gerätetest: Bereich „Updates“ öffnen (laufende/gefundene Version), „Nach Update suchen“ mit aktueller Version, Update herunterladen mit Fortschritt, Installation mit und ohne Erlaubnis für unbekannte Apps (Hinweis + Knopf), Flugmodus und 404/falsche Prüfsumme (Grund sichtbar, keine Installation), danach App neu starten und versionCode prüfen
 
+## Schritt 12 – Lerncoach, schlichte Fassung (erledigt)
+- [x] Zugang zum Lerncoach über ein Symbol oben in „Heute“ (wie beim Kalender)
+- [x] Fällige Karten aus `cards` nach Fach gruppiert mit Anzahl je Fach; offene Wissenslücken aus den Modulen
+- [x] „Gewusst“/„Nochmal“ setzt `nextReview` und `wdhIv` wie in der Web-App: Stufen 3, 7, 21 Tage, „Nochmal“ 1 Tag
+- [x] Ruhige Meldung, wenn nichts fällig ist; kein KI-Chat, keine Prognose, keine Statistiken
+- [x] Kartenmodell um `module`, `nextReview`, `wdhIv` erweitert; unbekannte Felder bleiben erhalten
+- [x] Unit-Tests für Lerncoach-Logik (`CoachLogicTest`) und Karten-JSON (`UserDataJsonTest`)
+- [x] `versionCode` auf 13 erhöht (CI)
+- [ ] Gerätetest: Lerncoach über „Heute“ öffnen, Gruppen und Anzahl je Fach prüfen, „Gewusst“ (3/7/21 Tage) und „Nochmal“ (1 Tag) testen, Wissenslücken sehen, leere Meldung prüfen, danach in der Web-App denselben Stand prüfen
+
 ## Später
-- Weitere Bildschirme (z. B. Karten), KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche
+- Weitere Bildschirme (z. B. Kartenverwaltung), KI-Chat, Mensa, Konflikt-Auflösung in der Oberfläche

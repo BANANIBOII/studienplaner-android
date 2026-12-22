@@ -29,6 +29,8 @@ import de.bananiboii.studienplaner.data.UpdateUiState
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.data.UserDataRepository
+import de.bananiboii.studienplaner.ui.coach.CardReviewResult
+import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -318,6 +320,19 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     fun deleteModuleLink(moduleName: String, linkId: String) {
         applyLocalEdit { doc, now -> UserDataEdits.deleteModuleLink(doc, moduleName, linkId, now) }
+    }
+
+    /** „Gewusst“/„Nochmal“ für eine Karte; plant den nächsten Termin wie in der Web-App. */
+    fun reviewCard(cardId: String, known: Boolean) {
+        applyLocalEdit { doc, now ->
+            CoachLogic.reviewCard(
+                data = doc,
+                cardId = cardId,
+                result = if (known) CardReviewResult.KNOWN else CardReviewResult.AGAIN,
+                todayIso = EventEditLogic.todayIso(now),
+                nowMillis = now,
+            )
+        }
     }
 
     /** Manuelle Update-Suche aus den Einstellungen. */

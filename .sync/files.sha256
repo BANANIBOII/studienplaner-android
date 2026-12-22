@@ -1,0 +1,5 @@
+5281b64b542bd437521aaaa4580442292f780a1c2586e01837a9334f7cbe3b40  README.md
+ca196ee416cf5ecabcd91a8ec975c65e28207546229658fb7eadc1450c294231  STATUS.md
+5980f43943576373b991dbc2afb50ff6c4a8cd6019c0c8572eddc45b8ea4cf70  app/src/main/java/de/bananiboii/studienplaner/ui/chat/AiChatScreen.kt
+108663d04739866bb4cde8bf63d8662babf1af08e889227ef08bf1465e0fe7a1  app/src/main/java/de/bananiboii/studienplaner/ui/chat/AiChatLogic.kt
+19dab0c846c99ac4e6e223cface913511feb481d9a03474e9a8c74742e283dc9  app/src/test/java/de/bananiboii/studienplaner/ui/chat/AiChatLogicTest.kt

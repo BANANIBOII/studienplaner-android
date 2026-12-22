@@ -39,6 +39,7 @@ import de.bananiboii.studienplaner.ui.components.EditorActionRow
 import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
 import de.bananiboii.studienplaner.ui.components.NotFoundScreen
 import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 
 /**
  * Formular zum Anlegen und Ändern einer Aufgabe: Titel, Art (To-Do, Abgabe, Klausur),

@@ -39,6 +39,7 @@ import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.EditorActionRow
 import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
 import de.bananiboii.studienplaner.ui.components.NotFoundScreen
+import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 
 /**
  * Formular zum Anlegen und Ändern eines Termins (nur diese Felder: Fachtag, Von/Bis, Raum,

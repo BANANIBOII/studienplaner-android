@@ -80,12 +80,14 @@ import de.bananiboii.studienplaner.data.DesignPreferenceStore
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.PlanMark
 import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.PlanZoomPreferenceStore
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.reminders.NotifySettings
 import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
+import kotlinx.serialization.json.JsonElement
 import de.bananiboii.studienplaner.ui.chat.AiChatScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
@@ -708,6 +710,10 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     activeTapCount = activeTapCount,
                                     zoomValue = planZoomValue,
                                     onZoomCommit = onPlanZoomCommit,
+                                    onPlanField = appViewModel::setPlanField,
+                                    onPlanLook = appViewModel::setPlanLook,
+                                    onPlanReset = appViewModel::resetPlanLook,
+                                    onPlanMarks = appViewModel::setPlanMarks,
                                 )
                             }
                         }
@@ -1166,6 +1172,10 @@ private fun DataContent(
     activeTapCount: Int,
     zoomValue: Float,
     onZoomCommit: (Float) -> Unit,
+    onPlanField: (String, JsonElement) -> Unit,
+    onPlanLook: (String, String) -> Unit,
+    onPlanReset: () -> Unit,
+    onPlanMarks: (List<PlanMark>) -> Unit,
 ) {
     val doc = data.doc
     val error = data.error
@@ -1223,6 +1233,12 @@ private fun DataContent(
                         zoomValue = zoomValue,
                         onZoomCommit = onZoomCommit,
                         activeTapCount = activeTapCount,
+                        onOpenTodo = onOpenTodo,
+                        onToggleTodo = onToggleTodo,
+                        onPlanField = onPlanField,
+                        onPlanLook = onPlanLook,
+                        onPlanReset = onPlanReset,
+                        onPlanMarks = onPlanMarks,
                         modifier = Modifier.fillMaxSize(),
                     )
 

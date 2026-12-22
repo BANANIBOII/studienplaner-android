@@ -4,6 +4,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
@@ -149,5 +151,129 @@ class DeviceStandTest {
         assertEquals(2f, PlanZoom.normalize(5f))
         assertEquals(1.46f, PlanZoom.normalize(1.456f), 0.0001f)
         assertEquals(PlanZoom.DEFAULT, PlanZoom.normalize(Float.NaN))
+    }
+
+    @Test
+    fun planOptionsDefaultLikeWeb() {
+        val opts = PlanSettings.read(UserData())
+        assertFalse(opts.weekend)
+        assertFalse(opts.autoRange)
+        assertEquals(7.0, opts.dayStart, 0.0001)
+        assertEquals(20.0, opts.dayEnd, 0.0001)
+        assertEquals(30, opts.planStep)
+        assertFalse(opts.planLines)
+        assertTrue(opts.planBounds)
+        assertEquals("", opts.gridColor)
+        assertEquals("", opts.nowColor)
+        assertTrue(opts.marks.isEmpty())
+        assertEquals(0xFF60A5FAL, opts.todoColor)
+        assertEquals(0xFFF59E0BL, opts.abgabeColor)
+        assertEquals(0xFFF43F5EL, opts.klausurColor)
+        assertEquals(0xFF22C55EL, opts.doneColor)
+
+        val invalidStep = UserData(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") { put("planStep", 7) }
+            },
+        )
+        assertEquals(30, PlanSettings.read(invalidStep).planStep)
+    }
+
+    @Test
+    fun planOptionsReadAndWriteAtSamePlacesAsWeb() {
+        val doc = UserData(
+            settings = Settings(
+                plan = PlanColors(todo = "#111111", abgabe = "#222222", klausur = "#333333", done = "#444444"),
+                planHead = "kompakt",
+                planMarks = JsonArray(
+                    listOf(
+                        buildJsonObject {
+                            put("id", "m1")
+                            put("time", "12:00")
+                            put("end", "13:00")
+                            put("label", "Pause")
+                            put("extra", "bleibt")
+                        },
+                    ),
+                ),
+                notify = buildJsonObject { put("lead", 10) },
+            ),
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    put("weekend", true)
+                    put("autoRange", true)
+                    put("dayStart", 8.5)
+                    put("dayEnd", 21.5)
+                    put("planStep", 15)
+                    put("planLines", true)
+                    put("planBounds", false)
+                    put("zoomY", 1.4)
+                    put("navSide", "left")
+                    putJsonObject("planLook") {
+                        put("grid", "#112233")
+                        put("now", "#445566")
+                    }
+                }
+            },
+        )
+        val opts = PlanSettings.read(doc)
+        assertTrue(opts.weekend)
+        assertTrue(opts.autoRange)
+        assertEquals(8.5, opts.dayStart, 0.0001)
+        assertEquals(21.5, opts.dayEnd, 0.0001)
+        assertEquals(15, opts.planStep)
+        assertTrue(opts.planLines)
+        assertFalse(opts.planBounds)
+        assertEquals("#112233", opts.gridColor)
+        assertEquals("#445566", opts.nowColor)
+        assertEquals(0xFF111111L, opts.todoColor)
+        assertEquals(0xFF222222L, opts.abgabeColor)
+        assertEquals(0xFF333333L, opts.klausurColor)
+        assertEquals(0xFF444444L, opts.doneColor)
+        assertEquals(1, opts.marks.size)
+        assertEquals("m1", opts.marks[0].id)
+        assertEquals("Pause", opts.marks[0].label)
+        assertEquals("bleibt", (opts.marks[0].extras["extra"] as JsonPrimitive).contentOrNull)
+
+        val updated = PlanSettings.withLook(doc, grid = "#abcdef")
+        val look = DeviceStand.stand(updated)["planLook"] as JsonObject
+        assertEquals("#abcdef", (look["grid"] as JsonPrimitive).contentOrNull)
+        assertEquals("#445566", (look["now"] as JsonPrimitive).contentOrNull)
+        val updatedOpts = PlanSettings.read(updated)
+        assertEquals("#abcdef", updatedOpts.gridColor)
+        assertEquals("#445566", updatedOpts.nowColor)
+        assertEquals(15, updatedOpts.planStep)
+        assertTrue(updatedOpts.weekend)
+        assertEquals("left", DeviceStand.navSide(updated))
+        assertEquals(1.4f, DeviceStand.zoomY(updated) ?: 0f, 0.0001f)
+        assertEquals("kompakt", updated.settings.planHead)
+
+        val onlyNow = PlanSettings.withLook(updated, now = "#000000")
+        assertEquals("#abcdef", PlanSettings.read(onlyNow).gridColor)
+        assertEquals("#000000", PlanSettings.read(onlyNow).nowColor)
+
+        val reset = PlanSettings.resetLook(updated)
+        assertEquals("", PlanSettings.read(reset).gridColor)
+        assertEquals("", PlanSettings.read(reset).nowColor)
+        assertTrue(PlanSettings.read(reset).weekend)
+        assertEquals(15, PlanSettings.read(reset).planStep)
+        assertEquals(0xFF111111L, PlanSettings.read(reset).todoColor)
+
+        val withMarks = PlanSettings.withMarks(
+            doc,
+            listOf(
+                PlanMark("m2", time = "09:00", end = "", label = "Frühstück"),
+                PlanMark("m3", time = "12:30", end = "13:00", label = "Pause"),
+            ),
+        )
+        val marksArray = withMarks.settings.planMarks as JsonArray
+        assertEquals(2, marksArray.size)
+        val first = marksArray[0] as JsonObject
+        assertEquals("m2", (first["id"] as JsonPrimitive).contentOrNull)
+        assertEquals("", (first["end"] as JsonPrimitive).contentOrNull)
+        assertEquals("kompakt", withMarks.settings.planHead)
+        assertEquals(10, (withMarks.settings.notify?.get("lead") as JsonPrimitive).intOrNull)
+        assertTrue(PlanSettings.read(withMarks).weekend)
+        assertEquals("left", DeviceStand.navSide(withMarks))
     }
 }

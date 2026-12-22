@@ -2,9 +2,19 @@ package de.bananiboii.studienplaner.ui.week
 
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.PlanColors
+import de.bananiboii.studienplaner.data.PlanMark
+import de.bananiboii.studienplaner.data.PlanSettings
+import de.bananiboii.studienplaner.data.Settings
+import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UserData
 import java.util.Calendar
 import java.util.TimeZone
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,6 +41,37 @@ class WeekLogicTest {
         room: String? = "A1",
         cancelled: Boolean? = null,
     ) = Event(id = id, name = name, date = date, start = start, end = end, room = room, cancelled = cancelled)
+
+    private fun todo(
+        id: String,
+        title: String = "Aufgabe",
+        type: String = "todo",
+        date: String? = "2026-12-22",
+        endDate: String? = null,
+        time: String? = null,
+        duration: Int? = null,
+        done: Boolean = false,
+        priority: String? = null,
+    ) = Todo(
+        id = id,
+        title = title,
+        type = type,
+        date = date,
+        endDate = endDate,
+        time = time,
+        duration = duration,
+        done = done,
+        priority = priority,
+    )
+
+    private fun withStand(vararg fields: Pair<String, kotlinx.serialization.json.JsonElement>): UserData =
+        UserData(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    fields.forEach { (key, value) -> put(key, value) }
+                }
+            },
+        )
 
     @Test
     fun mondayOfTuesdayIsMondayAndWeekInfoIsCorrect() {
@@ -465,5 +506,309 @@ class WeekLogicTest {
         assertEquals("Dr. Weber", positioned.getValue("desc").dozent)
         assertNull(positioned.getValue("empty").dozent)
         assertNull(positioned.getValue("none").dozent)
+    }
+
+    @Test
+    fun timedTodosAppearOnStartAndEndDayWithWebKindsColorsAndLabels() {
+        val data = UserData(
+            todos = listOf(
+                todo("t1", title = "Lesen", time = "09:00", duration = 45),
+                todo("t2", title = "Abgabe 2", type = "abgabe", time = "10:00"),
+                todo("t3", title = "Klausur Mathe", type = "klausur", time = "11:00"),
+                todo("t4", title = "Fertig", time = "12:00", done = true),
+                todo("t5", title = "Projekt", time = "13:00", endDate = "2026-12-24"),
+            ),
+            settings = Settings(
+                plan = PlanColors(todo = "#112233", abgabe = "#445566", klausur = "#778899", done = "#aabbcc"),
+            ),
+        )
+        val today = millis(2026, 12, 22)
+        val week = WeekLogic.scheduleForWeek(data, today, 0, utc)
+        val tue = week.days[1].events.associateBy { it.id }
+
+        val t1 = tue.getValue("t1")
+        assertEquals(WeekLogic.KIND_TODO, t1.kind)
+        assertEquals(9 * 60, t1.startMin)
+        assertEquals(9 * 60 + 45, t1.endMin)
+        assertEquals("09:00–09:45", t1.timeLabel)
+        assertEquals(0xFF112233L, t1.colorArgb)
+        assertFalse(t1.done)
+
+        val t2 = tue.getValue("t2")
+        assertEquals(WeekLogic.KIND_ABGABE, t2.kind)
+        assertEquals(0xFF445566L, t2.colorArgb)
+        assertEquals(10 * 60 + 60, t2.endMin)
+
+        val t3 = tue.getValue("t3")
+        assertEquals(WeekLogic.KIND_KLAUSUR, t3.kind)
+        assertEquals(0xFF778899L, t3.colorArgb)
+        assertEquals(11 * 60, t3.startMin)
+
+        val t4 = tue.getValue("t4")
+        assertTrue(t4.done)
+        assertEquals(0xFFAABBCCL, t4.colorArgb)
+
+        // Zeitraum: Blöcke am Starttag (Di) und Endtag (Do), nicht dazwischen
+        assertEquals(13 * 60, tue.getValue("t5").startMin)
+        assertTrue(week.days[2].events.none { it.id == "t5" })
+        assertEquals(13 * 60, week.days[3].events.first { it.id == "t5" }.startMin)
+        assertTrue(week.days[6].events.isEmpty())
+        assertTrue(week.hasEvents)
+    }
+
+    @Test
+    fun remindersFromNotifyCustomAppearInGridLikeWeb() {
+        val custom = JsonArray(
+            listOf(
+                buildJsonObject {
+                    put("id", "r1"); put("title", "Trinken"); put("time", "08:15"); put("on", true)
+                    put("days", JsonArray(listOf(JsonPrimitive(2))))
+                },
+                buildJsonObject {
+                    put("id", "r2"); put("time", "14:00"); put("on", true); put("date", "2026-12-22")
+                },
+                buildJsonObject {
+                    put("id", "r3"); put("title", "Aus"); put("time", "09:00"); put("on", false); put("date", "2026-12-22")
+                },
+                buildJsonObject {
+                    put("id", "r4"); put("title", "Falscher Tag"); put("time", "09:00"); put("on", true)
+                    put("days", JsonArray(listOf(JsonPrimitive(3))))
+                },
+                buildJsonObject {
+                    put("id", "r5"); put("title", "G"); put("time", "10:00"); put("on", true)
+                    put("days", JsonArray(listOf(JsonPrimitive(2)))); put("kw", "even")
+                },
+                buildJsonObject {
+                    put("id", "r6"); put("title", "U"); put("time", "11:00"); put("on", true)
+                    put("days", JsonArray(listOf(JsonPrimitive(2)))); put("kw", "odd")
+                },
+                buildJsonObject {
+                    put("id", "r7"); put("title", "Rand"); put("time", "20:00"); put("on", true); put("date", "2026-12-22")
+                },
+                buildJsonObject {
+                    put("id", "r8"); put("title", "Früh"); put("time", "06:45"); put("on", true); put("date", "2026-12-22")
+                },
+            ),
+        )
+        val data = UserData(settings = Settings(notify = buildJsonObject { put("custom", custom) }))
+        val today = millis(2026, 12, 22)
+        val week = WeekLogic.scheduleForWeek(data, today, 0, utc)
+        val reminders = week.days[1].events
+            .filter { it.kind == WeekLogic.KIND_ERINNERUNG }
+            .associateBy { it.id }
+
+        // KW 52 ist gerade: "even" passt, "odd" nicht; 20:00 liegt am Rand (Start >= END_MIN)
+        assertEquals(setOf("erin-r1", "erin-r2", "erin-r5", "erin-r8"), reminders.keys)
+        val r1 = reminders.getValue("erin-r1")
+        assertEquals("Trinken", r1.title)
+        assertEquals(8 * 60 + 15, r1.startMin)
+        assertEquals(8 * 60 + 45, r1.endMin)
+        assertEquals("Erinnerung", reminders.getValue("erin-r2").title)
+        assertEquals(14 * 60, reminders.getValue("erin-r2").startMin)
+        assertEquals(10 * 60, reminders.getValue("erin-r5").startMin)
+        // Vor Beginn begonnen, aber hineinreichend: auf den Rasterbeginn gekürzt
+        assertEquals(7 * 60, reminders.getValue("erin-r8").startMin)
+        assertEquals(7 * 60 + 15, reminders.getValue("erin-r8").endMin)
+
+        val day = WeekLogic.scheduleForDay(data, today, 0, utc)
+        assertEquals(
+            setOf("erin-r1", "erin-r2", "erin-r5", "erin-r8"),
+            day.events.filter { it.kind == WeekLogic.KIND_ERINNERUNG }.map { it.id }.toSet(),
+        )
+        assertTrue(week.hasEvents)
+    }
+
+    @Test
+    fun untimedTodosBecomeBarsChipsAndDayTintLikeWeb() {
+        val data = UserData(
+            todos = listOf(
+                todo("u1", title = "Lesen", date = "2026-12-22"),
+                todo("u2", title = "Projekt", type = "abgabe", date = "2026-12-23", endDate = "2026-12-25"),
+                todo("u3", title = "Klausur Physik", type = "klausur", date = "2026-12-23"),
+                todo("u4", title = "Klausur Mathe", type = "klausur", date = "2026-12-22"),
+                todo("u5", title = "Fertig", date = "2026-12-22", done = true),
+                todo("u6", title = "Terminiert", date = "2026-12-22", time = "09:00"),
+            ),
+        )
+        val today = millis(2026, 12, 22)
+        val week = WeekLogic.scheduleForWeek(data, today, 0, utc)
+
+        // Balken: Aufgaben ohne Uhrzeit und Zeiträume; Terminiertes steht im Raster
+        assertEquals(setOf("u1", "u2", "u3", "u4", "u5"), week.bars.map { it.id }.toSet())
+        val project = week.bars.first { it.id == "u2" }
+        assertEquals(2, project.startIndex)
+        assertEquals(4, project.endIndex)
+        assertEquals("23.12.2026 – 25.12.2026", project.dateLabel)
+        assertEquals("abgabe", project.type)
+        assertEquals(0xFFF59E0BL, project.colorArgb)
+        val doneBar = week.bars.first { it.id == "u5" }
+        assertTrue(doneBar.done)
+        assertEquals(0xFF22C55EL, doneBar.colorArgb)
+        assertEquals(0xFFF43F5EL, week.bars.first { it.id == "u3" }.colorArgb)
+        assertEquals("22.12.2026", week.bars.first { it.id == "u1" }.dateLabel)
+
+        // Chips der Tagesansicht: ohne Uhrzeit, erledigt zuletzt
+        val tueChips = week.days[1].chips
+        assertEquals(setOf("u1", "u4", "u5"), tueChips.map { it.id }.toSet())
+        assertEquals("u5", tueChips.last().id)
+        val mathe = tueChips.first { it.id == "u4" }
+        assertTrue(mathe.done.not())
+        assertEquals(0xFFF43F5EL, mathe.colorArgb)
+        assertTrue(mathe.checkable)
+        assertTrue(tueChips.first { it.id == "u1" }.checkable)
+        val physics = week.days[2].chips.first { it.id == "u3" }
+        assertFalse(physics.checkable)
+        assertEquals(setOf("u2", "u3"), week.days[2].chips.map { it.id }.toSet())
+        assertEquals("abgabe", project.type)
+
+        // Tageskopf-Tönung: offene Aufgaben, Zeiträume ausgenommen
+        val tueTint = week.days[1].tint!!
+        assertTrue(tueTint.open)
+        assertEquals(0xFF60A5FAL, tueTint.firstOpenColor)
+        assertEquals(0xFF22C55EL, tueTint.doneColor)
+        assertTrue(tueTint.colors.contains(0xFF60A5FAL))
+        assertTrue(tueTint.colors.contains(0xFFF43F5EL))
+        assertEquals(3, tueTint.colors.size)
+        val wedTint = week.days[2].tint!!
+        assertTrue(wedTint.open)
+        assertEquals(listOf(0xFFF43F5EL), wedTint.colors)
+        assertEquals(0xFFF43F5EL, wedTint.firstOpenColor)
+
+        val dayTue = WeekLogic.scheduleForDay(data, today, 0, utc)
+        assertEquals(setOf("u1", "u4", "u5"), dayTue.chips.map { it.id }.toSet())
+        val dayWed = WeekLogic.scheduleForDay(data, today, 1, utc)
+        assertEquals(setOf("u2", "u3"), dayWed.chips.map { it.id }.toSet())
+
+        // Sind alle Aufgaben fertig, zeigt der Kopf die Farbe „erledigt“
+        val doneData = UserData(
+            todos = listOf(todo("d1", title = "Fertig", type = "abgabe", date = "2026-12-22", done = true)),
+        )
+        val doneTint = WeekLogic.scheduleForDay(doneData, today, 0, utc).tint!!
+        assertFalse(doneTint.open)
+        assertNull(doneTint.firstOpenColor)
+        assertEquals(listOf(0xFF22C55EL), doneTint.colors)
+    }
+
+    @Test
+    fun autoRangeWeekendAndDayBoundsWorkLikeWeb() {
+        val base = UserData(
+            events = listOf(
+                event("early", date = "2026-12-22", start = 6 * 60 + 10, end = 7 * 60 + 40),
+                event("sun", date = "2026-12-27", start = 21 * 60 + 30, end = 22 * 60 + 30),
+            ),
+            todos = listOf(todo("late", title = "Spät", date = "2026-12-22", time = "18:00", duration = 120)),
+        )
+        val today = millis(2026, 12, 22)
+
+        val normal = WeekLogic.scheduleForWeek(base, today, 0, utc)
+        assertEquals(GridRange(7 * 60, 20 * 60), normal.range)
+        assertEquals(5, normal.visibleDayCount)
+        // Sonntag ist ohne „Samstag und Sonntag“ nicht sichtbar
+        val sundayOnly = UserData(events = listOf(event("sun", date = "2026-12-27", start = 10 * 60, end = 11 * 60)))
+        assertFalse(WeekLogic.scheduleForWeek(sundayOnly, today, 0, utc).hasEvents)
+
+        val auto = base.copy(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") { put("autoRange", true) }
+            },
+        )
+        val autoWeek = WeekLogic.scheduleForWeek(auto, today, 0, utc)
+        assertEquals(GridRange(340, 1230), autoWeek.range)
+        val autoOptions = PlanSettings.read(auto)
+        assertEquals(GridRange(340, 1230), WeekLogic.rangeFor(auto, autoOptions, listOf("2026-12-22")))
+        // Tag ohne Termine/Aufgaben fällt auf Beginn/Ende zurück
+        assertEquals(GridRange(7 * 60, 20 * 60), WeekLogic.rangeFor(auto, autoOptions, listOf("2026-12-21")))
+
+        val weekendAuto = base.copy(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    put("autoRange", true)
+                    put("weekend", true)
+                }
+            },
+        )
+        val withWeekend = WeekLogic.scheduleForWeek(weekendAuto, today, 0, utc)
+        assertEquals(GridRange(340, 23 * 60), withWeekend.range)
+        assertEquals(7, withWeekend.visibleDayCount)
+
+        val sundayWeekend = sundayOnly.copy(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") { put("weekend", true) }
+            },
+        )
+        assertTrue(WeekLogic.scheduleForWeek(sundayWeekend, today, 0, utc).hasEvents)
+
+        val customRange = base.copy(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    put("dayStart", 8.5)
+                    put("dayEnd", 18)
+                }
+            },
+        )
+        assertEquals(GridRange(8 * 60 + 30, 18 * 60), WeekLogic.scheduleForWeek(customRange, today, 0, utc).range)
+    }
+
+    @Test
+    fun axisTicksModuleBoundsAndMarkBandsMatchWeb() {
+        val range = GridRange(7 * 60, 20 * 60)
+        val hourly = WeekLogic.axisTicks(range, hourHeightDp = 60f, stepMin = 60)
+        assertEquals(14, hourly.size)
+        assertEquals(AxisLabel(7 * 60, "07:00", false), hourly.first())
+        assertEquals(AxisLabel(20 * 60, "20:00", false), hourly.last())
+
+        val bounds = listOf(AxisBoundary(8 * 60, 0xFF2DD4BFL), AxisBoundary(9 * 60, null))
+        val withBounds = WeekLogic.axisTicks(range, 60f, stepMin = 30, bounds = bounds)
+        assertTrue(withBounds.none { it.minute == 8 * 60 || it.minute == 9 * 60 })
+        assertTrue(withBounds.any { it.minute == 8 * 60 + 30 && it.half })
+
+        val fine = WeekLogic.axisTicks(range, 30f, stepMin = 5)
+        assertEquals(7 * 60, fine.first().minute)
+        assertTrue(fine.all { it.minute % 30 == 0 })
+        assertTrue(fine.size < 157)
+
+        val modules = mapOf(
+            "Mathe" to Module(color = "#2dd4bf"),
+            "Physik" to Module(color = "#ff0000"),
+            "Chemie" to Module(color = "#00ff00"),
+        )
+        val events = listOf(
+            event("a", name = "Mathe", date = "2026-12-22", start = 8 * 60, end = 9 * 60 + 30),
+            event("e", name = "Chemie", date = "2026-12-22", start = 8 * 60, end = 8 * 60 + 45),
+            event("b", name = "Physik", date = "2026-12-22", start = 8 * 60 + 30, end = 10 * 60),
+            event("c", name = "Mathe", date = "2026-12-23", start = 15 * 60, end = 16 * 60),
+            event("d", name = "Mathe", date = "2026-12-22", start = 5 * 60, end = 23 * 60),
+        )
+        val boundary = WeekLogic.axisBoundaryMins(events, modules, range, listOf("2026-12-22"))
+            .associateBy { it.minute }
+        assertEquals(setOf(8 * 60, 8 * 60 + 30, 8 * 60 + 45, 9 * 60 + 30, 10 * 60), boundary.keys)
+        // Zwei Module zugleich → neutral (null); sonst die Farbe des einen Moduls
+        assertNull(boundary.getValue(8 * 60).colorArgb)
+        assertEquals(0xFFFF0000L, boundary.getValue(8 * 60 + 30).colorArgb)
+        assertEquals(0xFF00FF00L, boundary.getValue(8 * 60 + 45).colorArgb)
+        assertEquals(0xFF2DD4BFL, boundary.getValue(9 * 60 + 30).colorArgb)
+        assertEquals(0xFFFF0000L, boundary.getValue(10 * 60).colorArgb)
+
+        val marks = listOf(
+            PlanMark("a", time = "12:00", label = "Mittag"),
+            PlanMark("b", time = "12:30", end = "13:15", label = "Pause"),
+            PlanMark("c", time = "05:00", label = "Früh"),
+            PlanMark("d", time = "06:45", end = "07:30", label = "Rand"),
+            PlanMark("e", time = "kaputt"),
+            PlanMark("f", time = "13:00", end = "12:00", label = "Rückwärts"),
+        )
+        val bands = WeekLogic.planMarkBands(marks, range)
+        assertEquals(4, bands.size)
+        assertFalse(bands[0].band)
+        assertEquals(12 * 60, bands[0].fromMin)
+        assertEquals("Mittag", bands[0].label)
+        assertTrue(bands[1].band)
+        assertEquals(12 * 60 + 30, bands[1].fromMin)
+        assertEquals(13 * 60 + 15, bands[1].toMin)
+        assertTrue(bands[2].band)
+        assertEquals(7 * 60, bands[2].fromMin)
+        assertEquals(7 * 60 + 30, bands[2].toMin)
+        assertFalse(bands[3].band)
+        assertEquals(13 * 60, bands[3].fromMin)
     }
 }

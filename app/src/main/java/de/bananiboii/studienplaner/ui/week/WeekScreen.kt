@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,13 +21,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,16 +47,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.PlanMark
+import de.bananiboii.studienplaner.data.PlanOptions
+import de.bananiboii.studienplaner.data.PlanSettings
 import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.HintCard
@@ -59,10 +76,10 @@ import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.theme.LocalNowColor
 import java.util.TimeZone
-import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
 
 private const val START_PAGE = 2000
 private const val PAGE_COUNT = 4001
@@ -74,6 +91,7 @@ private val AxisWidth = 40.dp
 private val PlanPadding = 14.dp
 
 private val DangerColor = Color(0xFFEF4444)
+private val WarnColor = Color(0xFFF59E0B)
 private val NowColorDark = Color(0xFFF43F5E)
 private val NowColorLight = Color(0xFFE11D48)
 
@@ -91,11 +109,18 @@ fun WeekScreen(
     zoomValue: Float = PlanZoom.DEFAULT,
     onZoomCommit: (Float) -> Unit = {},
     activeTapCount: Int = 0,
+    onOpenTodo: (String) -> Unit = {},
+    onToggleTodo: (String) -> Unit = {},
+    onPlanField: (String, JsonElement) -> Unit = { _, _ -> },
+    onPlanLook: (String, String) -> Unit = { _, _ -> },
+    onPlanReset: () -> Unit = {},
+    onPlanMarks: (List<PlanMark>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var zoom by remember { mutableStateOf(PlanZoom.normalize(zoomValue)) }
     var isZooming by remember { mutableStateOf(false) }
     var viewModeName by rememberSaveable { mutableStateOf(WeekViewMode.WEEK.name) }
+    var showPlanMenu by rememberSaveable { mutableStateOf(false) }
     val viewMode = WeekViewMode.valueOf(viewModeName)
 
     // Zoom wie im Web im selben Feld (`geraetStand.zoomY`): ändert sich der Wert von außen, zieht die Ansicht nach.
@@ -117,6 +142,9 @@ fun WeekScreen(
     val gridScroll = rememberScrollState()
     val scope = rememberCoroutineScope()
 
+    val options = remember(data) { PlanSettings.read(data) }
+    val dayCount = if (options.weekend) 7 else 5
+
     val weekOffset = weekPagerState.currentPage - START_PAGE
     val dayOffset = dayPagerState.currentPage - START_PAGE
     val weekInfo = remember(weekPagerState.currentPage, nowMillis, timeZone) {
@@ -129,29 +157,40 @@ fun WeekScreen(
         WeekLogic.dayInfo(nowMillis, 0, timeZone).day.weekdayIndex
     }
     val nowMinutes = remember(nowMillis, timeZone) { WeekLogic.minutesOfDay(nowMillis, timeZone) }
-    val range = remember(data.events) { WeekLogic.gridRange(data.events) }
     val isWeek = viewMode == WeekViewMode.WEEK
     val pagerState = if (isWeek) weekPagerState else dayPagerState
+
+    // Aktuelle Seite liefert Zeitraum, Aufgaben-Streifen, Tönung und Leer-Hinweis.
+    val currentWeekSchedule = remember(weekPagerState.currentPage, data, nowMillis, timeZone) {
+        WeekLogic.scheduleForWeek(data, nowMillis, weekPagerState.currentPage - START_PAGE, timeZone)
+    }
+    val currentDaySchedule = remember(dayPagerState.currentPage, data, nowMillis, timeZone) {
+        WeekLogic.scheduleForDay(data, nowMillis, dayPagerState.currentPage - START_PAGE, timeZone)
+    }
+    val range = if (isWeek) {
+        currentWeekSchedule.range
+    } else {
+        remember(data, dayInfo, options) { WeekLogic.rangeFor(data, options, listOf(dayInfo.day.iso)) }
+    }
+    val bounds = remember(data, range, isWeek, dayCount, weekInfo, dayInfo, options.planBounds) {
+        if (!options.planBounds) {
+            emptyList()
+        } else {
+            val dates = if (isWeek) weekInfo.days.take(dayCount).map { it.iso } else listOf(dayInfo.day.iso)
+            WeekLogic.axisBoundaryMins(data.events, data.modules, range, dates)
+        }
+    }
+    val markBands = remember(options.marks, range) { WeekLogic.planMarkBands(options.marks, range) }
+
     val emptyText = stringResource(if (isWeek) R.string.week_empty else R.string.week_day_empty)
     val subtitle = if (isWeek) WeekLogic.weekTopbarSub(weekInfo) else WeekLogic.dayTopbarSub(dayInfo)
     SideEffect { onSubtitleChange(subtitle) }
 
-    val currentWeekHasEvents = remember(weekPagerState.currentPage, data, nowMillis, timeZone) {
-        if (isWeek) {
-            WeekLogic.scheduleForWeek(data, nowMillis, weekPagerState.currentPage - START_PAGE, timeZone).hasEvents
-        } else {
-            true
-        }
+    val showEmpty = if (isWeek) {
+        !currentWeekSchedule.hasEvents
+    } else {
+        currentDaySchedule.events.isEmpty() && currentDaySchedule.chips.isEmpty()
     }
-    val currentDayHasEvents = remember(dayPagerState.currentPage, data, nowMillis, timeZone) {
-        if (isWeek) {
-            true
-        } else {
-            WeekLogic.scheduleForDay(data, nowMillis, dayPagerState.currentPage - START_PAGE, timeZone)
-                .events.isNotEmpty()
-        }
-    }
-    val showEmpty = if (isWeek) !currentWeekHasEvents else !currentDayHasEvents
 
     // Tipp auf einen Wochentag im Kopf: Tagesansicht dieses Tages öffnen (wie `dayopen` im Web).
     val openDay: (Int) -> Unit = { weekdayIndex ->
@@ -195,136 +234,234 @@ fun WeekScreen(
         handledTap = activeTapCount
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        StaleDataBanner(
-            staleMessage = staleMessage,
-            isRefreshing = isRefreshing,
-            onRetry = onRefresh,
-        )
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            StaleDataBanner(
+                staleMessage = staleMessage,
+                isRefreshing = isRefreshing,
+                onRetry = onRefresh,
+            )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = PlanPadding)
-                .padding(top = 8.dp),
-        ) {
-            if (isWeek) {
-                WeekdayHeaderRow(info = weekInfo, onDayClick = openDay)
-            } else {
-                DayHeaderRow(info = dayInfo.day, onClick = backToWeek)
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-
-            BoxWithConstraints(
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxSize()
+                    .padding(horizontal = PlanPadding)
+                    .padding(top = 8.dp),
             ) {
-                val baseHour = WeekLogic.baseHourHeightDp(maxHeight.value, range)
-                val hourHeight = WeekLogic.hourHeightDp(maxHeight.value, range, zoom)
-                val gridHeight = WeekLogic.gridHeightDp(range, hourHeight)
+                if (isWeek) {
+                    val tints = remember(currentWeekSchedule) {
+                        currentWeekSchedule.days.associate { it.info.iso to it.tint }
+                    }
+                    // Aufgaben-Streifen steht wie `.plan-top` im Web über den Wochentag-Köpfen
+                    if (currentWeekSchedule.bars.isNotEmpty()) {
+                        AllDayStrip(
+                            bars = currentWeekSchedule.bars,
+                            dayCount = dayCount,
+                            onOpenTodo = onOpenTodo,
+                        )
+                    }
+                    WeekdayHeaderRow(
+                        info = weekInfo,
+                        dayCount = dayCount,
+                        tints = tints,
+                        onDayClick = openDay,
+                    )
+                } else {
+                    // Aufgaben ohne Uhrzeit stehen in der Tagesansicht über dem Tag-Kopf
+                    if (currentDaySchedule.chips.isNotEmpty()) {
+                        DayChipsRow(
+                            chips = currentDaySchedule.chips,
+                            onOpenTodo = onOpenTodo,
+                            onToggleTodo = onToggleTodo,
+                        )
+                    }
+                    DayHeaderRow(info = dayInfo.day, tint = currentDaySchedule.tint, onClick = backToWeek)
+                }
+                Spacer(modifier = Modifier.height(4.dp))
 
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
-                        .fillMaxSize()
-                        // Zwei-Finger-Zoom wie im Web: live die Stundenhöhe ändern, beim Loslassen speichern.
-                        .pointerInput(baseHour, range) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                var pinchActive = false
-                                var d0 = 1f
-                                var z0 = 1f
-                                var changed = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val pressed = event.changes.filter { it.pressed }
-                                    if (pressed.size >= 2) {
-                                        val a = pressed[0].position
-                                        val b = pressed[1].position
-                                        val d = hypot(a.x - b.x, a.y - b.y)
-                                        if (!pinchActive) {
-                                            if (d > 1f) {
-                                                pinchActive = true
-                                                d0 = d
-                                                z0 = zoom
-                                                isZooming = true
-                                            }
-                                        } else if (d0 > 0f) {
-                                            val z = PlanZoom.normalize(z0 * d / d0)
-                                            if (z != zoom) {
-                                                zoom = z
-                                                changed = true
-                                            }
-                                        }
-                                        event.changes.forEach { if (it.pressed) it.consume() }
-                                    }
-                                    if (event.changes.none { it.pressed }) break
-                                }
-                                isZooming = false
-                                if (changed) {
-                                    val committed = PlanZoom.normalize(zoom)
-                                    zoom = committed
-                                    onZoomCommit(committed)
-                                }
-                            }
-                        },
+                        .weight(1f)
+                        .fillMaxWidth(),
                 ) {
-                    Row(
+                    val baseHour = WeekLogic.baseHourHeightDp(maxHeight.value, range)
+                    val hourHeight = WeekLogic.hourHeightDp(maxHeight.value, range, zoom)
+                    val gridHeight = WeekLogic.gridHeightDp(range, hourHeight)
+
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(gridScroll),
+                            // Zwei-Finger-Zoom wie im Web: live die Stundenhöhe ändern, beim Loslassen speichern.
+                            .pointerInput(baseHour, range) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    var pinchActive = false
+                                    var d0 = 1f
+                                    var z0 = 1f
+                                    var changed = false
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val pressed = event.changes.filter { it.pressed }
+                                        if (pressed.size >= 2) {
+                                            val a = pressed[0].position
+                                            val b = pressed[1].position
+                                            val d = hypot(a.x - b.x, a.y - b.y)
+                                            if (!pinchActive) {
+                                                if (d > 1f) {
+                                                    pinchActive = true
+                                                    d0 = d
+                                                    z0 = zoom
+                                                    isZooming = true
+                                                }
+                                            } else if (d0 > 0f) {
+                                                val z = PlanZoom.normalize(z0 * d / d0)
+                                                if (z != zoom) {
+                                                    zoom = z
+                                                    changed = true
+                                                }
+                                            }
+                                            event.changes.forEach { if (it.pressed) it.consume() }
+                                        }
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                    isZooming = false
+                                    if (changed) {
+                                        val committed = PlanZoom.normalize(zoom)
+                                        zoom = committed
+                                        onZoomCommit(committed)
+                                    }
+                                }
+                            },
                     ) {
-                        TimeAxis(range = range, hourHeightDp = hourHeight, gridHeight = gridHeight)
-                        HorizontalPager(
-                            state = pagerState,
-                            userScrollEnabled = !isZooming,
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(gridHeight.dp),
-                        ) { page ->
-                            if (isWeek) {
-                                val schedule = remember(page, data, nowMillis, timeZone) {
-                                    WeekLogic.scheduleForWeek(data, nowMillis, page - START_PAGE, timeZone)
+                                .fillMaxSize()
+                                .verticalScroll(gridScroll),
+                        ) {
+                            TimeAxis(
+                                range = range,
+                                hourHeightDp = hourHeight,
+                                gridHeight = gridHeight,
+                                stepMin = options.planStep,
+                                bounds = bounds,
+                            )
+                            HorizontalPager(
+                                state = pagerState,
+                                userScrollEnabled = !isZooming,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(gridHeight.dp),
+                            ) { page ->
+                                if (isWeek) {
+                                    val schedule = remember(page, data, nowMillis, timeZone, range) {
+                                        WeekLogic.scheduleForWeek(
+                                            data,
+                                            nowMillis,
+                                            page - START_PAGE,
+                                            timeZone,
+                                            rangeOverride = range,
+                                        )
+                                    }
+                                    PlanGridPage(
+                                        days = schedule.days.take(dayCount),
+                                        range = range,
+                                        nowMinutes = nowMinutes,
+                                        hourHeightDp = hourHeight,
+                                        options = options,
+                                        bounds = bounds,
+                                        marks = markBands,
+                                        onOpenEvent = onOpenEvent,
+                                        onOpenTodo = onOpenTodo,
+                                    )
+                                } else {
+                                    val schedule = remember(page, data, nowMillis, timeZone, range) {
+                                        WeekLogic.scheduleForDay(
+                                            data,
+                                            nowMillis,
+                                            page - START_PAGE,
+                                            timeZone,
+                                            rangeOverride = range,
+                                        )
+                                    }
+                                    PlanGridPage(
+                                        days = listOf(schedule),
+                                        range = range,
+                                        nowMinutes = nowMinutes,
+                                        hourHeightDp = hourHeight,
+                                        options = options,
+                                        bounds = bounds,
+                                        marks = markBands,
+                                        onOpenEvent = onOpenEvent,
+                                        onOpenTodo = onOpenTodo,
+                                    )
                                 }
-                                PlanGridPage(
-                                    days = schedule.days,
-                                    range = range,
-                                    nowMinutes = nowMinutes,
-                                    hourHeightDp = hourHeight,
-                                    onOpenEvent = onOpenEvent,
-                                )
-                            } else {
-                                val schedule = remember(page, data, nowMillis, timeZone) {
-                                    WeekLogic.scheduleForDay(data, nowMillis, page - START_PAGE, timeZone)
-                                }
-                                PlanGridPage(
-                                    days = listOf(schedule),
-                                    range = range,
-                                    nowMinutes = nowMinutes,
-                                    hourHeightDp = hourHeight,
-                                    onOpenEvent = onOpenEvent,
-                                )
                             }
                         }
-                    }
 
-                    if (showEmpty) {
-                        HintCard(
-                            text = emptyText,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(12.dp),
-                        )
+                        if (showEmpty) {
+                            HintCard(
+                                text = emptyText,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(12.dp),
+                            )
+                        }
                     }
                 }
             }
         }
+
+        val settingsLabel = stringResource(R.string.plan_settings_settings_button)
+        SmallFloatingActionButton(
+            onClick = { showPlanMenu = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(14.dp)
+                .semantics { contentDescription = settingsLabel },
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ) {
+            MoreDotsIcon(color = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
+
+    if (showPlanMenu) {
+        PlanSettingsDialog(
+            options = options,
+            zoom = zoom,
+            onZoomCommit = onZoomCommit,
+            onField = onPlanField,
+            onLook = onPlanLook,
+            onResetLook = onPlanReset,
+            onMarks = onPlanMarks,
+            onDismiss = { showPlanMenu = false },
+        )
+    }
+}
+
+/** Drei Punkte senkrecht wie `ICON.more` im Stundenplan-Knopf der Web-App. */
+@Composable
+private fun MoreDotsIcon(color: Color) {
+    Canvas(modifier = Modifier.size(24.dp)) {
+        val radius = 1.6.dp.toPx()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val gap = 6.dp.toPx()
+        drawCircle(color = color, radius = radius, center = Offset(cx, cy - gap))
+        drawCircle(color = color, radius = radius, center = Offset(cx, cy))
+        drawCircle(color = color, radius = radius, center = Offset(cx, cy + gap))
     }
 }
 
 /** Wochentag-Köpfe über dem Raster wie `.plan-days` der Web-App: 54 dp hoch, 10 dp Radius, 2 dp Abstand. */
 @Composable
-private fun WeekdayHeaderRow(info: WeekInfo, onDayClick: (Int) -> Unit) {
+private fun WeekdayHeaderRow(
+    info: WeekInfo,
+    dayCount: Int,
+    tints: Map<String, DayTint?>,
+    onDayClick: (Int) -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -332,10 +469,11 @@ private fun WeekdayHeaderRow(info: WeekInfo, onDayClick: (Int) -> Unit) {
         Spacer(modifier = Modifier.width(AxisWidth))
         Spacer(modifier = Modifier.width(4.dp))
         Row(modifier = Modifier.weight(1f)) {
-            info.days.forEach { day ->
+            info.days.take(dayCount).forEach { day ->
                 DayHeadCard(
                     day = day,
                     wide = false,
+                    tint = tints[day.iso],
                     onClick = { onDayClick(day.weekdayIndex) },
                     modifier = Modifier
                         .weight(1f)
@@ -348,7 +486,7 @@ private fun WeekdayHeaderRow(info: WeekInfo, onDayClick: (Int) -> Unit) {
 
 /** Kopf der Tagesansicht: ein breiter Tag-Kopf, Tipp führt zur Woche zurück (wie `data-act="toweek"`). */
 @Composable
-private fun DayHeaderRow(info: WeekDayInfo, onClick: () -> Unit) {
+private fun DayHeaderRow(info: WeekDayInfo, tint: DayTint?, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -358,10 +496,213 @@ private fun DayHeaderRow(info: WeekDayInfo, onClick: () -> Unit) {
         DayHeadCard(
             day = info,
             wide = true,
+            tint = tint,
             onClick = onClick,
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 2.dp),
+        )
+    }
+}
+
+private fun mixColor(overlay: Color, base: Color, fraction: Float): Color = Color(
+    red = overlay.red * fraction + base.red * (1f - fraction),
+    green = overlay.green * fraction + base.green * (1f - fraction),
+    blue = overlay.blue * fraction + base.blue * (1f - fraction),
+    alpha = base.alpha,
+)
+
+/** Aufgaben-Streifen über der Woche wie `.plan-top`/`.allday-strip` der Web-App. */
+@Composable
+private fun AllDayStrip(
+    bars: List<AllDayBar>,
+    dayCount: Int,
+    onOpenTodo: (String) -> Unit,
+) {
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val maxRow = bars.maxOfOrNull { it.row } ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Spacer(modifier = Modifier.width(AxisWidth))
+        Spacer(modifier = Modifier.width(4.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .height(52.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            for (row in 0..maxRow) {
+                val rowBars = bars.filter { it.row == row }.sortedBy { it.startIndex }
+                if (rowBars.isEmpty()) continue
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    var col = 0
+                    rowBars.forEach { bar ->
+                        if (bar.startIndex > col) {
+                            Spacer(modifier = Modifier.weight((bar.startIndex - col).toFloat()))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight((bar.endIndex - bar.startIndex + 1).toFloat())
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                        ) {
+                            AllDayBarView(bar = bar, card = card, onOpenTodo = onOpenTodo)
+                        }
+                        col = bar.endIndex + 1
+                    }
+                    if (col < dayCount) {
+                        Spacer(modifier = Modifier.weight((dayCount - col).toFloat()))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AllDayBarView(bar: AllDayBar, card: Color, onOpenTodo: (String) -> Unit) {
+    val fill = Color(bar.colorArgb)
+    val accent = when (bar.type) {
+        WeekLogic.KIND_KLAUSUR -> DangerColor
+        WeekLogic.KIND_ABGABE -> WarnColor
+        else -> fill
+    }
+    val background = mixColor(fill, card, 0.22f)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val decoration = if (bar.done) TextDecoration.LineThrough else null
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(if (bar.done) 0.6f else 1f)
+            .clip(RoundedCornerShape(8.dp))
+            .background(background)
+            .clickable { onOpenTodo(bar.id) },
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .fillMaxHeight()
+                .background(accent),
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 5.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = bar.title,
+                color = onSurface,
+                fontSize = 12.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = decoration,
+            )
+            Text(
+                text = bar.dateLabel,
+                color = onSurface.copy(alpha = 0.75f),
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = decoration,
+            )
+        }
+    }
+}
+
+/** Aufgaben ohne Uhrzeit unter dem Tag-Kopf der Tagesansicht wie `.plan-dchips`. */
+@Composable
+private fun DayChipsRow(
+    chips: List<PlanChip>,
+    onOpenTodo: (String) -> Unit,
+    onToggleTodo: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = AxisWidth + 4.dp)
+            .padding(top = 2.dp, bottom = 4.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        chips.forEach { chip ->
+            DayChip(chip = chip, onOpenTodo = onOpenTodo, onToggleTodo = onToggleTodo)
+        }
+    }
+}
+
+@Composable
+private fun DayChip(
+    chip: PlanChip,
+    onOpenTodo: (String) -> Unit,
+    onToggleTodo: (String) -> Unit,
+) {
+    val color = Color(chip.colorArgb)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = Modifier
+            .alpha(if (chip.done) 0.55f else 1f)
+            .clip(shape)
+            .background(color.copy(alpha = 0.14f))
+            .then(
+                if (chip.done) {
+                    Modifier.dashedOutline(color, 1.dp, 8.dp)
+                } else {
+                    Modifier.border(1.dp, color, shape)
+                },
+            )
+            .clickable { onOpenTodo(chip.id) }
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(15.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(if (chip.done) color else Color.Transparent)
+                .border(1.5.dp, color, RoundedCornerShape(3.dp))
+                .then(
+                    if (chip.checkable) {
+                        Modifier.clickable { onToggleTodo(chip.id) }
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (chip.done) {
+                Text(
+                    text = "✓",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Text(
+            text = chip.title.ifBlank { stringResource(R.string.plan_kind_todo) },
+            color = onSurface,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textDecoration = if (chip.done) TextDecoration.LineThrough else null,
+            modifier = Modifier.widthIn(max = 180.dp),
         )
     }
 }
@@ -371,6 +712,7 @@ private fun DayHeaderRow(info: WeekDayInfo, onClick: () -> Unit) {
 private fun DayHeadCard(
     day: WeekDayInfo,
     wide: Boolean,
+    tint: DayTint? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -382,11 +724,35 @@ private fun DayHeadCard(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val shape = RoundedCornerShape(10.dp)
 
+    var bgColor = if (today) accent else card
+    var barColor: Color? = null
+    if (!today && tint != null) {
+        tint.colors.forEach { tintColor -> bgColor = mixColor(Color(tintColor), bgColor, 0.12f) }
+        barColor = if (tint.open) {
+            tint.firstOpenColor?.let { Color(it) }
+        } else {
+            Color(tint.doneColor).copy(alpha = 0.5f)
+        }
+    }
+
     Column(
         modifier = modifier
             .height(54.dp)
             .clip(shape)
-            .background(if (today) accent else card)
+            .background(bgColor)
+            .then(
+                if (barColor != null) {
+                    Modifier.drawBehind {
+                        drawRect(
+                            color = barColor,
+                            topLeft = Offset(0f, size.height - 4.dp.toPx()),
+                            size = Size(size.width, 4.dp.toPx()),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .border(1.dp, if (today) Color.Transparent else line, shape)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -433,21 +799,35 @@ private fun DayHeadCard(
     }
 }
 
-/** Raster einer Seite (Woche oder Tag): nur waagerechte Stundenlinien, keine senkrechten Tageslinien. */
+/** Raster einer Seite (Woche oder Tag): Linien, Modulgrenzen, Leisten und Blöcke. */
 @Composable
 private fun PlanGridPage(
     days: List<DaySchedule>,
     range: GridRange,
     nowMinutes: Int,
     hourHeightDp: Float,
+    options: PlanOptions,
+    bounds: List<AxisBoundary>,
+    marks: List<PlanMarkBand>,
     onOpenEvent: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
 ) {
     val outline = MaterialTheme.colorScheme.outlineVariant
-    Box(modifier = Modifier.fillMaxSize()) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
+    val gridColor = options.gridColorArgb?.let { Color(it) }
+    val gridHeight = WeekLogic.gridHeightDp(range, hourHeightDp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (gridColor != null) Modifier.background(gridColor) else Modifier),
+    ) {
         Canvas(modifier = Modifier.matchParentSize()) {
-            var minute = range.startMin
-            while (minute <= range.endMin) {
-                if (minute % 60 == 0) {
+            if (options.planLines) {
+                val step = if (options.planStep in PlanOptions.PLAN_STEPS) options.planStep else PlanOptions.DEFAULT_STEP
+                var minute = range.startMin
+                while (minute <= range.endMin) {
                     val y = WeekLogic.yDp(minute, range, hourHeightDp).dp.toPx()
                     drawLine(
                         color = outline,
@@ -455,10 +835,101 @@ private fun PlanGridPage(
                         end = Offset(size.width, y),
                         strokeWidth = 1.dp.toPx(),
                     )
+                    minute += step
                 }
-                minute += 30
+            } else {
+                var minute = ((range.startMin + 29) / 30) * 30
+                while (minute <= range.endMin) {
+                    if (minute % 60 == 0) {
+                        val y = WeekLogic.yDp(minute, range, hourHeightDp).dp.toPx()
+                        drawLine(
+                            color = outline,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+                    minute += 30
+                }
+            }
+            bounds.forEach { bound ->
+                val y = WeekLogic.yDp(bound.minute, range, hourHeightDp).dp.toPx()
+                val color = (bound.colorArgb?.let { Color(it) } ?: onSurface).copy(alpha = 0.55f)
+                drawLine(
+                    color = color,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            marks.forEach { mark ->
+                if (mark.band) {
+                    val y0 = WeekLogic.yDp(mark.fromMin, range, hourHeightDp).dp.toPx()
+                    val y1 = WeekLogic.yDp(mark.toMin, range, hourHeightDp).dp.toPx()
+                    if (y1 > y0) {
+                        drawRect(
+                            color = accent.copy(alpha = 0.10f),
+                            topLeft = Offset(0f, y0),
+                            size = Size(size.width, y1 - y0),
+                        )
+                    }
+                } else {
+                    val y = WeekLogic.yDp(mark.fromMin, range, hourHeightDp).dp.toPx()
+                    drawLine(
+                        color = accent.copy(alpha = 0.70f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx())),
+                    )
+                }
             }
         }
+
+        // Beschriftungen der Leisten liegen hinter den Blöcken wie `.pmark span` im Web.
+        marks.forEach { mark ->
+            if (mark.label.isNotEmpty()) {
+                if (mark.band) {
+                    val y0 = WeekLogic.yDp(mark.fromMin, range, hourHeightDp).dp
+                    val y1 = WeekLogic.yDp(mark.toMin, range, hourHeightDp).dp
+                    val offset = ((y0 + y1) / 2 - 7.dp)
+                        .coerceIn(0.dp, (gridHeight.dp - 14.dp).coerceAtLeast(0.dp))
+                    Box(
+                        modifier = Modifier
+                            .offset(y = offset)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = mark.label,
+                            color = onSurface.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    val y = WeekLogic.yDp(mark.fromMin, range, hourHeightDp).dp
+                    val offset = (y + 2.dp).coerceIn(0.dp, (gridHeight.dp - 14.dp).coerceAtLeast(0.dp))
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 4.dp, y = offset),
+                    ) {
+                        Text(
+                            text = mark.label,
+                            color = onSurface.copy(alpha = 0.85f),
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
         Row(modifier = Modifier.fillMaxSize()) {
             days.forEach { day ->
                 val nowMinute = if (day.info.isToday && WeekLogic.nowLineOffset(range, nowMinutes, true) != null) {
@@ -471,7 +942,9 @@ private fun PlanGridPage(
                     range = range,
                     hourHeightDp = hourHeightDp,
                     nowMinute = nowMinute,
+                    options = options,
                     onOpenEvent = onOpenEvent,
+                    onOpenTodo = onOpenTodo,
                 )
             }
         }
@@ -479,17 +952,22 @@ private fun PlanGridPage(
 }
 
 /**
- * Zeitachse wie `.axis` der Web-App: volle Stunden 10 sp, halbe Stunden 9 sp und blasser.
- * Bei sehr kleiner Stundenhöhe wird nur jede zweite Beschriftung gezeigt, damit sie lesbar bleibt.
+ * Zeitachse wie `.axis` der Web-App: Beschriftungen im eingestellten Abstand, Modulgrenzen
+ * mit Farbstrich und Zeit an ihrer Stelle.
  */
 @Composable
-private fun TimeAxis(range: GridRange, hourHeightDp: Float, gridHeight: Float) {
-    val labels = remember(range, hourHeightDp) {
-        val stepPx = 30f * hourHeightDp / 60f
-        val every = maxOf(1, ceil(14f / stepPx.coerceAtLeast(0.1f)).toInt())
-        WeekLogic.axisLabels(range).filterIndexed { index, _ -> index % every == 0 }
+private fun TimeAxis(
+    range: GridRange,
+    hourHeightDp: Float,
+    gridHeight: Float,
+    stepMin: Int,
+    bounds: List<AxisBoundary>,
+) {
+    val labels = remember(range, hourHeightDp, stepMin, bounds) {
+        WeekLogic.axisTicks(range = range, hourHeightDp = hourHeightDp, stepMin = stepMin, bounds = bounds)
     }
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val surface = MaterialTheme.colorScheme.surfaceContainerLow
     Box(
         modifier = Modifier
             .width(AxisWidth)
@@ -513,6 +991,35 @@ private fun TimeAxis(range: GridRange, hourHeightDp: Float, gridHeight: Float) {
                 maxLines = 1,
             )
         }
+        bounds.forEach { bound ->
+            val y = WeekLogic.yDp(bound.minute, range, hourHeightDp).dp
+            val offsetY = (y - 6.dp).coerceIn(0.dp, (gridHeight.dp - 14.dp).coerceAtLeast(0.dp))
+            val color = bound.colorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            Row(
+                modifier = Modifier
+                    .offset(y = offsetY)
+                    .width(AxisWidth),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(12.dp)
+                        .background(color, RoundedCornerShape(2.dp)),
+                )
+                Text(
+                    text = WeekLogic.formatTime(bound.minute),
+                    modifier = Modifier
+                        .background(surface, RoundedCornerShape(2.dp))
+                        .padding(start = 2.dp, end = 1.dp),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -522,7 +1029,9 @@ private fun RowScope.DayColumn(
     range: GridRange,
     hourHeightDp: Float,
     nowMinute: Int?,
+    options: PlanOptions,
     onOpenEvent: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -544,11 +1053,16 @@ private fun RowScope.DayColumn(
                     .width((laneWidth - 4f).coerceAtLeast(1f).dp)
                     .height(height),
             ) {
-                EventCard(event = event, onClick = { onOpenEvent(event.id) })
+                PlanBlockCard(
+                    item = event,
+                    onOpenEvent = onOpenEvent,
+                    onOpenTodo = onOpenTodo,
+                )
             }
         }
         if (nowMinute != null) {
-            val nowColor = LocalNowColor.current
+            val nowColor = options.nowColorArgb?.let { Color(it) }
+                ?: LocalNowColor.current
                 ?: if (AppColors.isDark(MaterialTheme.colorScheme.surface)) NowColorDark else NowColorLight
             Canvas(modifier = Modifier.matchParentSize()) {
                 val y = WeekLogic.yDp(nowMinute, range, hourHeightDp).dp.toPx()
@@ -578,6 +1092,119 @@ private fun RowScope.DayColumn(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlanBlockCard(
+    item: PositionedEvent,
+    onOpenEvent: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
+) {
+    when (item.kind) {
+        WeekLogic.KIND_EVENT -> EventCard(event = item, onClick = { onOpenEvent(item.id) })
+        WeekLogic.KIND_ERINNERUNG -> ReminderCard(item = item)
+        else -> TodoBlockCard(item = item, onClick = { onOpenTodo(item.id) })
+    }
+}
+
+/** Erinnerung mit Uhrzeit wie `.block-erin`: gepunktet in der Akzentfarbe. */
+@Composable
+private fun ReminderCard(item: PositionedEvent) {
+    val accent = MaterialTheme.colorScheme.primary
+    val content = MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(shape)
+            .background(accent.copy(alpha = 0.14f))
+            .dashedOutline(accent, 1.5.dp, 10.dp, dotted = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = item.title,
+                color = content,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${WeekLogic.formatTime(item.startMin)} · ${stringResource(R.string.plan_kind_erinnerung)}",
+                color = content.copy(alpha = 0.9f),
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** To-Do, Abgabe oder Klausur mit Uhrzeit wie `.block-todo`/`.block-outline` der Web-App. */
+@Composable
+private fun TodoBlockCard(item: PositionedEvent, onClick: () -> Unit) {
+    val accent = Color(item.colorArgb)
+    val content = MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(9.dp)
+    val typeLabel = when (item.kind) {
+        WeekLogic.KIND_ABGABE -> stringResource(R.string.plan_kind_abgabe)
+        WeekLogic.KIND_KLAUSUR -> stringResource(R.string.plan_kind_klausur)
+        else -> stringResource(R.string.plan_kind_todo)
+    }
+    val smallText = if (item.done) {
+        "${WeekLogic.formatTime(item.startMin)} · ${stringResource(R.string.plan_kind_done)}"
+    } else {
+        "${WeekLogic.formatTime(item.startMin)} · $typeLabel"
+    }
+    val titleColor = if (!item.done && item.kind == WeekLogic.KIND_TODO) Color.White else content
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(if (item.done) 0.7f else 1f)
+            .clip(shape)
+            .background(accent.copy(alpha = if (item.done) 0.06f else 0.10f))
+            .then(
+                if (item.done) {
+                    Modifier.dashedOutline(accent.copy(alpha = 0.5f), 1.dp, 9.dp)
+                } else {
+                    Modifier.dashedOutline(accent, 2.dp, 9.dp)
+                },
+            )
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = item.title,
+                color = titleColor,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = smallText,
+                color = (if (!item.done && item.kind == WeekLogic.KIND_TODO) Color.White else content).copy(alpha = 0.9f),
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -650,4 +1277,26 @@ private fun EventCard(event: PositionedEvent, onClick: () -> Unit) {
             }
         }
     }
+}
+
+/** Gestrichelter bzw. gepunkteter Rahmen wie `border: 2px dashed` im Web. */
+private fun Modifier.dashedOutline(
+    color: Color,
+    width: Dp,
+    radius: Dp,
+    dotted: Boolean = false,
+): Modifier = drawBehind {
+    val stroke = width.toPx()
+    val effect = if (dotted) {
+        PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()), 0f)
+    } else {
+        PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()), 0f)
+    }
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(stroke / 2f, stroke / 2f),
+        size = Size(size.width - stroke, size.height - stroke),
+        cornerRadius = CornerRadius(radius.toPx(), radius.toPx()),
+        style = Stroke(width = stroke, pathEffect = effect),
+    )
 }

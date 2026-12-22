@@ -27,6 +27,8 @@ import de.bananiboii.studienplaner.data.MensaApi
 import de.bananiboii.studienplaner.data.MensaCacheStore
 import de.bananiboii.studienplaner.data.MensaCachedWeek
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.PlanMark
+import de.bananiboii.studienplaner.data.PlanSettings
 import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.SharedPreferencesMensaCache
 import de.bananiboii.studienplaner.data.SharedPreferencesUserDataStore
@@ -76,6 +78,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -434,6 +437,32 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, _ ->
             DeviceStand.withField(doc, DeviceStand.FIELD_ZOOM_Y, JsonPrimitive(PlanZoom.normalize(zoom)))
         }
+    }
+
+    /** Schreibt eine Stundenplan-Option wie die Web-App in den Gerätestand (`geraetStand`). */
+    fun setPlanField(field: String, value: JsonElement) {
+        applyLocalEdit { doc, _ -> DeviceStand.withField(doc, field, value) }
+    }
+
+    /** Setzt `geraetStand.planLook.grid` oder `.now` wie die Web-App (Farben im Stundenplan-Menü). */
+    fun setPlanLook(key: String, value: String) {
+        applyLocalEdit { doc, _ ->
+            PlanSettings.withLook(
+                doc,
+                grid = if (key == "grid") value else null,
+                now = if (key == "now") value else null,
+            )
+        }
+    }
+
+    /** „Standard“ im Stundenplan-Menü: Hintergrund und Jetzt-Linie zurücksetzen. */
+    fun resetPlanLook() {
+        applyLocalEdit { doc, _ -> PlanSettings.resetLook(doc) }
+    }
+
+    /** Schreibt die Leisten & Pausen in `settings.planMarks` (wie im Web). */
+    fun setPlanMarks(marks: List<PlanMark>) {
+        applyLocalEdit { doc, _ -> PlanSettings.withMarks(doc, marks) }
     }
 
     /** „Leiste wechseln“ wie `toggleNavSide` der Web-App: untere Leiste oder linke Seitenleiste. */

@@ -15,6 +15,7 @@ jobs:
       - name: Dateien anwenden
         run: |
           set -euo pipefail
+          while read -r h p; do a=$(tr -d '\n\r ' < "$p" | sha256sum | cut -d' ' -f1); if [ "$a" != "$h" ]; then echo "BAD $p"; exit 1; fi; echo "OK $p"; done < .sync/coach-parts.sha256
           cat .sync/coach-p*.txt | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/coach-sync.tar.xz"
           echo "c79750856e0bbe87ba22b8083614decb160555e40df09b7612cc2e8ab582864b  $RUNNER_TEMP/coach-sync.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/coach-sync.tar.xz" -C .

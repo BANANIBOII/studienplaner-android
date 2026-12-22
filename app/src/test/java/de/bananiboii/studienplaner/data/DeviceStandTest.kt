@@ -276,4 +276,44 @@ class DeviceStandTest {
         assertTrue(PlanSettings.read(withMarks).weekend)
         assertEquals("left", DeviceStand.navSide(withMarks))
     }
+
+    @Test
+    fun calendarFoldReadsAndWritesGeraetStandCalLikeWeb() {
+        assertFalse(CalendarSettings.readFold(UserData()))
+        val doc = UserData(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    put("zoomY", 1.3)
+                    putJsonObject("cal") {
+                        put("style", "pill")
+                        put("w", 115)
+                        put("h", 140)
+                        put("fold", false)
+                        put("extra", "bleibt")
+                    }
+                }
+            },
+        )
+        assertFalse(CalendarSettings.readFold(doc))
+        val folded = CalendarSettings.withFold(doc, true)
+        assertTrue(CalendarSettings.readFold(folded))
+        val cal = DeviceStand.stand(folded)["cal"] as JsonObject
+        assertEquals("pill", (cal["style"] as JsonPrimitive).contentOrNull)
+        assertEquals(115, (cal["w"] as JsonPrimitive).intOrNull)
+        assertEquals(140, (cal["h"] as JsonPrimitive).intOrNull)
+        assertEquals("bleibt", (cal["extra"] as JsonPrimitive).contentOrNull)
+        assertEquals(1.3f, DeviceStand.zoomY(folded) ?: 0f, 0.0001f)
+
+        val unfolded = CalendarSettings.withFold(folded, false)
+        assertFalse(CalendarSettings.readFold(unfolded))
+        assertEquals("pill", (DeviceStand.stand(unfolded)["cal"] as JsonObject)["style"].toString().trim('"'))
+
+        // Ohne vorhandenes cal-Objekt schreibt die App dieselben Standardwerte wie `calSet` im Web.
+        val fresh = CalendarSettings.withFold(UserData(), true)
+        val freshCal = DeviceStand.stand(fresh)["cal"] as JsonObject
+        assertEquals("bar", (freshCal["style"] as JsonPrimitive).contentOrNull)
+        assertEquals(100, (freshCal["w"] as JsonPrimitive).intOrNull)
+        assertEquals(100, (freshCal["h"] as JsonPrimitive).intOrNull)
+        assertTrue(CalendarSettings.readFold(fresh))
+    }
 }

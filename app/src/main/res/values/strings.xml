@@ -64,6 +64,12 @@
     <string name="calendar_open">Kalender öffnen</string>
     <string name="calendar_prev">Vorheriger Monat</string>
     <string name="calendar_next">Nächster Monat</string>
+    <string name="calendar_prev_week">Vorherige Woche</string>
+    <string name="calendar_next_week">Nächste Woche</string>
+    <string name="calendar_expand">Ausklappen</string>
+    <string name="calendar_collapse">Einklappen</string>
+    <string name="calendar_show_month">Monat anzeigen</string>
+    <string name="calendar_show_week">Nur diese Woche zeigen</string>
     <string name="calendar_today">Heute</string>
     <string name="calendar_select_day">Tippe auf einen Tag, um die Einträge zu sehen.</string>
     <string name="calendar_no_entries">Keine Einträge an diesem Tag.</string>

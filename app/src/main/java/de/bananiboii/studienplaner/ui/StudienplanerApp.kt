@@ -652,6 +652,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     },
                                     onPlanSubtitle = { planSubtitle = it },
                                     onCalendarSubtitle = { calendarSubtitle = it },
+                                    onToggleCalendarFold = appViewModel::toggleCalendarFold,
                                     chatOpen = chatOpen,
                                     onOpenChat = {
                                         chatOpen = true
@@ -1138,6 +1139,7 @@ private fun DataContent(
     onDeleteTodo: (String) -> Unit,
     onPlanSubtitle: (String) -> Unit,
     onCalendarSubtitle: (String) -> Unit,
+    onToggleCalendarFold: () -> Unit,
     chatOpen: Boolean,
     onOpenChat: () -> Unit,
     onCloseChat: () -> Unit,
@@ -1296,6 +1298,7 @@ private fun DataContent(
                         onRefresh = onRetry,
                         onOpenEvent = onOpenEvent,
                         onOpenTodo = onOpenTodo,
+                        onToggleFold = onToggleCalendarFold,
                         onMonthLabelChange = onCalendarSubtitle,
                         activeTapCount = activeTapCount,
                         modifier = Modifier.fillMaxSize(),

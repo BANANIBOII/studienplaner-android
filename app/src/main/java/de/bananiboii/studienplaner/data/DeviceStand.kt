@@ -52,6 +52,7 @@ object DeviceStand {
     const val FIELD_PLAN_LINES = "planLines"
     const val FIELD_PLAN_BOUNDS = "planBounds"
     const val FIELD_PLAN_LOOK = "planLook"
+    const val FIELD_CAL = "cal"
     const val LAYOUT_DASH = "dash"
     const val NAV_LEFT = "left"
     const val NAV_BOTTOM = "bottom"

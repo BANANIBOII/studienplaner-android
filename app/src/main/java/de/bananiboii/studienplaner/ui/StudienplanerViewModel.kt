@@ -12,6 +12,7 @@ import de.bananiboii.studienplaner.data.AuthRepository
 import de.bananiboii.studienplaner.data.AuthSession
 import de.bananiboii.studienplaner.data.BackupJson
 import de.bananiboii.studienplaner.data.BackupParts
+import de.bananiboii.studienplaner.data.CalendarSettings
 import de.bananiboii.studienplaner.data.CancelRangeEdit
 import de.bananiboii.studienplaner.data.DashCardLayout
 import de.bananiboii.studienplaner.data.DeviceStand
@@ -463,6 +464,13 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     /** Schreibt die Leisten & Pausen in `settings.planMarks` (wie im Web). */
     fun setPlanMarks(marks: List<PlanMark>) {
         applyLocalEdit { doc, _ -> PlanSettings.withMarks(doc, marks) }
+    }
+
+    /** Klappt den Kalender wie `calfold` der Web-App auf eine Woche ein oder wieder aus (`geraetStand.cal.fold`). */
+    fun toggleCalendarFold() {
+        applyLocalEdit { doc, _ ->
+            CalendarSettings.withFold(doc, !CalendarSettings.readFold(doc))
+        }
     }
 
     /** „Leiste wechseln“ wie `toggleNavSide` der Web-App: untere Leiste oder linke Seitenleiste. */

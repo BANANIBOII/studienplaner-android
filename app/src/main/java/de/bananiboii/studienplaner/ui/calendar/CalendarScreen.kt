@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui.calendar
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,17 +42,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
+import de.bananiboii.studienplaner.data.CalendarSettings
 import de.bananiboii.studienplaner.data.PlanColors
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.AppCard
@@ -62,7 +68,6 @@ import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
-import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.today.DueGroup
 import de.bananiboii.studienplaner.ui.today.TodayLogic
 import de.bananiboii.studienplaner.ui.week.WeekLogic
@@ -73,8 +78,10 @@ private const val START_PAGE = 2000
 private const val PAGE_COUNT = 4001
 
 /**
- * Monatsansicht im Material-You-Stil: Wochentage, Monatstage mit Markierungen je Art,
- * Monatswechsel per Pfeil und Wischen, „Heute“-Knopf und Einträge des gewählten Tages.
+ * Monats- und Wochenansicht im Material-You-Stil: Wochentage, Monatstage bzw. eine Woche mit
+ * Markierungen je Art und Terminfarben je Modul, Monats-/Wochenwechsel per Pfeil und Wischen,
+ * „Heute“-Knopf, Ein-/Ausklappen wie `calfold` der Web-App (`geraetStand.cal.fold`) und die
+ * Einträge des gewählten Tages.
  */
 @Composable
 fun CalendarScreen(
@@ -84,6 +91,7 @@ fun CalendarScreen(
     onRefresh: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    onToggleFold: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     onMonthLabelChange: (String) -> Unit = {},
     activeTapCount: Int = 0,
@@ -95,25 +103,89 @@ fun CalendarScreen(
     val todayMillis = remember { System.currentTimeMillis() }
     val timeZone = remember { TimeZone.getDefault() }
     val todayIso = remember(todayMillis, timeZone) { WeekLogic.isoDate(todayMillis, timeZone) }
-    val pagerState = rememberPagerState(initialPage = START_PAGE, pageCount = { PAGE_COUNT })
+    val folded = CalendarSettings.readFold(data)
+    val monthPagerState = rememberPagerState(initialPage = START_PAGE, pageCount = { PAGE_COUNT })
+    val weekPagerState = rememberPagerState(initialPage = START_PAGE, pageCount = { PAGE_COUNT })
     val scope = rememberCoroutineScope()
-    val monthOffset = pagerState.currentPage - START_PAGE
-    val month = remember(pagerState.currentPage, data, todayMillis, timeZone) {
+    var selectedIso by rememberSaveable { mutableStateOf<String?>(todayIso) }
+    var foldedBaseIso by rememberSaveable { mutableStateOf(CalendarLogic.mondayIso(todayIso)) }
+    var handledWeekPage by rememberSaveable { mutableIntStateOf(START_PAGE) }
+    var weekNavReady by remember { mutableStateOf(!folded) }
+    val monthOffset = monthPagerState.currentPage - START_PAGE
+    val month = remember(monthPagerState.currentPage, data, todayMillis, timeZone) {
         CalendarLogic.monthForOffset(todayMillis, monthOffset, data, timeZone)
     }
-    var selectedIso by rememberSaveable { mutableStateOf<String?>(todayIso) }
-    val activeSelectedIso = selectedIso?.takeIf { iso -> month.days.any { it.iso == iso } }
+    val weekOffset = weekPagerState.currentPage - START_PAGE
+    val weekStartIso = CalendarLogic.addDaysIso(foldedBaseIso, 7 * weekOffset) ?: foldedBaseIso
+    val foldedWeek = remember(weekStartIso, data, todayMillis, timeZone) {
+        CalendarLogic.weekForDate(weekStartIso, todayMillis, data, timeZone)
+    }
+    val gridTitle = if (folded) foldedWeek.label else month.label
+    val activeSelectedIso = if (folded) {
+        selectedIso?.takeIf { iso -> foldedWeek.days.any { it.iso == iso } }
+    } else {
+        selectedIso?.takeIf { iso -> month.days.any { it.iso == iso } }
+    }
     val entriesByDate = remember(data) { CalendarLogic.entriesByDate(data) }
     val entries = activeSelectedIso?.let { iso -> entriesByDate[iso].orEmpty() }.orEmpty()
     val entriesScroll = rememberScrollState()
     var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
 
+    // Ein-/Ausklappen wie `calfold`: eingeklappt eine Woche um den gewählten Tag, aufgeklappt der
+    // Monat des gewählten Tages. Der Zustand kommt aus `geraetStand.cal.fold`.
+    LaunchedEffect(folded) {
+        if (folded) {
+            weekNavReady = false
+            foldedBaseIso = CalendarLogic.mondayIso(selectedIso ?: todayIso)
+            handledWeekPage = START_PAGE
+            weekPagerState.scrollToPage(START_PAGE)
+            weekNavReady = true
+        } else {
+            weekNavReady = false
+            val offset = CalendarLogic.monthOffsetForIso(todayMillis, selectedIso ?: todayIso, timeZone)
+            val target = (START_PAGE + offset).coerceIn(0, PAGE_COUNT - 1)
+            if (monthPagerState.currentPage != target) monthPagerState.scrollToPage(target)
+            weekNavReady = true
+        }
+    }
+
+    // Wischen/Pfeile in der Wochenansicht: gewählter Tag wandert wie `calStep` um ganze Wochen.
+    LaunchedEffect(weekPagerState.settledPage) {
+        if (folded && weekNavReady) {
+            val delta = weekPagerState.settledPage - handledWeekPage
+            if (delta != 0) {
+                val base = selectedIso ?: foldedBaseIso
+                selectedIso = CalendarLogic.addDaysIso(base, 7 * delta) ?: base
+                handledWeekPage = weekPagerState.settledPage
+            }
+        }
+    }
+
+    val goToday: () -> Unit = {
+        selectedIso = todayIso
+        scope.launch {
+            if (folded) {
+                weekNavReady = false
+                foldedBaseIso = CalendarLogic.mondayIso(todayIso)
+                handledWeekPage = START_PAGE
+                weekPagerState.scrollToPage(START_PAGE)
+                weekNavReady = true
+            } else {
+                monthPagerState.animateScrollToPage(START_PAGE)
+            }
+        }
+    }
+
     // Tipp auf den aktiven Reiter wie `calActiveTap` der Web-App: anderer Monat/Tag → heute, sonst nach oben.
     LaunchedEffect(activeTapCount) {
         if (activeTapCount > handledTap) {
-            if (monthOffset != 0 || selectedIso != todayIso) {
-                selectedIso = todayIso
-                pagerState.animateScrollToPage(START_PAGE)
+            val notAtToday = if (folded) {
+                weekOffset != 0 || selectedIso != todayIso
+            } else {
+                monthOffset != 0 || selectedIso != todayIso
+            }
+            if (notAtToday) {
+                goToday()
             } else {
                 entriesScroll.animateScrollTo(0)
             }
@@ -121,23 +193,32 @@ fun CalendarScreen(
         handledTap = activeTapCount
     }
 
-    val prevLabel = stringResource(R.string.calendar_prev)
-    val nextLabel = stringResource(R.string.calendar_next)
+    val prevLabel = stringResource(if (folded) R.string.calendar_prev_week else R.string.calendar_prev)
+    val nextLabel = stringResource(if (folded) R.string.calendar_next_week else R.string.calendar_next)
+    val foldAction = stringResource(if (folded) R.string.calendar_expand else R.string.calendar_collapse)
+    val foldTitle = stringResource(if (folded) R.string.calendar_show_month else R.string.calendar_show_week)
     val plan = data.settings.plan
-    SideEffect { onMonthLabelChange(month.label) }
+    SideEffect { onMonthLabelChange(gridTitle) }
     val headerActions: @Composable RowScope.() -> Unit = {
         TextButton(
-            onClick = {
-                selectedIso = todayIso
-                scope.launch {
-                    pagerState.animateScrollToPage(START_PAGE)
-                }
-            },
+            onClick = { goToday() },
             modifier = Modifier.height(AppSpacing.buttonHeight),
             shape = MaterialTheme.shapes.medium,
             contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
             Text(stringResource(R.string.calendar_today))
+        }
+        IconButton(
+            onClick = onToggleFold,
+            modifier = Modifier.semantics {
+                contentDescription = foldAction
+                stateDescription = foldTitle
+            },
+        ) {
+            AppIconView(
+                AppIcon.CHEVRON_DOWN,
+                modifier = Modifier.graphicsLayer { rotationZ = if (folded) 0f else 180f },
+            )
         }
         RefreshIconButton(isRefreshing = isRefreshing, onRefresh = onRefresh)
     }
@@ -150,7 +231,7 @@ fun CalendarScreen(
                 actions = headerActions,
             )
         } else {
-            // Wie im Web: Der Titel steht in der Kopfzeile, hier bleiben „Heute“ und Aktualisieren.
+            // Wie im Web: Der Titel steht in der Kopfzeile, hier bleiben „Heute“, Ein-/Ausklappen und Aktualisieren.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -175,18 +256,24 @@ fun CalendarScreen(
         ) {
             IconButton(
                 onClick = {
-                    selectedIso = null
-                    scope.launch {
-                        pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                    if (folded) {
+                        scope.launch {
+                            weekPagerState.animateScrollToPage((weekPagerState.currentPage - 1).coerceAtLeast(0))
+                        }
+                    } else {
+                        selectedIso = null
+                        scope.launch {
+                            monthPagerState.animateScrollToPage((monthPagerState.currentPage - 1).coerceAtLeast(0))
+                        }
                     }
                 },
-                enabled = pagerState.currentPage > 0,
+                enabled = if (folded) weekPagerState.currentPage > 0 else monthPagerState.currentPage > 0,
                 modifier = Modifier.semantics { contentDescription = prevLabel },
             ) {
                 AppIconView(AppIcon.CHEVRON_LEFT)
             }
             Text(
-                text = month.label,
+                text = gridTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
@@ -194,12 +281,18 @@ fun CalendarScreen(
             )
             IconButton(
                 onClick = {
-                    selectedIso = null
-                    scope.launch {
-                        pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(PAGE_COUNT - 1))
+                    if (folded) {
+                        scope.launch {
+                            weekPagerState.animateScrollToPage((weekPagerState.currentPage + 1).coerceAtMost(PAGE_COUNT - 1))
+                        }
+                    } else {
+                        selectedIso = null
+                        scope.launch {
+                            monthPagerState.animateScrollToPage((monthPagerState.currentPage + 1).coerceAtMost(PAGE_COUNT - 1))
+                        }
                     }
                 },
-                enabled = pagerState.currentPage < PAGE_COUNT - 1,
+                enabled = if (folded) weekPagerState.currentPage < PAGE_COUNT - 1 else monthPagerState.currentPage < PAGE_COUNT - 1,
                 modifier = Modifier.semantics { contentDescription = nextLabel },
             ) {
                 AppIconView(AppIcon.CHEVRON_RIGHT)
@@ -209,21 +302,45 @@ fun CalendarScreen(
         WeekdayHeaderRow()
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(284.dp),
-        ) { page ->
-            val pageMonth = remember(page, data, todayMillis, timeZone) {
-                CalendarLogic.monthForOffset(todayMillis, page - START_PAGE, data, timeZone)
+        val gridHeight by animateDpAsState(
+            targetValue = if (folded) 96.dp else 284.dp,
+            label = "calendarHeight",
+        )
+        if (folded) {
+            HorizontalPager(
+                state = weekPagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(gridHeight),
+            ) { page ->
+                val startIso = CalendarLogic.addDaysIso(foldedBaseIso, 7 * (page - START_PAGE)) ?: foldedBaseIso
+                val pageWeek = remember(page, foldedBaseIso, data, todayMillis, timeZone) {
+                    CalendarLogic.weekForDate(startIso, todayMillis, data, timeZone)
+                }
+                MonthGrid(
+                    weeks = listOf(pageWeek.days),
+                    selectedIso = activeSelectedIso,
+                    plan = plan,
+                    onSelectDay = { iso -> selectedIso = iso },
+                )
             }
-            MonthGrid(
-                month = pageMonth,
-                selectedIso = activeSelectedIso,
-                plan = plan,
-                onSelectDay = { iso -> selectedIso = iso },
-            )
+        } else {
+            HorizontalPager(
+                state = monthPagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(gridHeight),
+            ) { page ->
+                val pageMonth = remember(page, data, todayMillis, timeZone) {
+                    CalendarLogic.monthForOffset(todayMillis, page - START_PAGE, data, timeZone)
+                }
+                MonthGrid(
+                    weeks = pageMonth.weeks,
+                    selectedIso = activeSelectedIso,
+                    plan = plan,
+                    onSelectDay = { iso -> selectedIso = iso },
+                )
+            }
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
@@ -231,7 +348,6 @@ fun CalendarScreen(
         DayEntriesSection(
             selectedIso = activeSelectedIso,
             entries = entries,
-            plan = plan,
             onOpenEvent = onOpenEvent,
             onOpenTodo = onOpenTodo,
             scrollState = entriesScroll,
@@ -263,7 +379,7 @@ private fun WeekdayHeaderRow() {
 
 @Composable
 private fun MonthGrid(
-    month: CalendarMonth,
+    weeks: List<List<CalendarDay?>>,
     selectedIso: String?,
     plan: PlanColors?,
     onSelectDay: (String) -> Unit,
@@ -274,7 +390,7 @@ private fun MonthGrid(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        month.weeks.forEach { week ->
+        weeks.forEach { week ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -316,6 +432,7 @@ private fun DayCell(
     Box(
         modifier = modifier
             .fillMaxHeight()
+            .alpha(if (day.inMonth) 1f else 0.35f)
             .clip(MaterialTheme.shapes.small)
             .background(container)
             .clickable(onClick = onClick),
@@ -351,14 +468,29 @@ private fun DayCell(
             }
             Row(
                 modifier = Modifier.height(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                day.markers.forEach { kind ->
+                // Termin-Punkte wie `.mdots` im Web: echte Modulfarbe, ohne Modul die Akzentfarbe.
+                day.eventDotColors.forEach { dotColor ->
                     Box(
                         modifier = Modifier
                             .size(5.dp)
-                            .background(kindColor(kind, plan), CircleShape),
+                            .background(
+                                dotColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
+                                CircleShape,
+                            ),
+                    )
+                }
+                val categoryMarkers = day.markers.withIndex()
+                    .filter { it.value != CalendarEntryKind.EVENT }
+                categoryMarkers.forEach { (index, kind) ->
+                    val color = day.markerColors.getOrNull(index)?.let { Color(it) }
+                        ?: kindColor(kind, plan)
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .background(color, CircleShape),
                     )
                 }
             }
@@ -370,7 +502,6 @@ private fun DayCell(
 private fun DayEntriesSection(
     selectedIso: String?,
     entries: List<CalendarEntry>,
-    plan: PlanColors?,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
     scrollState: ScrollState,
@@ -398,7 +529,6 @@ private fun DayEntriesSection(
             entries.forEach { entry ->
                 CalendarEntryRow(
                     entry = entry,
-                    plan = plan,
                     onClick = {
                         if (entry.kind == CalendarEntryKind.EVENT) {
                             onOpenEvent(entry.id)
@@ -415,10 +545,10 @@ private fun DayEntriesSection(
 @Composable
 private fun CalendarEntryRow(
     entry: CalendarEntry,
-    plan: PlanColors?,
     onClick: () -> Unit,
 ) {
-    val accent = kindColor(entry.kind, plan)
+    // Wie `colorOf`/`catColor` im Web: rohe Modul- oder Kategoriefarbe, ohne Kontrast-Verschiebung.
+    val accent = Color(entry.colorArgb)
     val kindLabel = stringResource(
         when (entry.kind) {
             CalendarEntryKind.EVENT -> R.string.calendar_kind_event
@@ -485,7 +615,8 @@ private fun CalendarEntryRow(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = entry.subtitleColorArgb?.let { Color(it) }
+                            ?: MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -496,12 +627,9 @@ private fun CalendarEntryRow(
 }
 
 @Composable
-private fun kindColor(kind: CalendarEntryKind, plan: PlanColors?): Color {
-    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    return when (kind) {
-        CalendarEntryKind.EVENT -> MaterialTheme.colorScheme.primary
-        CalendarEntryKind.TODO -> AppColors.accent(TodayLogic.groupColor(plan, DueGroup.TODO), dark)
-        CalendarEntryKind.ABGABE -> AppColors.accent(TodayLogic.groupColor(plan, DueGroup.ABGABE), dark)
-        CalendarEntryKind.KLAUSUR -> AppColors.accent(TodayLogic.groupColor(plan, DueGroup.KLAUSUR), dark)
-    }
+private fun kindColor(kind: CalendarEntryKind, plan: PlanColors?): Color = when (kind) {
+    CalendarEntryKind.EVENT -> MaterialTheme.colorScheme.primary
+    CalendarEntryKind.TODO -> Color(TodayLogic.groupColor(plan, DueGroup.TODO))
+    CalendarEntryKind.ABGABE -> Color(TodayLogic.groupColor(plan, DueGroup.ABGABE))
+    CalendarEntryKind.KLAUSUR -> Color(TodayLogic.groupColor(plan, DueGroup.KLAUSUR))
 }

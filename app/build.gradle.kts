@@ -12,6 +12,10 @@ val versionProperties = Properties().apply {
 val appVersionCode = versionProperties.getProperty("versionCode").trim().toInt()
 val appVersionName = versionProperties.getProperty("versionName").trim()
 
+// Signatur kommt in der CI aus Secrets (siehe .github/workflows/build-apk.yml).
+val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_FILE").orEmpty()
+val hasReleaseKeystore = releaseKeystorePath.isNotBlank()
+
 android {
 
     namespace = "de.bananiboii.studienplaner"
@@ -27,8 +31,22 @@ android {
         versionName = appVersionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseKeystore) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

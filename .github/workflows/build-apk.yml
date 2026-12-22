@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+env:
+  UPDATE_REPO: BANANIBOII/studienplaner-updates
+  EXPECTED_SIGNER_SHA256: 10fd6133b103d0260658b9f407d809c7bdf6b0cae010b10971cdd3b5000f858f
 
 jobs:
   build:
@@ -26,9 +30,6 @@ jobs:
       - name: Unit-Tests ausfuehren
         run: bash ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Debug-APK bauen
-        run: bash ./gradlew assembleDebug --no-daemon --stacktrace
-
       - name: Testbericht hochladen
         if: always()
         uses: actions/upload-artifact@v4
@@ -36,8 +37,140 @@ jobs:
           name: studienplaner-test-report
           path: app/build/reports/tests/
 
-      - name: Debug-APK hochladen
-        uses: actions/upload-artifact@v4
-        with:
-          name: studienplaner-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Secrets pruefen
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          UPDATE_REPO_SSH_KEY: ${{ secrets.UPDATE_REPO_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          test -n "$UPDATE_REPO_SSH_KEY"
+          echo "Alle Signier- und Deploy-Secrets vorhanden."
+
+      - name: versionCode hochzaehlen
+        id: version
+        run: |
+          set -euo pipefail
+          CURRENT_CODE=$(sed -n 's/^versionCode=//p' version.properties | tr -d '\r[:space:]')
+          VERSION_NAME=$(sed -n 's/^versionName=//p' version.properties | tr -d '\r[:space:]')
+          if ! [[ "$CURRENT_CODE" =~ ^[0-9]+$ ]]; then
+            echo "Ungueltiger versionCode in version.properties: $CURRENT_CODE" >&2
+            exit 1
+          fi
+          NEXT_CODE=$((CURRENT_CODE + 1))
+          printf 'versionCode=%s\nversionName=%s\n' "$NEXT_CODE" "$VERSION_NAME" > version.properties
+          echo "version_code=$NEXT_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "versionCode: $CURRENT_CODE -> $NEXT_CODE ($VERSION_NAME)"
+
+      - name: Keystore entschluesseln
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          chmod 600 "$RUNNER_TEMP/release.keystore"
+          test -s "$RUNNER_TEMP/release.keystore"
+
+      - name: Signierte Release-APK bauen
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Signatur und versionCode pruefen
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          echo "Build-Tools: $BUILD_TOOLS"
+          SIGNER_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")
+          echo "$SIGNER_OUT"
+          SIGNER_DIGEST=$(echo "$SIGNER_OUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d '[:space:]')
+          if [ "$SIGNER_DIGEST" != "$EXPECTED_SIGNER_SHA256" ]; then
+            echo "Unerwarteter Signatur-Fingerabdruck: $SIGNER_DIGEST" >&2
+            exit 1
+          fi
+          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$APK")
+          echo "$BADGING" | grep -m1 '^package:'
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
+          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
+          echo "Signatur und versionCode sind gueltig."
+
+      - name: APK und version.json ins Update-Repo legen
+        env:
+          UPDATE_REPO_SSH_KEY: ${{ secrets.UPDATE_REPO_SSH_KEY }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$UPDATE_REPO_SSH_KEY" > "$HOME/.ssh/update_repo_key"
+          chmod 600 "$HOME/.ssh/update_repo_key"
+          ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/update_repo_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          UPDATE_DIR=$(mktemp -d)
+          git clone --depth 1 "git@github.com:${UPDATE_REPO}.git" "$UPDATE_DIR"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          cp "$APK" "$UPDATE_DIR/studienplaner.apk"
+          VERSION_CODE="$VERSION_CODE" VERSION_NAME="$VERSION_NAME" UPDATE_DIR="$UPDATE_DIR" python3 - <<'PY'
+          import hashlib, json, os
+          update_dir = os.environ["UPDATE_DIR"]
+          apk_path = os.path.join(update_dir, "studienplaner.apk")
+          with open(apk_path, "rb") as f:
+              data = f.read()
+          sha256 = hashlib.sha256(data).hexdigest()
+          payload = {
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "versionName": os.environ["VERSION_NAME"],
+              "size": len(data),
+              "sha256": sha256,
+          }
+          json_path = os.path.join(update_dir, "version.json")
+          with open(json_path, "w", encoding="utf-8") as f:
+              json.dump(payload, f, indent=2)
+              f.write("\n")
+          # Vor dem Veroeffentlichen pruefen: Groesse und sha256 der APK stimmen mit version.json ueberein.
+          with open(apk_path, "rb") as f:
+              check_data = f.read()
+          with open(json_path, encoding="utf-8") as f:
+              check = json.load(f)
+          assert check["sha256"] == hashlib.sha256(check_data).hexdigest() == sha256
+          assert check["size"] == len(check_data) == len(data)
+          assert check["versionCode"] == int(os.environ["VERSION_CODE"])
+          assert check["versionName"] == os.environ["VERSION_NAME"]
+          print(json.dumps(check))
+          PY
+          cd "$UPDATE_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add studienplaner.apk version.json
+          if git diff --cached --quiet; then
+            echo "Update-Repo unveraendert."
+          else
+            git commit -m "Studienplaner ${VERSION_NAME} (Build ${VERSION_CODE})"
+            git push origin HEAD:main
+          fi
+
+      - name: versionCode in version.properties festschreiben
+        if: success()
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.properties
+          git commit -m "Bump versionCode to ${{ steps.version.outputs.version_code }} [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           cat .sync/p* | tr -d '\n\r ' | base64 -d > /tmp/bundle.xz
-          echo "$(cat .sync/tar.sha256)  /tmp/bundle.xz" | sha256sum -c -
+          sha256sum -c .sync/tar.sha256
           xz -dc /tmp/bundle.xz > /tmp/mod32.patch
           patch -p1 --batch --forward < /tmp/mod32.patch
           sha256sum -c .sync/files.sha256

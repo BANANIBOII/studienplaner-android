@@ -1,0 +1,10 @@
+1dd59c9c57bc92d74704a9e7f352625b5ac3031460a83aaceb328c0b532ed8c6  README.md
+17420122d4621a12d95e1f368125cfd32f7ef739699a9a3c2b1eb7a386a2da3a  STATUS.md
+2eded8af1cefa2ccf1e8412902c5606396440b304fbd76d179537e79f334a730  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerApp.kt
+3738ace71ff1437d3fb5bdf49d952a1651f8f294bb20f1d8627af29408841e94  app/src/main/java/de/bananiboii/studienplaner/ui/StudienplanerViewModel.kt
+1ba63e119fe9b36833c61dcb68aeca75ae013efa4b995f586384b99c2676182b  app/src/main/java/de/bananiboii/studienplaner/ui/coach/CoachLogic.kt
+a8a63a4dde599db95efa5a83ccc580ed20ad95e95c9ff2f8b89f417eecc2f3d0  app/src/main/java/de/bananiboii/studienplaner/ui/coach/CoachWebSections.kt
+641455a39c4c2108a32156b5c0727e3b8c5ec1c68d3b4fdf9ba717f8ff48c9dd  app/src/main/java/de/bananiboii/studienplaner/ui/coach/LearningCoachScreen.kt
+c4a74c85fcc72b3f001ce29fba892d194a7dff2a7400d29789989ea7cb5c9630  app/src/main/java/de/bananiboii/studienplaner/ui/modules/ModuleDetailScreen.kt
+fc68f78e4a026abbdffbf0a12789f2838878a901756ad6455624f25a7b95d9c2  app/src/main/res/values/strings.xml
+98ca5918f8ae774a7a8c3edfaf4e592301f618978b29d8f823c8e8de54cc2a21  app/src/test/java/de/bananiboii/studienplaner/ui/coach/CoachLogicTest.kt

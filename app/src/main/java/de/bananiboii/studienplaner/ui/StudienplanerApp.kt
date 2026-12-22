@@ -339,7 +339,15 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         design = design,
                                         onLookChange = onLookChange,
                                         onColorsChange = onColorsChange,
-                                        onSaveDesignPreset = appViewModel::saveDesignPreset,
+                                        onSaveDesignPreset = { name ->
+                                            appViewModel.saveDesignPreset(
+                                                name,
+                                                DesignColors(
+                                                    dark = design.colors.dark.mergedWithDefaults(true),
+                                                    light = design.colors.light.mergedWithDefaults(false),
+                                                ).toJson(),
+                                            )
+                                        },
                                         onDeleteDesignPreset = appViewModel::deleteDesignPreset,
                                         backupDoc = state.data.doc,
                                         onImportBackup = onImportBackup,

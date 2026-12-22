@@ -124,7 +124,7 @@ data class DesignColors(
     val dark: ThemeColors = ThemeColors(),
     val light: ThemeColors = ThemeColors(),
 ) {
-    fun forMode(dark: Boolean): ThemeColors = if (dark) dark else light
+    fun forMode(isDark: Boolean): ThemeColors = if (isDark) dark else light
 
     fun withMode(dark: Boolean, colors: ThemeColors): DesignColors = if (dark) copy(dark = colors) else copy(light = colors)
 

@@ -30,6 +30,7 @@ data class ModuleTopicItem(
     val meta: List<String>,
     val gapCount: Int,
     val done: Boolean,
+    val noteCount: Int = 0,
 )
 
 data class ModuleNoteItem(
@@ -521,6 +522,7 @@ object ModuleLogic {
                 meta = meta,
                 gapCount = topic.luecken?.size ?: 0,
                 done = isTopicDone(topic.stand),
+                noteCount = module.notes.count { it.topicId == topic.id },
             )
         }
 

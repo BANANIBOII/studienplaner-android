@@ -171,6 +171,23 @@ object UserDataEdits {
         )
     }
 
+    /**
+     * Setzt das Tagesziel des Lerncoachs wie in der Web-App (`coachgoalset`) in `settings.coachGoal`.
+     * Mindestens 1; 0 oder fehlend gilt wie im Web als 3. Übrige Einstellungen und Felder bleiben.
+     */
+    fun updateCoachGoal(data: UserData, goal: Int, nowMillis: Long): UserData {
+        val clean = when {
+            goal == 0 -> 3
+            goal < 1 -> 1
+            else -> goal
+        }
+        if (data.settings.coachGoal == clean) return data
+        return data.copy(
+            settings = data.settings.copy(coachGoal = clean),
+            updatedAt = nowMillis,
+        )
+    }
+
     /** Legt ein Modul an oder ändert es; beim Umbenennen bleiben Termine, Aufgaben und Untermodule verknüpft. */
     fun upsertModule(
         data: UserData,
@@ -257,6 +274,46 @@ object UserDataEdits {
             module.copy(topics = topics)
         }
 
+    /** Benennt ein Thema um (leere Namen werden ignoriert). */
+    fun renameTopic(data: UserData, moduleName: String, topicId: String, title: String, nowMillis: Long): UserData {
+        val clean = title.trim()
+        if (clean.isEmpty()) return data
+        return updateModule(data, moduleName, nowMillis) { module ->
+            if (module.topics.none { it.id == topicId }) return@updateModule module
+            module.copy(
+                topics = module.topics.map { topic ->
+                    if (topic.id == topicId) topic.copy(title = clean) else topic
+                },
+            )
+        }
+    }
+
+    /**
+     * Fügt eine Wissenslücke direkt am Thema hinzu (Web: `luecke`-Formular in der Themen-Detailansicht).
+     * Ein offenes Thema wird dabei wie im Web auf „dran“ gesetzt.
+     */
+    fun addTopicGap(data: UserData, moduleName: String, topicId: String, text: String, nowMillis: Long): UserData {
+        val clean = text.trim()
+        if (clean.isEmpty()) return data
+        val gap = TopicGap(id = newId("gap"), text = clean, done = false)
+        return updateModule(data, moduleName, nowMillis) { module ->
+            if (module.topics.none { it.id == topicId }) return@updateModule module
+            module.copy(
+                topics = module.topics.map { topic ->
+                    if (topic.id != topicId) {
+                        topic
+                    } else {
+                        val stand = topic.stand?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+                        topic.copy(
+                            luecken = topic.luecken.orEmpty() + gap,
+                            stand = if (stand.isEmpty() || stand == "offen") "dran" else topic.stand,
+                        )
+                    }
+                },
+            )
+        }
+    }
+
     /** Löscht ein Thema; Notizen dazu bleiben erhalten, verlieren aber die Themenzuordnung. */
     fun deleteTopic(data: UserData, moduleName: String, topicId: String, nowMillis: Long): UserData =
         updateModule(data, moduleName, nowMillis) { module ->
@@ -267,10 +324,22 @@ object UserDataEdits {
             )
         }
 
-    /** Legt eine neue Notiz mit mehrzeiligem Text an. */
-    fun addModuleNote(data: UserData, moduleName: String, text: String, dateIso: String, nowMillis: Long): UserData {
+    /**
+     * Legt eine neue Notiz mit mehrzeiligem Text an; mit [topicId] gehört sie wie im Web
+     * zu einem Thema („+ Eintrag“ in der Themen-Detailansicht).
+     */
+    fun addModuleNote(
+        data: UserData,
+        moduleName: String,
+        text: String,
+        dateIso: String,
+        nowMillis: Long,
+        topicId: String? = null,
+    ): UserData {
         val clean = text.trim()
         if (clean.isEmpty()) return data
+        val module = data.modules[moduleName] ?: return data
+        val linkedTopic = topicId?.takeIf { id -> module.topics.any { it.id == id } }
         val note = Note(
             id = newId("note"),
             date = dateIso,
@@ -279,9 +348,10 @@ object UserDataEdits {
             unklar = "",
             unklarList = emptyList(),
             created = nowMillis,
+            topicId = linkedTopic,
         )
-        return updateModule(data, moduleName, nowMillis) { module ->
-            module.copy(notes = module.notes + note)
+        return updateModule(data, moduleName, nowMillis) { current ->
+            current.copy(notes = current.notes + note)
         }
     }
 
@@ -293,6 +363,13 @@ object UserDataEdits {
             module.copy(
                 notes = module.notes.map { note -> if (note.id == noteId) note.copy(done = clean) else note },
             )
+        }
+
+    /** Entfernt eine Notiz eines Moduls („Eintrag löschen“ in der Themen-Detailansicht). */
+    fun deleteModuleNote(data: UserData, moduleName: String, noteId: String, nowMillis: Long): UserData =
+        updateModule(data, moduleName, nowMillis) { module ->
+            if (module.notes.none { it.id == noteId }) return@updateModule module
+            module.copy(notes = module.notes.filterNot { it.id == noteId })
         }
 
     /** Fügt eine Wissenslücke auf Modulebene hinzu. */

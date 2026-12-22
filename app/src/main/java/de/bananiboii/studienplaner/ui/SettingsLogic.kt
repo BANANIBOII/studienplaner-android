@@ -7,6 +7,7 @@ package de.bananiboii.studienplaner.ui
 object SettingsLogic {
     const val SECTION_ACCOUNT = "account"
     const val SECTION_APPEARANCE = "appearance"
+    const val SECTION_COACH = "coach"
     const val SECTION_REMINDERS = "reminders"
     const val SECTION_BACKUP = "backup"
     const val SECTION_UPDATES = "updates"
@@ -22,6 +23,10 @@ object SettingsLogic {
             SECTION_APPEARANCE,
             "darstellung erscheinungsbild design farbe farben hell dunkel system modus glas material 3 papier " +
                 "expressiv vorlage vorlagen preset akzent hintergrund karte text rote linie uhrzeit",
+        ),
+        Section(
+            SECTION_COACH,
+            "lerncoach tagesziel ziel auffrischung wiederholung serie streak",
         ),
         Section(
             SECTION_REMINDERS,

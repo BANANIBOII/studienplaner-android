@@ -1,6 +1,8 @@
 package de.bananiboii.studienplaner.ui.modules
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -43,9 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,8 +71,11 @@ import de.bananiboii.studienplaner.ui.coach.CoachCard
 import de.bananiboii.studienplaner.ui.coach.CoachLernplanDialog
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandDialog
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
+import de.bananiboii.studienplaner.ui.coach.CoachConfidence
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.coach.CoachThemenDialog
+import de.bananiboii.studienplaner.ui.coach.CoachTopicNote
+import de.bananiboii.studienplaner.ui.coach.MarkdownExport
 import de.bananiboii.studienplaner.ui.coach.copyText
 import de.bananiboii.studienplaner.ui.coach.openNotebookFor
 import de.bananiboii.studienplaner.ui.coach.safeNotebookUrl
@@ -87,6 +94,10 @@ fun ModuleDetailScreen(
     onEditModule: () -> Unit,
     onSaveNote: (String, String, String) -> Unit,
     onAddNote: (String, String) -> Unit,
+    onRenameTopic: (String, String, String) -> Unit,
+    onAddTopicGap: (String, String, String) -> Unit,
+    onAddTopicNote: (String, String, String) -> Unit,
+    onDeleteNote: (String, String) -> Unit,
     onAddTopic: (String, String) -> Unit,
     onToggleTopicDone: (String, String) -> Unit,
     onDeleteTopic: (String, String) -> Unit,
@@ -102,8 +113,18 @@ fun ModuleDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onBack)
     val module = data.modules[moduleName]
+    var openTopicId by rememberSaveable(moduleName) { mutableStateOf<String?>(null) }
+    var renameTopicOpen by remember { mutableStateOf(false) }
+    val openTopic = openTopicId?.let { id -> module?.topics?.firstOrNull { it.id == id } }
+    BackHandler {
+        if (openTopicId != null) {
+            openTopicId = null
+            renameTopicOpen = false
+        } else {
+            onBack()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -111,10 +132,29 @@ fun ModuleDetailScreen(
             .imePadding(),
     ) {
         SubScreenHeader(
-            title = moduleName,
-            onBack = onBack,
+            title = if (openTopic != null) {
+                openTopic.title.trim().ifEmpty { stringResource(R.string.coach_untitled) }
+            } else {
+                moduleName
+            },
+            onBack = {
+                if (openTopicId != null) {
+                    openTopicId = null
+                    renameTopicOpen = false
+                } else {
+                    onBack()
+                }
+            },
             actions = {
-                if (module != null) {
+                if (openTopic != null) {
+                    val renameLabel = stringResource(R.string.topic_rename)
+                    IconButton(
+                        onClick = { renameTopicOpen = true },
+                        modifier = Modifier.semantics { contentDescription = renameLabel },
+                    ) {
+                        AppIconView(AppIcon.EDIT)
+                    }
+                } else if (module != null) {
                     TextButton(
                         onClick = onEditModule,
                         modifier = Modifier.height(AppSpacing.buttonHeight),
@@ -163,8 +203,60 @@ fun ModuleDetailScreen(
             var lernstandOpen by remember { mutableStateOf(false) }
             var themenOpen by remember { mutableStateOf(false) }
             var lernplanOpen by remember { mutableStateOf(false) }
+            var markdownExportOpen by remember { mutableStateOf(false) }
+            var pendingMarkdown by remember { mutableStateOf<String?>(null) }
             val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
+            val createDocLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("text/markdown"),
+            ) { uri ->
+                val content = pendingMarkdown
+                if (uri != null && content != null) {
+                    val ok = MarkdownExport.writeToUri(context, uri, content)
+                    toast(
+                        context,
+                        if (ok) {
+                            context.getString(
+                                R.string.notebooklm_export_saved,
+                                data.modules[moduleName]?.notes?.size ?: 0,
+                            )
+                        } else {
+                            context.getString(R.string.notebooklm_export_failed)
+                        },
+                    )
+                    pendingMarkdown = null
+                    markdownExportOpen = false
+                }
+            }
 
+            if (openTopic != null) {
+                TopicDetailContent(
+                    moduleName = moduleName,
+                    data = data,
+                    topicId = openTopic.id,
+                    todayIso = todayIso,
+                    actions = actions,
+                    onAddGap = { text -> onAddTopicGap(moduleName, openTopic.id, text) },
+                    onAddNote = { text -> onAddTopicNote(moduleName, openTopic.id, text) },
+                    onSaveNote = { noteId, text -> onSaveNote(moduleName, noteId, text) },
+                    onDeleteNote = { noteId -> onDeleteNote(moduleName, noteId) },
+                    onDeleteTopic = {
+                        onDeleteTopic(moduleName, openTopic.id)
+                        openTopicId = null
+                    },
+                )
+                if (renameTopicOpen) {
+                    RenameTopicDialog(
+                        currentTitle = openTopic.title.trim(),
+                        onDismiss = { renameTopicOpen = false },
+                        onSave = { title ->
+                            if (title.isNotBlank()) {
+                                onRenameTopic(moduleName, openTopic.id, title)
+                                renameTopicOpen = false
+                            }
+                        },
+                    )
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -243,6 +335,7 @@ fun ModuleDetailScreen(
                     detail.topics.forEach { topic ->
                         TopicRow(
                             topic = topic,
+                            onOpen = { openTopicId = topic.id },
                             onToggle = { onToggleTopicDone(moduleName, topic.id) },
                             onDelete = { onDeleteTopic(moduleName, topic.id) },
                         )
@@ -363,11 +456,9 @@ fun ModuleDetailScreen(
                         if (notes.isEmpty() && module.topics.isEmpty()) {
                             toast(context, "Dieses Modul hat noch keine Notizen.")
                         } else {
-                            copyText(
-                                context,
-                                CoachLogic.moduleMarkdown(data, moduleName, todayIso),
-                                "Notizen als Markdown kopiert (${notes.size} Einträge)",
-                            )
+                            pendingMarkdown = CoachLogic.moduleMarkdown(data, moduleName, todayIso)
+                            notebookMenuOpen = false
+                            markdownExportOpen = true
                         }
                     },
                     onLernplan = {
@@ -403,6 +494,31 @@ fun ModuleDetailScreen(
                     onDismiss = { lernstandOpen = false },
                     onApply = { name, entries -> onApplyLernstand(name, entries) },
                 )
+            }
+            if (markdownExportOpen) {
+                MarkdownExportDialog(
+                    moduleName = moduleName,
+                    onDismiss = {
+                        markdownExportOpen = false
+                        pendingMarkdown = null
+                    },
+                    onSave = {
+                        pendingMarkdown?.let {
+                            createDocLauncher.launch(CoachLogic.moduleMarkdownFileName(moduleName))
+                        }
+                    },
+                    onShare = {
+                        pendingMarkdown?.let { markdown ->
+                            if (MarkdownExport.share(context, moduleName, markdown)) {
+                                markdownExportOpen = false
+                                pendingMarkdown = null
+                            } else {
+                                toast(context, context.getString(R.string.notebooklm_export_failed))
+                            }
+                        }
+                    },
+                )
+            }
             }
         }
     }
@@ -609,11 +725,18 @@ private fun AddRow(
 @Composable
 private fun TopicRow(
     topic: ModuleTopicItem,
+    onOpen: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val deleteLabel = stringResource(R.string.module_topic_delete)
-    AppCard {
+    val metaParts = buildList {
+        addAll(topic.meta)
+        if (topic.noteCount > 0) {
+            add(pluralStringResource(R.plurals.topic_entries_count, topic.noteCount, topic.noteCount))
+        }
+    }
+    AppCard(onClick = onOpen) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -641,9 +764,9 @@ private fun TopicRow(
                     },
                     textDecoration = if (topic.done) TextDecoration.LineThrough else null,
                 )
-                if (topic.meta.isNotEmpty()) {
+                if (metaParts.isNotEmpty()) {
                     Text(
-                        text = topic.meta.joinToString(" · "),
+                        text = metaParts.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1117,6 +1240,436 @@ private fun NotebookMenuDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.coach_close)) }
+        },
+    )
+}
+
+/** Themen-Detail wie `topicDetailUI` der Web-App: Sicherheit, Lücke notieren, Einträge, Löschen. */
+@Composable
+private fun TopicDetailContent(
+    moduleName: String,
+    data: UserData,
+    topicId: String,
+    todayIso: String,
+    actions: CoachActions,
+    onAddGap: (String) -> Unit,
+    onAddNote: (String) -> Unit,
+    onSaveNote: (String, String) -> Unit,
+    onDeleteNote: (String) -> Unit,
+    onDeleteTopic: () -> Unit,
+) {
+    val detail = remember(data, moduleName, topicId, todayIso) {
+        CoachLogic.topicDetail(data, moduleName, topicId, todayIso)
+    } ?: return
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val accent = AppColors.accent(detail.colorArgb, dark)
+    var gapText by rememberSaveable(moduleName, topicId) { mutableStateOf("") }
+    var addOpen by rememberSaveable(moduleName, topicId) { mutableStateOf(false) }
+    var noteText by rememberSaveable(moduleName, topicId) { mutableStateOf("") }
+    var deleteTopicConfirm by remember { mutableStateOf(false) }
+    var deleteNoteId by remember { mutableStateOf<String?>(null) }
+    val deleteNote = detail.notes.firstOrNull { it.id == deleteNoteId }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = AppSpacing.screenHorizontal)
+            .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = detail.module,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (detail.complete) {
+                Text(
+                    text = stringResource(R.string.topic_done_badge),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = AppColors.textOn(detail.colorArgb),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accent)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+
+        AppCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(AppSpacing.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.topic_confidence_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = detail.zuletztLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ConfidenceButton(
+                        label = stringResource(R.string.topic_confidence_secure),
+                        selected = detail.confidence == CoachConfidence.SECURE,
+                        onClick = { actions.onSetConfidence(moduleName, topicId, CoachConfidence.SECURE) },
+                    )
+                    ConfidenceButton(
+                        label = stringResource(R.string.topic_confidence_wobbly),
+                        selected = detail.confidence == CoachConfidence.WOBBLY,
+                        onClick = { actions.onSetConfidence(moduleName, topicId, CoachConfidence.WOBBLY) },
+                    )
+                    ConfidenceButton(
+                        label = stringResource(R.string.topic_confidence_practice),
+                        selected = detail.confidence == CoachConfidence.PRACTICE,
+                        onClick = { actions.onSetConfidence(moduleName, topicId, CoachConfidence.PRACTICE) },
+                    )
+                }
+                AddRow(
+                    value = gapText,
+                    onValueChange = { gapText = it },
+                    placeholder = stringResource(R.string.topic_gap_add_hint),
+                    addDescription = stringResource(R.string.topic_gap_add),
+                    onAdd = {
+                        val text = gapText.trim()
+                        if (text.isNotEmpty()) {
+                            onAddGap(text)
+                            gapText = ""
+                        }
+                    },
+                )
+            }
+        }
+
+        AppCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(AppSpacing.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.topic_entries_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(
+                        onClick = { addOpen = !addOpen },
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.topic_entry_add))
+                    }
+                }
+                if (addOpen) {
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.topic_entry_new_label)) },
+                        minLines = 2,
+                        maxLines = 6,
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                    Button(
+                        onClick = {
+                            val text = noteText.trim()
+                            if (text.isNotEmpty()) {
+                                onAddNote(text)
+                                noteText = ""
+                                addOpen = false
+                            }
+                        },
+                        enabled = noteText.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.topic_entry_add_submit))
+                    }
+                }
+                if (detail.notes.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.topic_entries_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    detail.notes.forEach { note ->
+                        key(note.id) {
+                            TopicNoteCard(
+                                note = note,
+                                onSave = { text -> onSaveNote(note.id, text) },
+                                onDelete = { deleteNoteId = note.id },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = { deleteTopicConfirm = true }) {
+                Text(
+                    text = stringResource(R.string.module_topic_delete),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+
+    if (deleteTopicConfirm) {
+        AlertDialog(
+            onDismissRequest = { deleteTopicConfirm = false },
+            title = { Text(stringResource(R.string.topic_delete_title)) },
+            text = { Text(stringResource(R.string.topic_delete_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteTopicConfirm = false
+                        onDeleteTopic()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.topic_delete_confirm),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTopicConfirm = false }) {
+                    Text(stringResource(R.string.event_cancel))
+                }
+            },
+        )
+    }
+    if (deleteNote != null) {
+        AlertDialog(
+            onDismissRequest = { deleteNoteId = null },
+            title = { Text(stringResource(R.string.topic_entry_delete_title)) },
+            text = { Text(stringResource(R.string.topic_entry_delete_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteNoteId = null
+                        onDeleteNote(deleteNote.id)
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.topic_entry_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteNoteId = null }) {
+                    Text(stringResource(R.string.event_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ConfidenceButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    val padding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+    if (selected) {
+        Button(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = padding,
+        ) {
+            Text(label)
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.medium,
+            contentPadding = padding,
+        ) {
+            Text(label)
+        }
+    }
+}
+
+@Composable
+private fun TopicNoteCard(
+    note: CoachTopicNote,
+    onSave: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var editing by remember(note.id) { mutableStateOf(false) }
+    var text by remember(note.id, note.text) { mutableStateOf(note.text) }
+    val editLabel = stringResource(R.string.topic_entry_edit)
+    val deleteLabel = stringResource(R.string.topic_entry_delete)
+    AppCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = note.dateLabel ?: stringResource(R.string.module_note_no_date),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { editing = !editing },
+                    modifier = Modifier.semantics { contentDescription = editLabel },
+                ) {
+                    AppIconView(AppIcon.EDIT)
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.semantics { contentDescription = deleteLabel },
+                ) {
+                    AppIconView(AppIcon.DELETE)
+                }
+            }
+            if (editing) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.module_note_field_label)) },
+                    minLines = 2,
+                    maxLines = 8,
+                    shape = MaterialTheme.shapes.medium,
+                )
+                if (text != note.text) {
+                    Button(
+                        onClick = {
+                            onSave(text)
+                            editing = false
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AppSpacing.buttonHeight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.module_note_save))
+                    }
+                }
+            } else {
+                if (note.text.isNotBlank()) {
+                    Text(
+                        text = note.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                note.openGaps.forEach { gap ->
+                    Text(
+                        text = stringResource(R.string.topic_unklar_prefix, gap),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenameTopicDialog(
+    currentTitle: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var title by remember(currentTitle) { mutableStateOf(currentTitle) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.topic_rename)) },
+        text = {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.topic_rename_label)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onSave(title.trim()) }, enabled = title.isNotBlank()) {
+                Text(stringResource(R.string.event_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.event_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun MarkdownExportDialog(
+    moduleName: String,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.notebooklm_markdown)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.notebooklm_export_file,
+                        CoachLogic.moduleMarkdownFileName(moduleName),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.notebooklm_export_explain),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onShare) {
+                    Text(stringResource(R.string.notebooklm_export_share))
+                }
+                Button(onClick = onSave) {
+                    Text(stringResource(R.string.notebooklm_export_save))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.event_cancel)) }
         },
     )
 }

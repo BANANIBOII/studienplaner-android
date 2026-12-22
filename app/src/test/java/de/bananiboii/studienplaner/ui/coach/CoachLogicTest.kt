@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -473,6 +474,8 @@ class CoachLogicTest {
         assertEquals(3, CoachLogic.coachGoal(UserData(settings = Settings(coachGoal = 0))))
         assertEquals(1, CoachLogic.coachGoal(UserData(settings = Settings(coachGoal = -2))))
         assertEquals(7, CoachLogic.coachGoal(UserData(settings = Settings(coachGoal = 7))))
+        assertEquals(8, CoachLogic.coachGoal(UserData(settings = Settings(coachGoal = 8))))
+        assertEquals(8, CoachLogic.stats(UserData(settings = Settings(coachGoal = 8)), "2026-12-22").goal)
         val empty = CoachLogic.stats(UserData(), "2026-12-22")
         assertEquals(CoachLogic.HISTORY_DAYS, empty.history.size)
         assertEquals(0, empty.todayTotal)
@@ -771,5 +774,158 @@ class CoachLogicTest {
         assertEquals(1, added.second)
         assertEquals("Neue", added.first.modules.getValue("Alg").topics.last().title)
         assertEquals("offen", added.first.modules.getValue("Alg").topics.last().stand)
+    }
+
+    @Test
+    fun weekPlanProposalPlantBlöckeVorKlausurUndNurInFreienZeiten() {
+        val today = "2026-12-22"
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    color = "#2dd4bf",
+                    topics = listOf(
+                        Topic(id = "m1", title = "Vektorräume", stand = "offen"),
+                        Topic(id = "m2", title = "Basen", stand = "dran"),
+                    ),
+                ),
+                "Physik" to Module(
+                    color = "#60a5fa",
+                    topics = listOf(Topic(id = "p1", title = "Mechanik", stand = "offen")),
+                    notes = listOf(Note(id = "pn1", date = today, done = "Notiz", topicId = "p1")),
+                ),
+            ),
+            todos = listOf(
+                Todo(id = "k1", title = "Klausur", type = "klausur", module = "Mathe", date = "2026-12-25"),
+                Todo(id = "k2", title = "Klausur", type = "klausur", module = "Physik", date = "2026-12-28"),
+            ),
+            events = listOf(
+                Event(id = "e1", name = "Seminar", date = today, start = 17 * 60, end = 22 * 60),
+            ),
+        )
+
+        val proposal = CoachLogic.weekPlanProposal(data, today)
+        assertEquals(3, proposal.size)
+        assertEquals(listOf("2026-12-23", "2026-12-24", "2026-12-25"), proposal.map { it.dateIso })
+        assertEquals(listOf("Mittwoch", "Donnerstag", "Freitag"), proposal.map { it.weekdayLong })
+        assertEquals(listOf("Mathe", "Mathe", "Physik"), proposal.map { it.module })
+        assertEquals(listOf("m1", "m2", "p1"), proposal.map { it.topicId })
+        assertEquals(listOf("Vektorräume", "Basen", "Mechanik"), proposal.map { it.topic })
+        assertTrue(proposal.all { it.startMin == 17 * 60 && it.endMin == 18 * 60 })
+        assertFalse(proposal.any { it.dateIso == today && it.startMin == 17 * 60 })
+        assertTrue(proposal.filter { it.module == "Mathe" }.all { it.dateIso < "2026-12-25" })
+        assertTrue(proposal.filter { it.module == "Physik" }.all { it.dateIso < "2026-12-28" })
+
+        val plan = CoachLogic.weekPlan(data, today)
+        assertEquals(7, plan.days.size)
+        assertEquals(today, plan.days.first().dateIso)
+        assertEquals(3, plan.days.count { it.addedMinutes == 60 })
+        assertEquals(1f, plan.days.first { it.dateIso == "2026-12-23" }.totalHours)
+        assertEquals(listOf("2026-12-25", "2026-12-28"), plan.warnDays.map { it.dateIso })
+
+        val applied = CoachLogic.applyWeekPlan(data, proposal, 5000L)
+        assertEquals(3, applied.created.size)
+        assertEquals("3 Lernblöcke in den Kalender gelegt", applied.message)
+        assertEquals(data.events.size + 3, applied.data.events.size)
+        val first = applied.created.first()
+        assertEquals("Mathe", first.name)
+        assertEquals("2026-12-23", first.date)
+        assertEquals(17 * 60, first.start)
+        assertEquals(18 * 60, first.end)
+        assertEquals("Lernblock", first.room)
+        assertEquals("Lernblock · Vektorräume", first.desc)
+        assertEquals("m1", first.topicId)
+        val single = CoachLogic.applyWeekPlan(data, proposal.take(1), 6000L)
+        assertEquals("1 Lernblock in den Kalender gelegt", single.message)
+        val none = CoachLogic.applyWeekPlan(data, emptyList(), 7000L)
+        assertSame(data, none.data)
+        assertEquals("", none.message)
+    }
+
+    @Test
+    fun nowTopicThemenDetailUndMarkdownDateiname() {
+        val today = "2026-12-22"
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    color = "#2dd4bf",
+                    topics = listOf(
+                        Topic(
+                            id = "t1",
+                            title = "Vektorräume",
+                            stand = "fertig",
+                            sicher = "sicher",
+                            zuletzt = "2026-12-20",
+                            luecken = listOf(
+                                TopicGap(id = "g1", text = "Basiswechsel", done = false),
+                                TopicGap(id = "g2", text = "Erledigt", done = true),
+                            ),
+                        ),
+                        Topic(id = "t2", title = "Offen", stand = "offen"),
+                    ),
+                    notes = listOf(
+                        Note(
+                            id = "n1",
+                            date = "2026-12-18",
+                            done = "Älterer Eintrag",
+                            topicId = "t1",
+                            unklarList = listOf(
+                                NoteGap(id = "u1", text = "Grenzwert", done = false),
+                                NoteGap(id = "u2", text = "Schon klar", done = true),
+                                NoteGap(id = "u3", text = "   ", done = false),
+                            ),
+                        ),
+                        Note(id = "n2", date = "2026-12-21", done = "Neuester", topicId = "t1"),
+                        Note(id = "n3", date = "2026-12-22", done = "Ohne Thema"),
+                    ),
+                ),
+            ),
+            todos = listOf(
+                Todo(id = "k1", title = "Klausur", type = "klausur", module = "Mathe", date = "2026-12-25"),
+            ),
+        )
+
+        val detail = CoachLogic.topicDetail(data, "Mathe", "t1", today)!!
+        assertEquals("Mathe", detail.module)
+        assertEquals("Vektorräume", detail.title)
+        assertEquals(WeekLogic.moduleColorArgb("Mathe", data.modules), detail.colorArgb)
+        assertTrue(detail.complete)
+        assertEquals(CoachConfidence.SECURE, detail.confidence)
+        assertEquals("zuletzt gelernt: gestern (21.12.2026)", detail.zuletztLabel)
+        assertEquals(listOf("n2", "n1"), detail.notes.map { it.id })
+        assertEquals("21.12.2026", detail.notes[0].dateLabel)
+        assertEquals("Neuester", detail.notes[0].text)
+        assertTrue(detail.notes[0].openGaps.isEmpty())
+        assertEquals("18.12.2026", detail.notes[1].dateLabel)
+        assertEquals(listOf("Grenzwert"), detail.notes[1].openGaps)
+        assertEquals(null, CoachLogic.topicDetail(data, "Mathe", "fehlt", today))
+        assertEquals(null, CoachLogic.topicDetail(data, "Fehlt", "t1", today))
+
+        val nowData = data.copy(
+            modules = mapOf(
+                "Mathe" to data.modules.getValue("Mathe").copy(
+                    topics = listOf(
+                        Topic(
+                            id = "t9",
+                            title = "Integrale",
+                            stand = "dran",
+                            prio = "hoch",
+                            nextReview = today,
+                            luecken = listOf(TopicGap(id = "g9", text = "Stammfunktion", done = false)),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val now = CoachLogic.nowTopic(nowData, today)!!
+        assertEquals("Mathe", now.module)
+        assertEquals("t9", now.topicId)
+        assertEquals("Integrale", now.title)
+        assertEquals(3, now.examDays)
+        assertEquals("Stammfunktion", now.gapText)
+        assertEquals(null, CoachLogic.nowTopic(UserData(), today))
+
+        assertEquals("studienplaner-lineare-algebra-notizen.md", CoachLogic.moduleMarkdownFileName("Lineare Algebra"))
+        assertEquals("studienplaner-mathe-statistik-notizen.md", CoachLogic.moduleMarkdownFileName("Mathe & Statistik"))
+        assertEquals("studienplaner-modul-notizen.md", CoachLogic.moduleMarkdownFileName("!!!"))
     }
 }

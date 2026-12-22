@@ -12,6 +12,7 @@ import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.data.UserDataEdits
 import de.bananiboii.studienplaner.ui.modules.GapSource
 import de.bananiboii.studienplaner.ui.modules.ModuleLogic
+import de.bananiboii.studienplaner.ui.today.DashLoadDay
 import de.bananiboii.studienplaner.ui.today.DashReadyItem
 import de.bananiboii.studienplaner.ui.today.TodayLogic
 import de.bananiboii.studienplaner.ui.week.WeekLogic
@@ -270,6 +271,71 @@ data class CoachGapPlanResult(
     val message: String,
 )
 
+/** Ein Vorschlag der Wochenplanung (`weekPlanProposal`): offenes Thema als 60-Minuten-Lernblock. */
+data class CoachWeekPlanItem(
+    val module: String,
+    val topicId: String,
+    val topic: String,
+    val dateIso: String,
+    val weekdayLong: String,
+    val startMin: Int,
+    val endMin: Int,
+)
+
+/** Last eines Tages inklusive der geplanten Lernblöcke (`wochePlanDaten`). */
+data class CoachWeekPlanDay(
+    val load: DashLoadDay,
+    val addedMinutes: Int,
+    val totalHours: Float,
+    val warn: Boolean,
+) {
+    val dateIso: String get() = load.dateIso
+}
+
+/** Werte für den Dialog „Woche planen“ (`wochePlanDaten`). */
+data class CoachWeekPlan(
+    val proposal: List<CoachWeekPlanItem>,
+    val days: List<CoachWeekPlanDay>,
+) {
+    val warnDays: List<CoachWeekPlanDay> get() = days.filter { it.warn }
+}
+
+/** Ergebnis der Wochenplanung: angelegte Lernblöcke und Meldung wie im Web. */
+data class CoachWeekPlanApplyResult(
+    val data: UserData,
+    val created: List<Event>,
+    val message: String,
+)
+
+/** Das dringendste Thema für „Jetzt dran“ (`jetztDranDaten`). */
+data class CoachNowTopic(
+    val module: String,
+    val topicId: String,
+    val title: String,
+    val examDays: Int?,
+    val gapText: String?,
+)
+
+/** Eine Notiz in der Themen-Detailansicht (`noteBlock`): Datum, Text und offene Fragen. */
+data class CoachTopicNote(
+    val id: String,
+    val dateLabel: String?,
+    val text: String,
+    val openGaps: List<String>,
+)
+
+/** Werte der Themen-Detailansicht (`topicDetailDaten`). */
+data class CoachTopicDetail(
+    val module: String,
+    val topicId: String,
+    val title: String,
+    val colorArgb: Long,
+    val complete: Boolean,
+    val confidence: CoachConfidence?,
+    val zuletztLabel: String,
+    val notes: List<CoachTopicNote>,
+)
+
 /**
  * Reine Logik für den Lerncoach: fällige Karten (Üben mit Warteschlange), offene Wissenslücken,
  * Themen je Modul mit Fortschritt und Statistik, dazu die Bereiche der Web-App:
@@ -290,6 +356,10 @@ object CoachLogic {
     private const val WDH_MAX: Int = 120
     private const val DEFAULT_DURATION_MIN: Int = 60
     private const val LERNPLAN_BEGIN: Int = 17 * 60
+    private const val WEEK_HOURS_MAX: Float = 7f
+    private val WEEKDAY_NAMES = listOf(
+        "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag",
+    )
 
     fun overview(data: UserData, todayIso: String): CoachOverview {
         val cardBuckets = LinkedHashMap<String?, MutableList<CoachCardItem>>()
@@ -945,6 +1015,174 @@ object CoachLogic {
             event = event,
             message = message,
         )
+    }
+
+    // ---------- Wochenplanung, „Jetzt dran“ und Themen-Detail (wie 07-lerncoach.js) ----------
+
+    /**
+     * Vorschlag für die nächsten 7 Tage (`weekPlanProposal`): offene Themen der dringendsten
+     * Module mit Klausur, höchstens ein 60-Minuten-Block pro Tag, nur in freien Zeiten und vor
+     * dem letzten Tag vor der Prüfung.
+     */
+    fun weekPlanProposal(data: UserData, todayIso: String): List<CoachWeekPlanItem> {
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        data class Urgent(val name: String, val module: Module, val exam: String, val days: Int, val score: Double)
+        val scores = data.modules.entries
+            .filter { (_, module) -> module.archived != true }
+            .mapNotNull { (name, module) ->
+                val exam = examDateIso(data, name, today) ?: return@mapNotNull null
+                val open = module.topics.count { !topicComplete(it) }
+                val days = max(1, daysBetween(today, exam) ?: 1)
+                Urgent(name, module, exam, days, open.toDouble() / days)
+            }
+            .sortedByDescending { it.score }
+        data class Planned(val name: String, val topicId: String, val topic: String, val exam: String, val days: Int)
+        val topics = ArrayList<Planned>()
+        scores.forEach { score ->
+            score.module.topics.filter { !topicComplete(it) }.forEach { topic ->
+                topics.add(Planned(score.name, topic.id, topic.title.trim(), score.exam, score.days))
+            }
+        }
+        if (topics.isEmpty()) return emptyList()
+        topics.sortWith(
+            compareBy<Planned> { it.exam }
+                .thenBy { it.name.lowercase(Locale.GERMANY) },
+        )
+        val out = ArrayList<CoachWeekPlanItem>()
+        val planned = ArrayList<CoachLernplanSlot>()
+        val usedDays = HashSet<Int>()
+        topics.take(12).forEachIndexed { index, item ->
+            val maxOffset = max(0, min(6, item.days - 1))
+            val last = addDaysIso(item.exam, -1).orEmpty()
+            var placed: CoachWeekPlanItem? = null
+            for (k in 0..maxOffset) {
+                if (placed != null) break
+                val offset = (index + k) % (maxOffset + 1)
+                if (usedDays.contains(offset)) continue
+                val date = addDaysIso(today, offset) ?: continue
+                val slot = placeLernBlock(data, date, LERNPLAN_BEGIN, 60, last, planned) ?: continue
+                val dayOffset = daysBetween(today, slot.dateIso) ?: continue
+                if (dayOffset < 0 || dayOffset > 6 || usedDays.contains(dayOffset)) continue
+                placed = CoachWeekPlanItem(
+                    module = item.name,
+                    topicId = item.topicId,
+                    topic = item.topic,
+                    dateIso = slot.dateIso,
+                    weekdayLong = WEEKDAY_NAMES.getOrElse(weekdayIndex(slot.dateIso) ?: 0) { "" },
+                    startMin = slot.startMin,
+                    endMin = slot.endMin,
+                )
+                usedDays.add(dayOffset)
+                planned.add(slot.copy(topic = item.topic, topicId = item.topicId))
+            }
+            if (placed != null) out.add(placed)
+        }
+        return out.sortedWith(compareBy<CoachWeekPlanItem> { it.dateIso }.thenBy { it.startMin })
+    }
+
+    /** Werte für den Dialog „Woche planen“ (`wochePlanDaten`): Vorschlag und Tageslast. */
+    fun weekPlan(data: UserData, todayIso: String): CoachWeekPlan {
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        val proposal = weekPlanProposal(data, today)
+        val load = TodayLogic.cockpit(data, today)?.load.orEmpty()
+        val days = load.map { day ->
+            val added = proposal.filter { it.dateIso == day.dateIso }.sumOf { it.endMin - it.startMin }
+            val total = day.hours + added / 60f
+            CoachWeekPlanDay(
+                load = day,
+                addedMinutes = added,
+                totalHours = total,
+                warn = total > WEEK_HOURS_MAX || day.due >= 4 || day.exams > 0,
+            )
+        }
+        return CoachWeekPlan(proposal = proposal, days = days)
+    }
+
+    /** Legt die Lernblöcke der Wochenplanung als Termine an (`applyWeekPlan`). */
+    fun applyWeekPlan(
+        data: UserData,
+        proposal: List<CoachWeekPlanItem>,
+        nowMillis: Long,
+    ): CoachWeekPlanApplyResult {
+        if (proposal.isEmpty()) return CoachWeekPlanApplyResult(data, emptyList(), "")
+        val existingIds = data.events.map { it.id }.toMutableSet()
+        val created = proposal.mapIndexed { index, item ->
+            var id = "lernblock-$nowMillis-$index"
+            var suffix = 0
+            while (!existingIds.add(id)) {
+                suffix += 1
+                id = "lernblock-$nowMillis-$index-$suffix"
+            }
+            Event(
+                id = id,
+                name = item.module,
+                date = item.dateIso,
+                start = item.startMin,
+                end = item.endMin,
+                room = "Lernblock",
+                desc = "Lernblock · ${item.topic}",
+                topicId = item.topicId,
+            )
+        }
+        val message = "${created.size} ${if (created.size == 1) "Lernblock" else "Lernblöcke"} in den Kalender gelegt"
+        return CoachWeekPlanApplyResult(
+            data = data.copy(events = data.events + created, updatedAt = nowMillis),
+            created = created,
+            message = message,
+        )
+    }
+
+    /** Dringendstes „dran“-Thema mit Klausur-Abstand und offener Lücke (`jetztDranDaten`). */
+    fun nowTopic(data: UserData, todayIso: String): CoachNowTopic? {
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        val top = practiceItems(data, today).firstOrNull() ?: return null
+        val module = data.modules[top.module] ?: return null
+        val topic = module.topics.firstOrNull { it.id == top.topicId } ?: return null
+        val exam = examDateIso(data, top.module, today)?.let { daysBetween(today, it) }
+        return CoachNowTopic(
+            module = top.module,
+            topicId = top.topicId,
+            title = topic.title.trim(),
+            examDays = exam,
+            gapText = openGapForTopic(module, topic),
+        )
+    }
+
+    /** Werte der Themen-Detailansicht (`topicDetailDaten`): Notizen neueste zuerst, Lücke, Zuletzt gelernt. */
+    fun topicDetail(data: UserData, moduleName: String, topicId: String, todayIso: String): CoachTopicDetail? {
+        val module = data.modules[moduleName] ?: return null
+        val topic = module.topics.firstOrNull { it.id == topicId } ?: return null
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        val notes = module.notes
+            .filter { it.topicId == topicId }
+            .sortedWith(compareByDescending<Note> { it.date.orEmpty() })
+            .map { note ->
+                CoachTopicNote(
+                    id = note.id,
+                    dateLabel = normalizeIsoDate(note.date)?.let { formatDisplayDate(it) },
+                    text = note.done.orEmpty(),
+                    openGaps = noteGaps(note).filter { !it.done && it.text.isNotBlank() }.map { it.text.trim() },
+                )
+            }
+        return CoachTopicDetail(
+            module = moduleName,
+            topicId = topicId,
+            title = topic.title.trim(),
+            colorArgb = WeekLogic.moduleColorArgb(moduleName, data.modules),
+            complete = topicComplete(topic),
+            confidence = confidenceOf(topic.sicher),
+            zuletztLabel = zuletztText(module, topic, today),
+            notes = notes,
+        )
+    }
+
+    /** Dateiname für „Notizen als Markdown“ wie `exportModuleNotes` der Web-App. */
+    fun moduleMarkdownFileName(moduleName: String): String {
+        val slug = moduleName.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9äöüß]+"), "-")
+            .trim('-')
+            .ifEmpty { "modul" }
+        return "studienplaner-$slug-notizen.md"
     }
 
     // ---------- Lernstand aus KI/Notizen übernehmen ----------

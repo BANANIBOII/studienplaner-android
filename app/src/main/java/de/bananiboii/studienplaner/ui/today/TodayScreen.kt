@@ -29,6 +29,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -64,7 +67,15 @@ import de.bananiboii.studienplaner.data.Card
 import de.bananiboii.studienplaner.data.MensaDish
 import de.bananiboii.studienplaner.data.PlanColors
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.coach.CoachLernplanDialog
+import de.bananiboii.studienplaner.ui.coach.CoachLernstandDialog
+import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
+import de.bananiboii.studienplaner.ui.coach.CoachWeekPlanDialog
+import de.bananiboii.studienplaner.ui.coach.CoachWeekPlanItem
+import de.bananiboii.studienplaner.ui.coach.copyText
+import de.bananiboii.studienplaner.ui.coach.openNotebookFor
+import de.bananiboii.studienplaner.ui.coach.toast
 import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppIcon
@@ -98,6 +109,10 @@ fun TodayScreen(
     onOpenChat: () -> Unit,
     onOpenMensa: () -> Unit,
     onOpenCoach: () -> Unit = {},
+    onPlanLernblocks: (String, String, Int) -> Unit = { _, _, _ -> },
+    onSnoozeTopic: (String, String) -> Unit = { _, _ -> },
+    onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit = { _, _ -> },
+    onWeekPlanApply: (List<CoachWeekPlanItem>) -> Unit = { _ -> },
     dashCards: List<DashCardSpec> = TodayLogic.DASH_SECTIONS.map { TodayLogic.newDashCard(it) },
     mensaState: MensaUiState = MensaUiState(),
     onLoadMensa: () -> Unit = {},
@@ -123,10 +138,13 @@ fun TodayScreen(
     val coachStats = remember(data, todayIso) { CoachLogic.stats(data, todayIso) }
     val cockpit = remember(data, todayIso) { TodayLogic.cockpit(data, todayIso) }
     val weekReview = remember(data, todayIso) { TodayLogic.weekReview(data, todayIso) }
+    val coachFocus = remember(data, todayIso) { CoachLogic.focus(data, todayIso) }
     val chatLabel = stringResource(R.string.chat_open)
     val mensaLabel = stringResource(R.string.mensa_open)
     val scrollState = rememberScrollState()
     var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
+    var weekPlanOpen by rememberSaveable { mutableStateOf(false) }
+    var lernplanFor by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Tipp auf den aktiven Reiter wie `dashNextCard` der Web-App: zur nächsten Karte, sonst nach oben.
     LaunchedEffect(activeTapCount) {
@@ -240,6 +258,11 @@ fun TodayScreen(
                                     onEditCustomCard = onEditCustomCard,
                                     onLoadMensa = onLoadMensa,
                                     todayPlanItems = todayPlanItems,
+                                    coachFocusName = coachFocus?.name,
+                                    onSnoozeTopic = onSnoozeTopic,
+                                    onApplyLernstand = onApplyLernstand,
+                                    onWeekPlan = { weekPlanOpen = true },
+                                    onLernplan = { moduleName -> lernplanFor = moduleName },
                                 )
                             }
                         }
@@ -259,6 +282,23 @@ fun TodayScreen(
             ) {
                 Text(stringResource(R.string.todo_add))
             }
+        }
+        if (weekPlanOpen) {
+            CoachWeekPlanDialog(
+                data = data,
+                todayIso = todayIso,
+                onDismiss = { weekPlanOpen = false },
+                onApply = { items -> onWeekPlanApply(items) },
+            )
+        }
+        lernplanFor?.let { moduleName ->
+            CoachLernplanDialog(
+                moduleName = moduleName,
+                data = data,
+                todayIso = todayIso,
+                onDismiss = { lernplanFor = null },
+                onPlan = { name, time, length -> onPlanLernblocks(name, time, length) },
+            )
         }
     }
 }
@@ -336,6 +376,11 @@ private fun DashboardCardContent(
     onEditCustomCard: (String) -> Unit,
     onLoadMensa: () -> Unit,
     todayPlanItems: List<PositionedEvent> = emptyList(),
+    coachFocusName: String? = null,
+    onSnoozeTopic: (String, String) -> Unit = { _, _ -> },
+    onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit = { _, _ -> },
+    onWeekPlan: () -> Unit = {},
+    onLernplan: (String) -> Unit = {},
 ) {
     when (card.id) {
         TodayLogic.SECTION_NOW -> {
@@ -382,14 +427,25 @@ private fun DashboardCardContent(
             onOpenTodo = onOpenTodo,
         )
 
-        TodayLogic.SECTION_COACH -> CoachCard(
+        TodayLogic.SECTION_COACH -> DashboardCoachCard(
+            data = data,
+            todayIso = todayIso,
             today = coachToday,
             goal = coachGoal,
+            editMode = editMode,
             onOpenCoach = onOpenCoach,
+            onSnoozeTopic = onSnoozeTopic,
+            onApplyLernstand = onApplyLernstand,
         )
 
-        TodayLogic.SECTION_READY -> cockpit?.let { data ->
-            ReadyCard(cockpit = data)
+        TodayLogic.SECTION_READY -> cockpit?.let { cockpitData ->
+            ReadyCard(
+                cockpit = cockpitData,
+                focusName = coachFocusName,
+                editMode = editMode,
+                onWeekPlan = onWeekPlan,
+                onLernplan = onLernplan,
+            )
         }
 
         TodayLogic.SECTION_MENSA -> MensaCard(
@@ -828,10 +884,35 @@ private fun countdownLabel(item: DashCountdownItem): String {
 }
 
 /** „Lerncoach“-Karte wie `lerncoachUI` der Web-App: heute von Ziel, Fortschritt, „Zum Lerncoach“. */
+/**
+ * Dashboard-Karte „Lerncoach“ wie `lerncoachUI`/`jetztDranUI` der Web-App: heute von Ziel,
+ * „Jetzt dran“ mit dringendstem Thema, Klausur-Abstand und offener Lücke, Start in NotebookLM,
+ * Abschluss-Prompt, Einfügen, Später und „Abschluss-Zeile aus NotebookLM einfügen“.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CoachCard(today: Int, goal: Int, onOpenCoach: () -> Unit) {
+private fun DashboardCoachCard(
+    data: UserData,
+    todayIso: String,
+    today: Int,
+    goal: Int,
+    editMode: Boolean,
+    onOpenCoach: () -> Unit,
+    onSnoozeTopic: (String, String) -> Unit,
+    onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit,
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val now = remember(data, todayIso) { CoachLogic.nowTopic(data, todayIso) }
+    var insertOpen by rememberSaveable { mutableStateOf(false) }
+    var insertText by rememberSaveable(now?.module, now?.topicId) { mutableStateOf("") }
+    var lernstandFor by remember { mutableStateOf<String?>(null) }
+    var lernstandText by remember { mutableStateOf("") }
     val safeGoal = goal.coerceAtLeast(1)
     val fraction = (today.toFloat() / safeGoal).coerceIn(0f, 1f)
+    val gapColor = AppColors.accent(0xFFF59E0BL, dark)
     DashboardPanel {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -850,6 +931,142 @@ private fun CoachCard(today: Int, goal: Int, onOpenCoach: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (now != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.coach_now_label, now.module),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (now.examDays != null) {
+                        Text(
+                            text = stringResource(R.string.coach_exam_in_days, now.examDays),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Text(
+                    text = now.title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!now.gapText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, gapColor),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.coach_now_gap, now.gapText.take(60)),
+                            fontSize = 12.sp,
+                            color = gapColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = {
+                    copyText(context, CoachLogic.lernPromptText(data, now.module, todayIso), "Lern-Prompt kopiert")
+                    openNotebookFor(context, data, now.module, uriHandler)
+                },
+                enabled = !editMode,
+                modifier = Modifier.fillMaxWidth().height(AppSpacing.buttonHeight),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.coach_now_start))
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        copyText(context, CoachLogic.abschlussPromptText(now.module), "Abschluss-Prompt kopiert")
+                    },
+                    enabled = !editMode,
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.coach_now_finish_prompt), fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val pasted = clipboard.getText()?.text.orEmpty()
+                        if (pasted.isBlank()) {
+                            toast(context, "Zwischenablage leer oder nicht erlaubt – bitte das Textfeld nutzen")
+                        } else {
+                            lernstandText = pasted
+                            lernstandFor = now.module
+                        }
+                    },
+                    enabled = !editMode,
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.coach_now_paste), fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = { onSnoozeTopic(now.module, now.topicId) },
+                    enabled = !editMode,
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.coach_btn_spaeter), fontSize = 12.sp)
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !editMode) { insertOpen = !insertOpen }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = if (insertOpen) "▾" else "▸",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.coach_now_insert_title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (insertOpen) {
+                OutlinedTextField(
+                    value = insertText,
+                    onValueChange = { insertText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 6,
+                    placeholder = { Text(stringResource(R.string.coach_lernstand_placeholder)) },
+                    shape = MaterialTheme.shapes.medium,
+                )
+                Button(
+                    onClick = {
+                        if (insertText.isNotBlank()) {
+                            lernstandText = insertText
+                            lernstandFor = now.module
+                        }
+                    },
+                    enabled = insertText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.coach_lernstand_preview))
+                }
+            }
         }
         Box(
             modifier = Modifier
@@ -870,6 +1087,15 @@ private fun CoachCard(today: Int, goal: Int, onOpenCoach: () -> Unit) {
             shape = MaterialTheme.shapes.medium,
         ) {
             Text(stringResource(R.string.coach_go))
+        }
+        lernstandFor?.let { moduleName ->
+            CoachLernstandDialog(
+                moduleName = moduleName,
+                data = data,
+                initialText = lernstandText,
+                onDismiss = { lernstandFor = null },
+                onApply = { name, entries -> onApplyLernstand(name, entries) },
+            )
         }
     }
 }
@@ -964,7 +1190,13 @@ private fun CustomLinkCard(
 
 /** „Klausur-Bereitschaft & Wochenlast“ wie `cockpitUI` der Web-App. */
 @Composable
-private fun ReadyCard(cockpit: DashCockpit) {
+private fun ReadyCard(
+    cockpit: DashCockpit,
+    focusName: String?,
+    editMode: Boolean,
+    onWeekPlan: () -> Unit,
+    onLernplan: (String) -> Unit,
+) {
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
     val dottedDueSuffix = " · "
     val examSuffix = stringResource(R.string.dash_load_warn_exam)
@@ -1170,6 +1402,27 @@ private fun ReadyCard(cockpit: DashCockpit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Button(
+                onClick = onWeekPlan,
+                enabled = !editMode,
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.coach_week_title))
+            }
+            if (!focusName.isNullOrBlank()) {
+                OutlinedButton(
+                    onClick = { onLernplan(focusName) },
+                    enabled = !editMode,
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.coach_lernplan_for, focusName))
+                }
+            }
         }
     }
 }

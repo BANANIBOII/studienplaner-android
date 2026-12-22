@@ -1039,12 +1039,18 @@ fun CoachLernstandDialog(
     data: UserData,
     onDismiss: () -> Unit,
     onApply: (String, List<CoachLernstandEntry>) -> Unit,
+    initialText: String = "",
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var text by rememberSaveable(moduleName) { mutableStateOf("") }
-    var preview by remember { mutableStateOf<CoachLernstandParseResult?>(null) }
-    var selected by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    val startParsed = remember(moduleName, initialText) {
+        initialText.takeIf { it.isNotBlank() }?.let { CoachLogic.parseLernstand(data, moduleName, it) }
+    }
+    var text by rememberSaveable(moduleName, initialText) { mutableStateOf(initialText) }
+    var preview by remember(moduleName, initialText) { mutableStateOf(startParsed) }
+    var selected by remember(moduleName, initialText) {
+        mutableStateOf(startParsed?.entries?.indices?.toSet() ?: emptySet())
+    }
     val result = preview
     val entries = result?.entries.orEmpty()
     val errors = result?.errors.orEmpty()

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class SettingsLogicTest {
 
-    private val all = listOf("account", "appearance", "reminders", "backup", "updates")
+    private val all = listOf("account", "appearance", "coach", "reminders", "backup", "updates")
 
     @Test
     fun emptyQueryShowsAllSections() {
@@ -22,6 +22,10 @@ class SettingsLogicTest {
         assertEquals(listOf("appearance"), SettingsLogic.visibleSections("Expressiv"))
         assertEquals(listOf("appearance"), SettingsLogic.visibleSections("design"))
         assertEquals(listOf("appearance"), SettingsLogic.visibleSections("hell"))
+        assertEquals(listOf("coach"), SettingsLogic.visibleSections("lerncoach"))
+        assertEquals(listOf("coach"), SettingsLogic.visibleSections("Tagesziel"))
+        assertEquals(listOf("coach"), SettingsLogic.visibleSections("Ziel"))
+        assertEquals(listOf("coach"), SettingsLogic.visibleSections("streak"))
         assertEquals(listOf("reminders"), SettingsLogic.visibleSections("Erinnerung"))
         assertEquals(listOf("reminders"), SettingsLogic.visibleSections("fristen"))
         assertEquals(listOf("account"), SettingsLogic.visibleSections("Papierkorb"))

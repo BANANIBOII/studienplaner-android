@@ -871,4 +871,66 @@
     <string name="dash_rueck_empty">Diese Woche noch nichts erledigt.</string>
     <string name="dash_more_title">Mehr</string>
     <string name="dash_links_count">%1$d</string>
+
+    <string name="settings_section_coach">Lerncoach</string>
+    <string name="coach_goal_title">Tagesziel</string>
+    <string name="coach_goal_explain">Gezählt werden bewertete Auffrischungen und abgehakte Protokoll-Einträge. Der Fortschritt steht im Lerncoach-Reiter.</string>
+    <string name="coach_goal_current">Aktuell: %1$s pro Tag.</string>
+    <plurals name="coach_goal_units">
+        <item quantity="one">%1$d Einheit</item>
+        <item quantity="other">%1$d Einheiten</item>
+    </plurals>
+    <string name="coach_goal_sync">Das Ziel gilt auf allen Geräten.</string>
+    <string name="coach_now_label">Jetzt dran · %1$s</string>
+    <string name="coach_exam_in_days">Klausur in %1$d Tagen</string>
+    <string name="coach_now_gap">Offen: %1$s</string>
+    <string name="coach_now_start">▶ In NotebookLM starten</string>
+    <string name="coach_now_finish_prompt">📋 Abschluss-Prompt</string>
+    <string name="coach_now_paste">Einfügen</string>
+    <string name="coach_now_insert_title">Abschluss-Zeile aus NotebookLM einfügen</string>
+    <string name="coach_week_title">Woche planen</string>
+    <string name="coach_week_explain">Vorschlag für die nächsten 7 Tage. Lernblöcke kommen nur in freie Zeiten und vor die jeweilige Prüfung.</string>
+    <string name="coach_week_warn">Lastwarnung: %1$s</string>
+    <string name="coach_week_ok">Die Woche ist von der Last her machbar.</string>
+    <string name="coach_week_proposal">Vorschlag · %1$s je 60 Min</string>
+    <plurals name="coach_week_blocks">
+        <item quantity="one">%1$d Block</item>
+        <item quantity="other">%1$d Blöcke</item>
+    </plurals>
+    <string name="coach_week_empty">Keine offenen Themen mit Klausurtermin – lege zuerst eine Klausur und Themen an.</string>
+    <string name="coach_lernplan_for">Lernplan %1$s</string>
+    <string name="notebooklm_export_explain">Speichere die Datei oder teile sie mit einer anderen App.</string>
+    <string name="notebooklm_export_file">Datei: %1$s</string>
+    <string name="notebooklm_export_save">Speichern</string>
+    <string name="notebooklm_export_share">Teilen</string>
+    <string name="notebooklm_export_chooser">Notizen als Markdown teilen</string>
+    <string name="notebooklm_export_saved">Notizen als Markdown gespeichert (%1$d Einträge)</string>
+    <string name="notebooklm_export_failed">Speichern hat nicht geklappt</string>
+
+    <string name="topic_rename">Thema umbenennen</string>
+    <string name="topic_rename_label">Titel</string>
+    <string name="topic_confidence_title">Wie sicher bist du?</string>
+    <string name="topic_confidence_secure">Sicher</string>
+    <string name="topic_confidence_wobbly">Wackelig</string>
+    <string name="topic_confidence_practice">Üben</string>
+    <string name="topic_entry_edit">Eintrag bearbeiten</string>
+    <string name="topic_gap_add_hint">Was ist unklar? z. B. Basiswechsel</string>
+    <string name="topic_gap_add">Lücke hinzufügen</string>
+    <string name="topic_entries_title">Einträge</string>
+    <plurals name="topic_entries_count">
+        <item quantity="one">%1$d Eintrag</item>
+        <item quantity="other">%1$d Einträge</item>
+    </plurals>
+    <string name="topic_entry_add">+ Eintrag</string>
+    <string name="topic_entries_empty">Noch keine Einträge. Lege den ersten an.</string>
+    <string name="topic_entry_new_label">Neuer Eintrag</string>
+    <string name="topic_entry_add_submit">Eintrag hinzufügen</string>
+    <string name="topic_entry_delete">Eintrag löschen</string>
+    <string name="topic_entry_delete_title">Eintrag löschen?</string>
+    <string name="topic_entry_delete_text">Diesen Eintrag löschen? Das lässt sich nicht rückgängig machen.</string>
+    <string name="topic_delete_title">Thema löschen?</string>
+    <string name="topic_delete_text">Thema wirklich löschen? Die Einträge bleiben erhalten.</string>
+    <string name="topic_delete_confirm">Löschen</string>
+    <string name="topic_unklar_prefix">Unklar: %1$s</string>
+    <string name="topic_done_badge">✓ 100 %</string>
 </resources>

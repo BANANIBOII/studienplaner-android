@@ -133,6 +133,8 @@ class ModuleLogicTest {
         assertEquals("Ableitungen", topic.title)
         assertEquals(listOf("Stand: gut", "Sicherheit: 3", "Priorität: hoch"), topic.meta)
         assertEquals(2, topic.gapCount)
+        assertEquals(1, topic.noteCount)
+        assertEquals(0, detail.topics[1].noteCount)
 
         val firstNote = detail.notes[0]
         assertEquals("01.12.2026", firstNote.dateLabel)

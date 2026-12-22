@@ -65,6 +65,7 @@ import de.bananiboii.studienplaner.ui.coach.CardReviewResult
 import de.bananiboii.studienplaner.ui.coach.CoachConfidence
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
+import de.bananiboii.studienplaner.ui.coach.CoachWeekPlanItem
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
 import de.bananiboii.studienplaner.ui.mensa.MensaLogic
 import de.bananiboii.studienplaner.ui.mensa.MensaUiState
@@ -357,6 +358,21 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, now -> UserDataEdits.deleteTopic(doc, moduleName, topicId, now) }
     }
 
+    /** Benennt ein Thema um (Themen-Detailansicht). */
+    fun renameTopic(moduleName: String, topicId: String, title: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.renameTopic(doc, moduleName, topicId, title, now) }
+    }
+
+    /** Fügt eine Wissenslücke direkt am Thema hinzu (Themen-Detailansicht). */
+    fun addTopicGap(moduleName: String, topicId: String, text: String) {
+        val current = _uiState.value.data.doc ?: return
+        val clean = text.trim()
+        val topic = current.modules[moduleName]?.topics?.firstOrNull { it.id == topicId }
+        if (clean.isEmpty() || topic == null) return
+        Toast.makeText(app, "✓ Lücke notiert", Toast.LENGTH_SHORT).show()
+        applyLocalEdit { doc, now -> UserDataEdits.addTopicGap(doc, moduleName, topicId, clean, now) }
+    }
+
     fun addModuleGap(moduleName: String, text: String) {
         applyLocalEdit { doc, now -> UserDataEdits.addModuleGap(doc, moduleName, text, now) }
     }
@@ -375,8 +391,20 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         }
     }
 
+    /** „+ Eintrag“ in der Themen-Detailansicht: neue Notiz mit `topicId`. */
+    fun addTopicNote(moduleName: String, topicId: String, text: String) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.addModuleNote(doc, moduleName, text, EventEditLogic.todayIso(now), now, topicId)
+        }
+    }
+
     fun updateModuleNote(moduleName: String, noteId: String, text: String) {
         applyLocalEdit { doc, now -> UserDataEdits.updateModuleNote(doc, moduleName, noteId, text, now) }
+    }
+
+    /** Entfernt eine Notiz („Eintrag löschen“ in der Themen-Detailansicht). */
+    fun deleteModuleNote(moduleName: String, noteId: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.deleteModuleNote(doc, moduleName, noteId, now) }
     }
 
     fun saveModuleLink(moduleName: String, link: Link) {
@@ -385,6 +413,11 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     fun deleteModuleLink(moduleName: String, linkId: String) {
         applyLocalEdit { doc, now -> UserDataEdits.deleteModuleLink(doc, moduleName, linkId, now) }
+    }
+
+    /** Tagesziel des Lerncoachs wie in der Web-App (`settings.coachGoal`, „gilt auf allen Geräten“). */
+    fun setCoachGoal(goal: Int) {
+        applyLocalEdit { doc, now -> UserDataEdits.updateCoachGoal(doc, goal, now) }
     }
 
     /** Speichert das Notenziel wie die Web-App in `settings.gradeGoal` (Schnitt, ECTS, Szenario-Note). */
@@ -478,6 +511,17 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, nowMillis ->
             CoachLogic.planLernblocks(doc, moduleName, time, length, EventEditLogic.todayIso(nowMillis), nowMillis).data
         }
+    }
+
+    /** Legt die Lernblöcke aus „Woche planen“ (Dashboard) als Termine an. */
+    fun applyWeekPlan(items: List<CoachWeekPlanItem>) {
+        val current = _uiState.value.data.doc ?: return
+        if (items.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val result = CoachLogic.applyWeekPlan(current, items, now)
+        Toast.makeText(app, result.message, Toast.LENGTH_SHORT).show()
+        if (result.created.isEmpty()) return
+        applyLocalEdit { doc, nowMillis -> CoachLogic.applyWeekPlan(doc, items, nowMillis).data }
     }
 
     /** Plant eine freie Lücke von heute als Lernblock ein (`planGap`). */

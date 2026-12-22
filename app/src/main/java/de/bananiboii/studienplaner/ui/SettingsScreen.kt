@@ -47,6 +47,7 @@ import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.AppearanceCard
 import de.bananiboii.studienplaner.ui.components.BackupCard
+import de.bananiboii.studienplaner.ui.components.CoachGoalCard
 import de.bananiboii.studienplaner.ui.components.ModuleReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.NotifyExtrasCard
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
@@ -90,6 +91,8 @@ fun SettingsScreen(
     onCustomReminderSave: (CustomReminder) -> Unit = {},
     onCustomReminderEnabledChange: (String, Boolean) -> Unit = { _, _ -> },
     onCustomReminderDelete: (String) -> Unit = {},
+    coachGoal: Int = 3,
+    onCoachGoalChange: (Int) -> Unit = {},
     design: DeviceDesign = DeviceDesign(),
     onLookChange: (AppLook) -> Unit = {},
     onColorsChange: (DesignColors) -> Unit = {},
@@ -110,10 +113,11 @@ fun SettingsScreen(
     }
     val showAccount = session != null && SettingsLogic.matches(query, SettingsLogic.SECTION_ACCOUNT)
     val showAppearance = SettingsLogic.matches(query, SettingsLogic.SECTION_APPEARANCE)
+    val showCoach = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_COACH)
     val showReminders = SettingsLogic.matches(query, SettingsLogic.SECTION_REMINDERS)
     val showBackup = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_BACKUP)
     val showUpdates = SettingsLogic.matches(query, SettingsLogic.SECTION_UPDATES)
-    val anything = showAccount || showAppearance || showReminders || showBackup || showUpdates
+    val anything = showAccount || showAppearance || showCoach || showReminders || showBackup || showUpdates
 
     Column(modifier = modifier.fillMaxSize()) {
         if (onBack != null) {
@@ -223,6 +227,13 @@ fun SettingsScreen(
                     ) {
                         Text(stringResource(R.string.action_sign_out))
                     }
+                }
+            }
+
+            if (showCoach) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(text = stringResource(R.string.settings_section_coach))
+                    CoachGoalCard(goal = coachGoal, onGoalChange = onCoachGoalChange)
                 }
             }
 

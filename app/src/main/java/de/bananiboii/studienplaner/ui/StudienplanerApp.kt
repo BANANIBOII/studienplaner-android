@@ -95,6 +95,8 @@ import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.CoachActions
 import de.bananiboii.studienplaner.ui.coach.CoachConfidence
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
+import de.bananiboii.studienplaner.ui.coach.CoachLogic
+import de.bananiboii.studienplaner.ui.coach.CoachWeekPlanItem
 import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
@@ -563,6 +565,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             onCustomReminderSave = appViewModel::saveCustomReminder,
                                             onCustomReminderEnabledChange = appViewModel::setCustomReminderEnabled,
                                             onCustomReminderDelete = appViewModel::deleteCustomReminder,
+                                            coachGoal = notifyDoc?.let { CoachLogic.coachGoal(it) } ?: 3,
+                                            onCoachGoalChange = appViewModel::setCoachGoal,
                                             design = design,
                                             onLookChange = onLookChange,
                                             onColorsChange = onColorsChange,
@@ -624,6 +628,10 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         selectedModuleName = null
                                     },
                                     onAddTopic = appViewModel::addTopic,
+                                    onRenameTopic = appViewModel::renameTopic,
+                                    onAddTopicGap = appViewModel::addTopicGap,
+                                    onAddTopicNote = appViewModel::addTopicNote,
+                                    onDeleteModuleNote = appViewModel::deleteModuleNote,
                                     onToggleTopicDone = appViewModel::toggleTopicDone,
                                     onDeleteTopic = appViewModel::deleteTopic,
                                     onAddModuleGap = appViewModel::addModuleGap,
@@ -703,6 +711,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onMarkLernblockLearned = appViewModel::markLernblockLearned,
                                     onCompleteCoachGap = appViewModel::completeCoachGap,
                                     onPlanLernblocks = appViewModel::planLernblocks,
+                                    onApplyWeekPlan = appViewModel::applyWeekPlan,
                                     onPlanGap = appViewModel::planGap,
                                     onAddTopicsFromText = appViewModel::addTopicsFromText,
                                     onApplyLernstand = appViewModel::applyLernstand,
@@ -1192,6 +1201,10 @@ private fun DataContent(
     onSaveModule: (String, Module, String?) -> Unit,
     onDeleteModule: (String) -> Unit,
     onAddTopic: (String, String) -> Unit,
+    onRenameTopic: (String, String, String) -> Unit,
+    onAddTopicGap: (String, String, String) -> Unit,
+    onAddTopicNote: (String, String, String) -> Unit,
+    onDeleteModuleNote: (String, String) -> Unit,
     onToggleTopicDone: (String, String) -> Unit,
     onDeleteTopic: (String, String) -> Unit,
     onAddModuleGap: (String, String) -> Unit,
@@ -1239,6 +1252,7 @@ private fun DataContent(
     onMarkLernblockLearned: (String, CoachConfidence) -> Unit,
     onCompleteCoachGap: (String, String) -> Unit,
     onPlanLernblocks: (String, String, Int) -> Unit,
+    onApplyWeekPlan: (List<CoachWeekPlanItem>) -> Unit,
     onPlanGap: (Int, Int, String?) -> Unit,
     onAddTopicsFromText: (String, String) -> Unit,
     onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit,
@@ -1367,6 +1381,10 @@ private fun DataContent(
                             onOpenChat = onOpenChat,
                             onOpenMensa = onOpenMensa,
                             onOpenCoach = onOpenCoach,
+                            onPlanLernblocks = onPlanLernblocks,
+                            onSnoozeTopic = onSnoozeTopic,
+                            onApplyLernstand = onApplyLernstand,
+                            onWeekPlanApply = onApplyWeekPlan,
                             dashCards = dashCards,
                             mensaState = mensaState,
                             onLoadMensa = onLoadMensa,
@@ -1412,6 +1430,10 @@ private fun DataContent(
                             onEditModule = onOpenModuleEditor,
                             onSaveNote = onUpdateModuleNote,
                             onAddNote = onAddModuleNote,
+                            onRenameTopic = onRenameTopic,
+                            onAddTopicGap = onAddTopicGap,
+                            onAddTopicNote = onAddTopicNote,
+                            onDeleteNote = onDeleteModuleNote,
                             onAddTopic = onAddTopic,
                             onToggleTopicDone = onToggleTopicDone,
                             onDeleteTopic = onDeleteTopic,

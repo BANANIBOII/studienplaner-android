@@ -811,4 +811,84 @@ class UserDataEditsTest {
         assertEquals("http://x.de", UserDataEdits.cardUrl(" http://x.de "))
         assertEquals("", UserDataEdits.cardUrl("   "))
     }
+
+    @Test
+    fun coachGoalTopicRenameGapAndTopicNotesFollowWebFormat() {
+        val now = utcMillis(2026, 12, 22, 20, 0)
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    topics = listOf(
+                        Topic(id = "t1", title = "Alt", stand = "offen", sicher = "wackelig"),
+                        Topic(id = "t2", title = "Fertig", stand = "fertig"),
+                    ),
+                    notes = listOf(Note(id = "n1", done = "Text", topicId = "t1")),
+                ),
+            ),
+            settings = Settings(coachGoal = 3),
+            updatedAt = 100L,
+        )
+
+        val goal8 = UserDataEdits.updateCoachGoal(data, 8, now)
+        assertEquals(8, goal8.settings.coachGoal)
+        assertEquals(now, goal8.updatedAt)
+        assertSame(data, UserDataEdits.updateCoachGoal(data, 0, now + 1))
+        assertEquals(1, UserDataEdits.updateCoachGoal(data, -2, now + 2).settings.coachGoal)
+        assertSame(goal8, UserDataEdits.updateCoachGoal(goal8, 8, now + 3))
+        assertEquals(3, data.settings.coachGoal)
+
+        val renamed = UserDataEdits.renameTopic(data, "Mathe", "t1", "  Vektorräume  ", now + 10)
+        val renamedTopic = renamed.modules.getValue("Mathe").topics.first()
+        assertEquals("Vektorräume", renamedTopic.title)
+        assertEquals("wackelig", renamedTopic.sicher)
+        assertEquals(now + 10, renamed.updatedAt)
+        assertSame(renamed, UserDataEdits.renameTopic(renamed, "Mathe", "t1", "   ", now + 11))
+        assertSame(renamed, UserDataEdits.renameTopic(renamed, "Mathe", "fehlt", "X", now + 12))
+
+        val withGap = UserDataEdits.addTopicGap(renamed, "Mathe", "t1", "  Basiswechsel  ", now + 20)
+        val t1 = withGap.modules.getValue("Mathe").topics.first()
+        assertEquals("dran", t1.stand)
+        val gap = t1.luecken.orEmpty().single()
+        assertTrue(gap.id.startsWith("gap-"))
+        assertEquals("Basiswechsel", gap.text)
+        assertEquals(false, gap.done)
+        val withGapDone = UserDataEdits.addTopicGap(withGap, "Mathe", "t2", "Noch was", now + 21)
+        assertEquals("fertig", withGapDone.modules.getValue("Mathe").topics.first { it.id == "t2" }.stand)
+        assertSame(withGapDone, UserDataEdits.addTopicGap(withGapDone, "Mathe", "t2", " ", now + 22))
+
+        val withNote = UserDataEdits.addModuleNote(
+            withGapDone,
+            "Mathe",
+            "  Neuer Eintrag  ",
+            "2026-12-22",
+            now + 30,
+            "t2",
+        )
+        val notes = withNote.modules.getValue("Mathe").notes
+        assertEquals(2, notes.size)
+        val topicNote = notes.last()
+        assertEquals("Neuer Eintrag", topicNote.done)
+        assertEquals("2026-12-22", topicNote.date)
+        assertEquals("t2", topicNote.topicId)
+        assertEquals("t1", notes.first { it.id == "n1" }.topicId)
+        val invalidLink = UserDataEdits.addModuleNote(
+            withNote,
+            "Mathe",
+            "Ohne Thema",
+            "2026-12-22",
+            now + 31,
+            "fehlt",
+        )
+        assertNull(invalidLink.modules.getValue("Mathe").notes.last().topicId)
+
+        val deleted = UserDataEdits.deleteModuleNote(withNote, "Mathe", "n1", now + 40)
+        assertEquals(listOf(topicNote.id), deleted.modules.getValue("Mathe").notes.map { it.id })
+        assertEquals(now + 40, deleted.updatedAt)
+        assertSame(deleted, UserDataEdits.deleteModuleNote(deleted, "Mathe", "n1", now + 41))
+
+        val afterDeleteTopic = UserDataEdits.deleteTopic(withNote, "Mathe", "t2", now + 42)
+        val kept = afterDeleteTopic.modules.getValue("Mathe").notes.first { it.id == topicNote.id }
+        assertNull(kept.topicId)
+        assertEquals("Neuer Eintrag", kept.done)
+    }
 }

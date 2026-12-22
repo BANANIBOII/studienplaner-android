@@ -60,6 +60,8 @@ import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.chat.AiChatError
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.coach.CardReviewResult
+import de.bananiboii.studienplaner.ui.coach.CoachConfidence
+import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.events.EventEditLogic
 import de.bananiboii.studienplaner.ui.mensa.MensaLogic
@@ -111,6 +113,8 @@ data class HistoryUiState(
 )
 
 class StudienplanerViewModel(application: Application) : AndroidViewModel(application) {
+    private val app: Application get() = getApplication()
+
 
     private val authRepository = AuthRepository(
         api = SupabaseAuthApi(
@@ -391,6 +395,140 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
                 todayIso = EventEditLogic.todayIso(now),
                 nowMillis = now,
             )
+        }
+    }
+
+    /** „Sicher“/„Wackelig“/„Üben“ an einem Thema wie `setzeGelernt` der Web-App. */
+    fun setTopicConfidence(moduleName: String, topicId: String, confidence: CoachConfidence) {
+        val current = _uiState.value.data.doc ?: return
+        val title = current.modules[moduleName]?.topics?.firstOrNull { it.id == topicId }?.title?.trim().orEmpty()
+        val label = when (confidence) {
+            CoachConfidence.SECURE -> "gut gelernt"
+            CoachConfidence.WOBBLY -> "geht so"
+            CoachConfidence.PRACTICE -> "noch nicht"
+        }
+        Toast.makeText(app, "✓ $label · $title", Toast.LENGTH_SHORT).show()
+        applyLocalEdit { doc, now ->
+            CoachLogic.setTopicConfidence(doc, moduleName, topicId, confidence, EventEditLogic.todayIso(now), now)
+        }
+    }
+
+    /** „Später“/„Heute nicht“ für ein Thema (`setzeSpaeter`). */
+    fun snoozeTopic(moduleName: String, topicId: String) {
+        Toast.makeText(app, "Kommt in den nächsten Tagen öfter, bis du es gemacht hast", Toast.LENGTH_SHORT).show()
+        applyLocalEdit { doc, now ->
+            CoachLogic.snoozeTopic(doc, moduleName, topicId, EventEditLogic.todayIso(now), now)
+        }
+    }
+
+    /** „Heute nicht“ an einem Lernblock (`lernblockSpaeter`). */
+    fun snoozeLernblock(eventId: String) {
+        Toast.makeText(app, "Kommt in den nächsten Tagen öfter, bis du es gemacht hast", Toast.LENGTH_SHORT).show()
+        applyLocalEdit { doc, now ->
+            CoachLogic.snoozeLernblock(doc, eventId, EventEditLogic.todayIso(now), now)
+        }
+    }
+
+    /** „Gelernt“ an einem Lernblock: Thema bewerten und Termin markieren (`lernblockSetzen`). */
+    fun markLernblockLearned(eventId: String, confidence: CoachConfidence) {
+        val current = _uiState.value.data.doc
+        val event = current?.events?.firstOrNull { it.id == eventId }
+        val module = event?.let { current.modules[it.name] }
+        val title = event?.desc?.removePrefix("Lernblock · ")?.trim().orEmpty()
+        val topic = event?.topicId?.let { id -> module?.topics?.firstOrNull { it.id == id } }
+            ?: module?.topics?.firstOrNull { it.title.trim().equals(title, ignoreCase = true) }
+        if (event == null || topic == null) {
+            Toast.makeText(app, "Das Thema zu diesem Termin gibt es nicht mehr", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val label = when (confidence) {
+            CoachConfidence.SECURE -> "gut gelernt"
+            CoachConfidence.WOBBLY -> "geht so"
+            CoachConfidence.PRACTICE -> "noch nicht"
+        }
+        Toast.makeText(app, "✓ $label · ${topic.title.trim()}", Toast.LENGTH_SHORT).show()
+        applyLocalEdit { doc, now ->
+            CoachLogic.markLernblockLearned(doc, eventId, confidence, EventEditLogic.todayIso(now), now)
+        }
+    }
+
+    /** Hakt eine offene Wissenslücke im Coach ab. */
+    fun completeCoachGap(moduleName: String, gapKey: String) {
+        applyLocalEdit { doc, now ->
+            CoachLogic.completeGap(doc, moduleName, gapKey, EventEditLogic.todayIso(now), now)
+        }
+        Toast.makeText(app, "✓ Abgehakt", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Legt den Lernplan eines Moduls als Lernblöcke im Kalender an. */
+    fun planLernblocks(moduleName: String, time: String, length: Int) {
+        val current = _uiState.value.data.doc ?: return
+        val now = System.currentTimeMillis()
+        val today = EventEditLogic.todayIso(now)
+        val result = CoachLogic.planLernblocks(current, moduleName, time, length, today, now)
+        Toast.makeText(app, result.message, Toast.LENGTH_SHORT).show()
+        if (result.created.isEmpty()) return
+        applyLocalEdit { doc, nowMillis ->
+            CoachLogic.planLernblocks(doc, moduleName, time, length, EventEditLogic.todayIso(nowMillis), nowMillis).data
+        }
+    }
+
+    /** Plant eine freie Lücke von heute als Lernblock ein (`planGap`). */
+    fun planGap(fromMin: Int, toMin: Int, moduleName: String?) {
+        val current = _uiState.value.data.doc ?: return
+        val now = System.currentTimeMillis()
+        val today = EventEditLogic.todayIso(now)
+        val nowMin = CoachLogic.minutesOfDay(now)
+        val result = CoachLogic.planGap(current, fromMin, toMin, moduleName, today, nowMin, now)
+        Toast.makeText(app, result.message, Toast.LENGTH_SHORT).show()
+        if (result.event == null) return
+        applyLocalEdit { doc, nowMillis ->
+            CoachLogic.planGap(
+                doc,
+                fromMin,
+                toMin,
+                moduleName,
+                EventEditLogic.todayIso(nowMillis),
+                CoachLogic.minutesOfDay(nowMillis),
+                nowMillis,
+            ).data
+        }
+    }
+
+    /** „Themen einfügen“ aus einer KI-Liste (`data-form="themen"`). */
+    fun addTopicsFromText(moduleName: String, text: String) {
+        val current = _uiState.value.data.doc ?: return
+        val now = System.currentTimeMillis()
+        val (_, count) = CoachLogic.addTopicsFromText(current, moduleName, text, now)
+        val message = if (count > 0) {
+            "✓ $count ${if (count == 1) "Thema" else "Themen"} angelegt"
+        } else {
+            "Keine neuen Themen gefunden"
+        }
+        Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
+        if (count == 0) return
+        applyLocalEdit { doc, nowMillis -> CoachLogic.addTopicsFromText(doc, moduleName, text, nowMillis).first }
+    }
+
+    /** Übernimmt angehakte Lernstand-Zeilen aus KI/Notizen (`uebernehmeLernstand`). */
+    fun applyLernstand(moduleName: String, entries: List<CoachLernstandEntry>) {
+        if (entries.isEmpty()) {
+            Toast.makeText(app, "Nichts ausgewählt", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val message = "✓ Lernstand bei ${entries.size} ${if (entries.size == 1) "Thema" else "Themen"} übernommen"
+        Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
+        applyLocalEdit { doc, now ->
+            CoachLogic.applyLernstand(doc, moduleName, entries, EventEditLogic.todayIso(now), now)
+        }
+    }
+
+    /** Speichert den NotebookLM-Link eines Moduls (leer entfernt ihn). */
+    fun saveNotebookUrl(moduleName: String, url: String?) {
+        applyLocalEdit { doc, now ->
+            val module = doc.modules[moduleName] ?: return@applyLocalEdit doc
+            val updated = module.copy(notebookUrl = url?.trim()?.takeIf { it.isNotEmpty() })
+            doc.copy(modules = doc.modules.mapValues { (name, value) -> if (name == moduleName) updated else value }, updatedAt = now)
         }
     }
 

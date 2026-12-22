@@ -156,6 +156,121 @@
         <item>So</item>
     </string-array>
 
+    <!-- Schritt 30: Web-Lerncoach (Bereiche, Karten, Knöpfe und Dialoge wie 07-lerncoach.js) -->
+    <string name="coach_ask_today">Was mache ich heute?</string>
+    <string name="coach_nothing_urgent">Heute nichts Dringendes.</string>
+    <string name="coach_readiness_avg">Ø %1$d %% Klausur-Bereitschaft</string>
+    <string name="coach_serie_day_one">%1$d Tag</string>
+    <string name="coach_serie_days">%1$d Tage</string>
+    <string name="coach_no_exam_title">Kein Klausurtermin</string>
+    <string name="coach_no_exam_module">Lege eine Klausur als To-Do an (Art „Klausur“, Modul wählen).</string>
+    <string name="coach_no_exam_all">Lege eine Klausur an (To-Do, Art „Klausur“, mit Modul).</string>
+    <plurals name="coach_exam_in">
+        <item quantity="one">Klausur in %1$d Tag</item>
+        <item quantity="other">Klausur in %1$d Tagen</item>
+    </plurals>
+    <plurals name="coach_exam_short_in">
+        <item quantity="one">Klausur in %1$d Tag</item>
+        <item quantity="other">Klausur in %1$d Tagen</item>
+    </plurals>
+    <plurals name="coach_open_topics">
+        <item quantity="one">%1$d offenes Thema</item>
+        <item quantity="other">%1$d offene Themen</item>
+    </plurals>
+    <plurals name="coach_blocks_per_day">
+        <item quantity="one">%1$d Lernblock pro Tag</item>
+        <item quantity="other">%1$d Lernblöcke pro Tag</item>
+    </plurals>
+    <string name="coach_lernplan">Lernplan</string>
+    <string name="coach_gap_free">%1$s–%2$s frei</string>
+    <string name="coach_no_gap_today_short">Keine Lücke mehr heute</string>
+    <string name="coach_gap_sub">Direkt als Lernblock in den Kalender legen.</string>
+    <string name="coach_no_gap_sub">Der Coach meldet sich wieder, wenn Zeit frei wird.</string>
+    <string name="coach_btn_einplanen">Einplanen</string>
+    <string name="coach_btn_spaeter">Später</string>
+    <string name="coach_btn_gelernt">Gelernt</string>
+    <string name="coach_btn_heute_nicht">Heute nicht</string>
+    <string name="coach_learned_suffix">gelernt ✓</string>
+    <string name="coach_sec_today_planned">Heute geplant</string>
+    <string name="coach_sec_practice_all">Heute üben</string>
+    <string name="coach_sec_practice_module">Was zuerst üben</string>
+    <string name="coach_practice_empty">Keine Themen zum Üben. Themen werden „dran“, sobald du eine Notiz dazu schreibst.</string>
+    <string name="coach_open_count">%1$d offen</string>
+    <string name="coach_more_count">… %1$d weitere</string>
+    <string name="coach_show_less">Weniger anzeigen</string>
+    <string name="coach_luecke_pill">Lücke</string>
+    <string name="coach_details">Details</string>
+    <string name="coach_sec_focus_today">Fokus heute</string>
+    <string name="coach_focus_exam_on">Klausur am %1$s</string>
+    <string name="coach_lern_prompt">Lern-Prompt</string>
+    <string name="coach_sec_free_today">Freie Lernzeit heute</string>
+    <string name="coach_free_gap_row">Freie Lernzeit von %1$s bis %2$s</string>
+    <string name="coach_free_gap_ideal">ideal für %1$s</string>
+    <string name="coach_no_gap_today">Heute keine Lücke von 45 Minuten mehr.</string>
+    <string name="coach_sec_open_gaps">Offene Wissenslücken</string>
+    <string name="coach_gaps_empty">Keine offenen Wissenslücken. Trag im Notizfenster unter „Unklar“ ein, was du vertiefen willst.</string>
+    <string name="coach_btn_open">Öffnen</string>
+    <string name="coach_btn_abgehakt">Abhaken</string>
+    <string name="coach_no_modules">Noch keine Module. Lege ein Modul an, dann erscheint es hier.</string>
+    <string name="coach_all_modules_search">Alle Protokolle &amp; Suche ›</string>
+    <string name="coach_mod_ready">%1$d zum Üben</string>
+    <string name="coach_mod_nothing_due">Nichts fällig</string>
+    <string name="coach_mod_no_exam">Keine Klausur</string>
+    <plurals name="coach_mod_exam_in">
+        <item quantity="one">Klausur in %1$d Tag</item>
+        <item quantity="other">Klausur in %1$d Tagen</item>
+    </plurals>
+    <string name="coach_submodule_meta">· %1$s · %2$d Einträge</string>
+    <string name="coach_cards_title">Karten abfragen</string>
+    <string name="coach_lernplan_title">Lernplan anlegen</string>
+    <string name="coach_lernplan_no_exam">kein Klausurtermin eingetragen</string>
+    <string name="coach_lernplan_explain">Jedes Thema wird ein Lernblock im Kalender.</string>
+    <string name="coach_lernplan_time">Uhrzeit</string>
+    <string name="coach_lernplan_length">Blocklänge</string>
+    <string name="coach_minutes">%1$d Min</string>
+    <string name="coach_lernplan_hint">Verteilt über die Tage bis zur Klausur, belegt nur freie Zeiten und lässt den letzten Tag vor der Prüfung frei.</string>
+    <string name="coach_lernplan_submit">Lernblöcke anlegen</string>
+    <string name="coach_learned_title">Gelernt: %1$s</string>
+    <string name="coach_how_sure">Wie sicher bist du?</string>
+    <string name="coach_cancel">Abbrechen</string>
+    <string name="coach_close">Schließen</string>
+    <string name="coach_lernstand_title">Ergebnis aus NotebookLM</string>
+    <string name="coach_lernstand_step1">1. Deine aktuellen Themen kopieren und in den Chat schicken, damit die Nummern stimmen.</string>
+    <string name="coach_lernstand_copy_topics">Aktuelle Themen kopieren</string>
+    <string name="coach_lernstand_step2">2. Den Block aus der Antwort (zwischen ===LERNSTAND=== und ===ENDE===) hier einfügen. Vorher siehst du eine Vorschau.</string>
+    <string name="coach_lernstand_placeholder">Thema | sicher, wackelig oder üben | offene Lücke</string>
+    <string name="coach_lernstand_paste">Aus Zwischenablage einfügen</string>
+    <string name="coach_lernstand_preview">Vorschau</string>
+    <string name="coach_lernstand_preview_hint">Nur angehakte Zeilen werden übernommen.</string>
+    <string name="coach_lernstand_nothing_title">Nichts übernommen</string>
+    <string name="coach_lernstand_nothing_text">Keine Zeile war lesbar. Erwartet wird: Nummer | Thema | Stand | Sicherheit | Notiz</string>
+    <string name="coach_lernstand_error_row">„%1$s“ – %2$s</string>
+    <string name="coach_lernstand_not_recognized">Nicht erkannt (%1$d)</string>
+    <string name="coach_lernstand_stand_change">Stand: %1$s → %2$s</string>
+    <string name="coach_lernstand_confidence_change">Sicherheit: %1$s → %2$s</string>
+    <string name="coach_lernstand_note_row">Notiz: %1$s</string>
+    <string name="coach_lernstand_apply">Übernehmen</string>
+    <string name="coach_themen_title">Themen einfügen</string>
+    <string name="coach_themen_explain">Eine Zeile pro Thema. Aufzählungszeichen und Nummern werden entfernt, doppelte Themen übersprungen.</string>
+    <string name="coach_themen_placeholder">Thema 1\nThema 2</string>
+    <string name="coach_themen_submit">Themen anlegen</string>
+    <string name="coach_themen_copy_prompt">Prompt für die Themenliste kopieren</string>
+    <string name="module_stand_title">Lernstand der Themen</string>
+    <string name="module_stand_legend">%1$d fertig · %2$d dran · %3$d offen</string>
+    <string name="notebooklm_title">NotebookLM</string>
+    <string name="notebooklm_more">Mehr</string>
+    <string name="notebooklm_open">Notebook öffnen</string>
+    <string name="notebooklm_link_add">Link eintragen</string>
+    <string name="notebooklm_copy_open">Stand kopieren &amp; Notebook öffnen</string>
+    <string name="notebooklm_paste">Ergebnis einfügen</string>
+    <string name="notebooklm_menu_title">NotebookLM · %1$s</string>
+    <string name="notebooklm_url_placeholder">https://notebooklm.google.com/…</string>
+    <string name="notebooklm_save">Speichern</string>
+    <string name="notebooklm_ground_prompt">Grundprompt kopieren (einmal in die Quellen legen)</string>
+    <string name="notebooklm_markdown">Notizen als Markdown</string>
+    <string name="notebooklm_lernplan">Lernplan anlegen</string>
+    <string name="notebooklm_themen">Themen einfügen</string>
+
     <string name="chat_title">KI-Chat</string>
     <string name="chat_open">KI-Chat öffnen</string>
     <string name="chat_clear">Leeren</string>

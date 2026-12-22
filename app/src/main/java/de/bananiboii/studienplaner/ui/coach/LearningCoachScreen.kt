@@ -1,9 +1,11 @@
 package de.bananiboii.studienplaner.ui.coach
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,9 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -36,26 +38,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.components.AppCard
+import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
-import de.bananiboii.studienplaner.ui.modules.GapSource
-import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.week.WeekLogic
 import java.util.TimeZone
 
@@ -73,11 +69,11 @@ fun LearningCoachScreen(
     onRefresh: () -> Unit,
     onReviewCard: (String, Boolean) -> Unit,
     onOpenModules: () -> Unit,
+    actions: CoachActions,
     activeTapCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
-    val overview = remember(data, todayIso) { CoachLogic.overview(data, todayIso) }
     val stats = remember(data, todayIso) { CoachLogic.stats(data, todayIso) }
     var tab by rememberSaveable { mutableStateOf(CoachTab.PRACTICE) }
     val scrollState = rememberScrollState()
@@ -160,8 +156,10 @@ fun LearningCoachScreen(
                 label = { option -> stringResource(option.labelRes) },
             )
             when (tab) {
-                CoachTab.PRACTICE -> PracticeSection(
+                CoachTab.PRACTICE -> PracticeTab(
                     data = data,
+                    todayIso = todayIso,
+                    actions = actions,
                     queue = queue,
                     revealed = revealed,
                     knownCount = knownCount,
@@ -178,13 +176,61 @@ fun LearningCoachScreen(
                 )
                 CoachTab.TOPICS -> TopicsSection(
                     data = data,
-                    overview = overview,
                     todayIso = todayIso,
+                    onOpenModule = actions.onOpenModule,
+                    onOpenModules = onOpenModules,
                 )
                 CoachTab.STATS -> StatsSection(stats = stats)
             }
         }
     }
+}
+
+@Composable
+private fun PracticeTab(
+    data: UserData,
+    todayIso: String,
+    actions: CoachActions,
+    queue: List<String>,
+    revealed: Boolean,
+    knownCount: Int,
+    totalCount: Int,
+    requeued: Boolean,
+    onReveal: () -> Unit,
+    onReview: (Boolean) -> Unit,
+    onSkip: () -> Unit,
+) {
+    if (data.modules.isNotEmpty()) {
+        AppCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(AppSpacing.cardPadding),
+            ) {
+                CoachCard(
+                    data = data,
+                    todayIso = todayIso,
+                    only = null,
+                    actions = actions,
+                )
+            }
+        }
+    } else {
+        HintCard(text = stringResource(R.string.coach_no_modules))
+    }
+
+    SectionTitle(text = stringResource(R.string.coach_cards_title))
+    PracticeSection(
+        data = data,
+        queue = queue,
+        revealed = revealed,
+        knownCount = knownCount,
+        totalCount = totalCount,
+        requeued = requeued,
+        onReveal = onReveal,
+        onReview = onReview,
+        onSkip = onSkip,
+    )
 }
 
 @Composable
@@ -408,388 +454,162 @@ private fun PracticeSection(
 @Composable
 private fun TopicsSection(
     data: UserData,
-    overview: CoachOverview,
     todayIso: String,
+    onOpenModule: (String) -> Unit,
+    onOpenModules: () -> Unit,
 ) {
-    val modules = remember(data, todayIso) { CoachLogic.topicModules(data, todayIso) }
+    val groups = remember(data, todayIso) { CoachLogic.moduleGroups(data, todayIso) }
     Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.section)) {
-        if (modules.isEmpty()) {
-            HintCard(text = stringResource(R.string.coach_topics_empty))
+        if (groups.isEmpty()) {
+            HintCard(text = stringResource(R.string.coach_no_modules))
         } else {
-            modules.forEach { module -> TopicModuleCard(module = module) }
+            groups.forEach { group ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = group.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    group.modules.forEach { card ->
+                        CoachModuleCardView(card = card, onOpenModule = onOpenModule)
+                    }
+                }
+            }
         }
-        if (overview.gapCount > 0) {
-            SectionTitle(
-                text = stringResource(R.string.coach_gaps_title),
-                count = overview.gapCount,
-            )
-            overview.gapGroups.forEach { group -> CoachGapGroupSection(group = group) }
+        OutlinedButton(
+            onClick = onOpenModules,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(AppSpacing.buttonHeight),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text(stringResource(R.string.coach_all_modules_search))
         }
     }
 }
 
 @Composable
-private fun TopicModuleCard(module: CoachTopicModule) {
+private fun CoachModuleCardView(
+    card: CoachModuleCard,
+    onOpenModule: (String) -> Unit,
+) {
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    val accent = AppColors.accent(module.colorArgb, dark)
+    val accent = AppColors.accent(card.colorArgb, dark)
     AppCard {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(AppSpacing.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .background(accent, CircleShape),
-                )
-                Text(
-                    text = module.module,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.coach_topics_progress, module.doneCount, module.totalCount),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            LinearProgressIndicator(
-                progress = { module.progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = accent,
-            )
-            if (module.secureCount + module.wobblyCount + module.practiceCount > 0) {
-                Text(
-                    text = stringResource(
-                        R.string.coach_topics_confidence,
-                        module.secureCount,
-                        module.wobblyCount,
-                        module.practiceCount,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            module.topics.forEach { topic -> TopicRow(topic = topic) }
-        }
-    }
-}
-
-@Composable
-private fun TopicRow(topic: CoachTopicItem) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = topic.title.ifEmpty { stringResource(R.string.coach_untitled) },
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (topic.state == CoachTopicState.DONE) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            textDecoration = if (topic.state == CoachTopicState.DONE) TextDecoration.LineThrough else null,
-        )
-        val meta = ArrayList<String>()
-        meta.add(
-            stringResource(
-                when (topic.state) {
-                    CoachTopicState.OPEN -> R.string.coach_topic_state_open
-                    CoachTopicState.IN_PROGRESS -> R.string.coach_topic_state_progress
-                    CoachTopicState.DONE -> R.string.coach_topic_state_done
-                },
-            ),
-        )
-        topic.confidence?.let { confidence ->
-            meta.add(
-                stringResource(
-                    when (confidence) {
-                        CoachConfidence.SECURE -> R.string.coach_confidence_secure
-                        CoachConfidence.WOBBLY -> R.string.coach_confidence_wobbly
-                        CoachConfidence.PRACTICE -> R.string.coach_confidence_practice
-                    },
-                ),
-            )
-        }
-        topic.dueInDays?.let { days ->
-            meta.add(
-                if (days <= 0) {
-                    stringResource(R.string.coach_topic_due_today)
-                } else {
-                    pluralStringResource(R.plurals.coach_topic_due_in, days, days)
-                },
-            )
-        }
-        val quoteRight = topic.quoteRight
-        val quoteTotal = topic.quoteTotal
-        if (quoteRight != null && quoteTotal != null) {
-            meta.add(stringResource(R.string.coach_topic_quote, quoteRight, quoteTotal))
-        }
-        if (topic.openGapCount > 0) {
-            meta.add(pluralStringResource(R.plurals.coach_topic_gaps, topic.openGapCount, topic.openGapCount))
-        }
-        Text(
-            text = meta.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun StatsSection(stats: CoachStats) {
-    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.section)) {
-        AppCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .clickable { onOpenModule(card.name) },
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    StatValue(
-                        value = stats.dueCards.toString(),
-                        label = stringResource(R.string.coach_stat_due),
-                        modifier = Modifier.weight(1f),
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(accent, CircleShape),
                     )
-                    StatValue(
-                        value = stats.reviewUnits.toString(),
-                        label = stringResource(R.string.coach_stat_reviews),
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatValue(
-                        value = stats.quotePercent?.let { "$it %" } ?: "–",
-                        label = stringResource(R.string.coach_stat_quote),
+                    Text(
+                        text = card.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (stats.quotePercent != null) {
-                    Text(
-                        text = stringResource(
-                            R.string.coach_stat_quote_detail,
-                            stats.quoteRight,
-                            stats.quoteTotal,
-                            pluralStringResource(R.plurals.coach_topics_count, stats.quoteTopics, stats.quoteTopics),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.coach_stat_quote_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        SectionTitle(text = stringResource(R.string.coach_history_title))
-        AppCard {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
                 Text(
-                    text = stringResource(R.string.coach_history_today, stats.todayTotal, stats.goal),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val streakText = pluralStringResource(R.plurals.coach_streak_days, stats.streak, stats.streak)
-                Text(
-                    text = if (stats.streak > 0) {
-                        stringResource(R.string.coach_history_week_streak, stats.weekTotal, streakText)
-                    } else {
-                        stringResource(R.string.coach_history_week, stats.weekTotal)
-                    },
+                    text = stringResource(R.string.coach_topics_progress, card.doneCount, card.totalCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LinearProgressIndicator(
-                    progress = { (stats.todayTotal.toFloat() / stats.goal).coerceIn(0f, 1f) },
+                    progress = { card.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp),
+                    color = accent,
+                )
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
-                if (stats.streak == 0 && stats.todayTotal == 0) {
-                    Text(
-                        text = stringResource(R.string.coach_history_restart),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                HistoryBars(stats = stats)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatValue(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun HistoryBars(stats: CoachStats) {
-    val weekdays = stringArrayResource(R.array.coach_weekdays_short)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        stats.history.forEach { day ->
-            val weekday = weekdays.getOrElse(day.weekdayIndex) { "" }
-            val date = CoachLogic.formatShortDate(day.isoDate) ?: day.isoDate
-            val units = pluralStringResource(R.plurals.coach_units, day.total, day.total)
-            val description = stringResource(R.string.coach_history_bar_description, weekday, date, units)
-            val reachedGoal = day.total >= stats.goal
-            val barHeight = if (day.total <= 0) {
-                0.dp
-            } else {
-                maxOf(3.dp, (72f * day.total / stats.maxTotal).dp)
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clearAndSetSemantics { contentDescription = description },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    modifier = Modifier.height(72.dp),
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    if (day.total > 0) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.62f)
-                                .height(barHeight)
-                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(
-                                    if (reachedGoal) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                    },
-                                ),
-                        )
-                    }
-                }
-                Text(
-                    text = weekday,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CoachGapGroupSection(group: CoachGapGroup) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CoachGroupHeader(
-            label = group.module,
-            colorArgb = group.colorArgb,
-            count = group.gaps.size,
-        )
-        group.gaps.forEach { gap ->
-            AppCard {
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = AppSpacing.rowHorizontal,
-                        vertical = AppSpacing.rowVertical,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = gap.text,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = if (card.readyToPractice) {
+                            stringResource(R.string.coach_mod_ready, card.dueCount)
+                        } else {
+                            stringResource(R.string.coach_mod_nothing_due)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = gapSourceLabel(gap),
+                        text = card.examDays?.let { days ->
+                            pluralStringResource(R.plurals.coach_mod_exam_in, days, days)
+                        } ?: stringResource(R.string.coach_mod_no_exam),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+            if (card.submodules.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                card.submodules.forEach { sub ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenModule(sub.name) }
+                            .padding(vertical = 6.dp)
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(20.dp)
+                                .clip(CircleShape)
+                                .background(AppColors.accent(sub.colorArgb, dark)),
+                        )
+                        Text(
+                            text = buildString {
+                                append(sub.name)
+                                append(" ")
+                                append(stringResource(R.string.coach_submodule_meta, sub.kindLabel, sub.noteCount))
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun CoachGroupHeader(label: String, colorArgb: Long, count: Int) {
-    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
+private fun StatsSection(stats: CoachStats) {
+    AppCard {
+        Column(
             modifier = Modifier
-                .size(10.dp)
-                .background(AppColors.accent(colorArgb, dark), CircleShape),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+        ) {
+            CoachBarsCard(stats = stats)
+        }
     }
-}
-
-@Composable
-private fun gapSourceLabel(gap: CoachGapItem): String = when (gap.sourceType) {
-    GapSource.TOPIC -> stringResource(R.string.module_gap_from_topic, gap.sourceTitle)
-    GapSource.NOTE -> stringResource(R.string.module_gap_from_note, gap.sourceTitle)
-    GapSource.MODULE -> stringResource(R.string.module_gap_from_module)
 }

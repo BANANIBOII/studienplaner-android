@@ -90,6 +90,9 @@ import de.bananiboii.studienplaner.ui.calendar.CalendarScreen
 import kotlinx.serialization.json.JsonElement
 import de.bananiboii.studienplaner.ui.chat.AiChatScreen
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
+import de.bananiboii.studienplaner.ui.coach.CoachActions
+import de.bananiboii.studienplaner.ui.coach.CoachConfidence
+import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
 import de.bananiboii.studienplaner.ui.coach.LearningCoachScreen
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
@@ -677,6 +680,16 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onClearChat = appViewModel::clearChat,
                                     onConsumeFailedChatText = appViewModel::consumeFailedChatText,
                                     onReviewCard = appViewModel::reviewCard,
+                                    onSetTopicConfidence = appViewModel::setTopicConfidence,
+                                    onSnoozeTopic = appViewModel::snoozeTopic,
+                                    onSnoozeLernblock = appViewModel::snoozeLernblock,
+                                    onMarkLernblockLearned = appViewModel::markLernblockLearned,
+                                    onCompleteCoachGap = appViewModel::completeCoachGap,
+                                    onPlanLernblocks = appViewModel::planLernblocks,
+                                    onPlanGap = appViewModel::planGap,
+                                    onAddTopicsFromText = appViewModel::addTopicsFromText,
+                                    onApplyLernstand = appViewModel::applyLernstand,
+                                    onSaveNotebookUrl = appViewModel::saveNotebookUrl,
                                     eventEditorOpen = eventEditorOpen,
                                     editingEventId = editingEventId,
                                     onOpenNewEvent = {
@@ -1158,6 +1171,16 @@ private fun DataContent(
     onNextMensaWeek: () -> Unit,
     onRetryMensa: () -> Unit,
     onReviewCard: (String, Boolean) -> Unit,
+    onSetTopicConfidence: (String, String, CoachConfidence) -> Unit,
+    onSnoozeTopic: (String, String) -> Unit,
+    onSnoozeLernblock: (String) -> Unit,
+    onMarkLernblockLearned: (String, CoachConfidence) -> Unit,
+    onCompleteCoachGap: (String, String) -> Unit,
+    onPlanLernblocks: (String, String, Int) -> Unit,
+    onPlanGap: (Int, Int, String?) -> Unit,
+    onAddTopicsFromText: (String, String) -> Unit,
+    onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit,
+    onSaveNotebookUrl: (String, String?) -> Unit,
     eventEditorOpen: Boolean,
     editingEventId: String?,
     onOpenNewEvent: () -> Unit,
@@ -1304,7 +1327,18 @@ private fun DataContent(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    AppTab.LERNCOACH -> when {
+                    AppTab.LERNCOACH -> {
+                        val coachActions = CoachActions(
+                            onOpenModule = onOpenModule,
+                            onSetConfidence = onSetTopicConfidence,
+                            onSnoozeTopic = onSnoozeTopic,
+                            onSnoozeBlock = onSnoozeLernblock,
+                            onLearnBlock = onMarkLernblockLearned,
+                            onCompleteGap = onCompleteCoachGap,
+                            onPlanLernblocks = onPlanLernblocks,
+                            onPlanGap = onPlanGap,
+                        )
+                        when {
                         selectedModule != null -> ModuleDetailScreen(
                             moduleName = selectedModule,
                             data = doc,
@@ -1322,6 +1356,10 @@ private fun DataContent(
                             onDeleteGap = onDeleteModuleGap,
                             onSaveLink = onSaveModuleLink,
                             onDeleteLink = onDeleteModuleLink,
+                            actions = coachActions,
+                            onSaveNotebookUrl = onSaveNotebookUrl,
+                            onAddTopicsFromText = onAddTopicsFromText,
+                            onApplyLernstand = onApplyLernstand,
                             onBack = onBackFromModule,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -1345,9 +1383,11 @@ private fun DataContent(
                             onRefresh = onRetry,
                             onReviewCard = onReviewCard,
                             onOpenModules = onOpenModules,
+                            actions = coachActions,
                             activeTapCount = activeTapCount,
                             modifier = Modifier.fillMaxSize(),
                         )
+                        }
                     }
                 }
             }

@@ -2,9 +2,13 @@ package de.bananiboii.studienplaner.ui.modules
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -57,7 +62,20 @@ import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
+import de.bananiboii.studienplaner.ui.coach.CoachActions
+import de.bananiboii.studienplaner.ui.coach.CoachCard
+import de.bananiboii.studienplaner.ui.coach.CoachLernplanDialog
+import de.bananiboii.studienplaner.ui.coach.CoachLernstandDialog
+import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
+import de.bananiboii.studienplaner.ui.coach.CoachLogic
+import de.bananiboii.studienplaner.ui.coach.CoachThemenDialog
+import de.bananiboii.studienplaner.ui.coach.copyText
+import de.bananiboii.studienplaner.ui.coach.openNotebookFor
+import de.bananiboii.studienplaner.ui.coach.safeNotebookUrl
+import de.bananiboii.studienplaner.ui.coach.toast
+import de.bananiboii.studienplaner.ui.week.WeekLogic
 import de.bananiboii.studienplaner.ui.theme.AppColors
+import java.util.TimeZone
 
 @Composable
 fun ModuleDetailScreen(
@@ -77,6 +95,10 @@ fun ModuleDetailScreen(
     onDeleteGap: (String, String) -> Unit,
     onSaveLink: (String, Link) -> Unit,
     onDeleteLink: (String, String) -> Unit,
+    actions: CoachActions,
+    onSaveNotebookUrl: (String, String?) -> Unit,
+    onAddTopicsFromText: (String, String) -> Unit,
+    onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -131,11 +153,17 @@ fun ModuleDetailScreen(
             val goalOverview = remember(data.modules, goal) { ModuleLogic.goalOverview(data.modules, goal) }
             val goalHint = remember(module, goalOverview) { ModuleLogic.goalHint(module, goalOverview) }
             val uriHandler = LocalUriHandler.current
+            val context = LocalContext.current
             var newNoteText by rememberSaveable(moduleName) { mutableStateOf("") }
             var newTopicTitle by rememberSaveable(moduleName) { mutableStateOf("") }
             var newGapText by rememberSaveable(moduleName) { mutableStateOf("") }
             var linkDialogOpen by remember { mutableStateOf(false) }
             var linkBeingEdited by remember { mutableStateOf<Link?>(null) }
+            var notebookMenuOpen by remember { mutableStateOf(false) }
+            var lernstandOpen by remember { mutableStateOf(false) }
+            var themenOpen by remember { mutableStateOf(false) }
+            var lernplanOpen by remember { mutableStateOf(false) }
+            val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
 
             Column(
                 modifier = Modifier
@@ -146,6 +174,23 @@ fun ModuleDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
             ) {
                 SummaryCard(summary = detail.summary)
+
+                AppCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(AppSpacing.cardPadding),
+                    ) {
+                        CoachCard(
+                            data = data,
+                            todayIso = todayIso,
+                            only = moduleName,
+                            actions = actions,
+                        )
+                    }
+                }
+
+                ModuleStandCard(moduleName = moduleName, data = data)
 
                 GradeGoalCard(overview = goalOverview, hint = goalHint)
 
@@ -271,6 +316,19 @@ fun ModuleDetailScreen(
                         )
                     }
                 }
+
+                NotebookLmCard(
+                    moduleName = moduleName,
+                    data = data,
+                    todayIso = todayIso,
+                    onOpenMenu = { notebookMenuOpen = true },
+                    onOpenNotebook = { openNotebookFor(context, data, moduleName, uriHandler) },
+                    onCopyPrompt = {
+                        copyText(context, CoachLogic.lernPromptText(data, moduleName, todayIso), "Lern-Prompt kopiert")
+                        openNotebookFor(context, data, moduleName, uriHandler)
+                    },
+                    onPasteResult = { lernstandOpen = true },
+                )
             }
 
             if (linkDialogOpen) {
@@ -285,6 +343,65 @@ fun ModuleDetailScreen(
                         linkDialogOpen = false
                         linkBeingEdited = null
                     },
+                )
+            }
+            if (notebookMenuOpen) {
+                NotebookMenuDialog(
+                    moduleName = moduleName,
+                    data = data,
+                    todayIso = todayIso,
+                    onDismiss = { notebookMenuOpen = false },
+                    onSaveUrl = { url ->
+                        onSaveNotebookUrl(moduleName, url)
+                        notebookMenuOpen = false
+                    },
+                    onCopyPrompt = {
+                        copyText(context, CoachLogic.lernGrundprompt(), "Grundprompt kopiert")
+                    },
+                    onExportMarkdown = {
+                        val notes = module.notes
+                        if (notes.isEmpty() && module.topics.isEmpty()) {
+                            toast(context, "Dieses Modul hat noch keine Notizen.")
+                        } else {
+                            copyText(
+                                context,
+                                CoachLogic.moduleMarkdown(data, moduleName, todayIso),
+                                "Notizen als Markdown kopiert (${notes.size} Einträge)",
+                            )
+                        }
+                    },
+                    onLernplan = {
+                        notebookMenuOpen = false
+                        lernplanOpen = true
+                    },
+                    onThemen = {
+                        notebookMenuOpen = false
+                        themenOpen = true
+                    },
+                )
+            }
+            if (lernplanOpen) {
+                CoachLernplanDialog(
+                    moduleName = moduleName,
+                    data = data,
+                    todayIso = todayIso,
+                    onDismiss = { lernplanOpen = false },
+                    onPlan = { name, time, length -> actions.onPlanLernblocks(name, time, length) },
+                )
+            }
+            if (themenOpen) {
+                CoachThemenDialog(
+                    moduleName = moduleName,
+                    onDismiss = { themenOpen = false },
+                    onAdd = { name, text -> onAddTopicsFromText(name, text) },
+                )
+            }
+            if (lernstandOpen) {
+                CoachLernstandDialog(
+                    moduleName = moduleName,
+                    data = data,
+                    onDismiss = { lernstandOpen = false },
+                    onApply = { name, entries -> onApplyLernstand(name, entries) },
                 )
             }
         }
@@ -744,6 +861,262 @@ private fun LinkEditDialog(
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.event_cancel))
             }
+        },
+    )
+}
+
+
+/** Lernstand der Themen wie `modStandHTML`: Stand- und Sicherheitsbalken mit Legende. */
+@Composable
+private fun ModuleStandCard(moduleName: String, data: UserData) {
+    val module = data.modules[moduleName] ?: return
+    if (module.topics.isEmpty()) return
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val fertig = module.topics.count { it.stand?.trim()?.lowercase() == "fertig" }
+    val dran = module.topics.count { it.stand?.trim()?.lowercase() == "dran" }
+    val offen = module.topics.size - fertig - dran
+    val sicher = module.topics.count { it.sicher?.trim()?.lowercase() == "sicher" }
+    val wackelig = module.topics.count { it.sicher?.trim()?.lowercase() == "wackelig" }
+    val ueben = module.topics.count {
+        val value = it.sicher?.trim()?.lowercase()
+        value == "ueben" || value == "üben"
+    }
+    AppCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.module_stand_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+            ) {
+                if (fertig > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(fertig.toFloat())
+                            .height(8.dp)
+                            .background(AppColors.accent(0xFF22C55E, dark)),
+                    )
+                }
+                if (dran > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(dran.toFloat())
+                            .height(8.dp)
+                            .background(AppColors.accent(0xFFF59E0B, dark)),
+                    )
+                }
+                if (offen > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(offen.toFloat())
+                            .height(8.dp)
+                            .background(AppColors.accent(0xFF64748B, dark)),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.module_stand_legend, fertig, dran, offen),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (sicher + wackelig + ueben > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                ) {
+                    if (sicher > 0) {
+                        Box(
+                            modifier = Modifier
+                                .weight(sicher.toFloat())
+                                .height(8.dp)
+                                .background(AppColors.accent(0xFF22C55E, dark)),
+                        )
+                    }
+                    if (wackelig > 0) {
+                        Box(
+                            modifier = Modifier
+                                .weight(wackelig.toFloat())
+                                .height(8.dp)
+                                .background(AppColors.accent(0xFFF59E0B, dark)),
+                        )
+                    }
+                    if (ueben > 0) {
+                        Box(
+                            modifier = Modifier
+                                .weight(ueben.toFloat())
+                                .height(8.dp)
+                                .background(AppColors.accent(0xFFF43F5E, dark)),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.coach_topics_confidence, sicher, wackelig, ueben),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** NotebookLM-Karte wie `notebookCardUI`: öffnen, Stand kopieren, Ergebnis einfügen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotebookLmCard(
+    moduleName: String,
+    data: UserData,
+    todayIso: String,
+    onOpenMenu: () -> Unit,
+    onOpenNotebook: () -> Unit,
+    onCopyPrompt: () -> Unit,
+    onPasteResult: () -> Unit,
+) {
+    val url = remember(data, moduleName) { safeNotebookUrl(data.modules[moduleName]?.notebookUrl) }
+    AppCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.notebooklm_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                TextButton(
+                    onClick = onOpenMenu,
+                    modifier = Modifier.height(AppSpacing.buttonHeight),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text(stringResource(R.string.notebooklm_more))
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (url != null) {
+                    Button(
+                        onClick = onOpenNotebook,
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.notebooklm_open))
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onOpenMenu,
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(stringResource(R.string.notebooklm_link_add))
+                    }
+                }
+                OutlinedButton(
+                    onClick = onCopyPrompt,
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.notebooklm_copy_open))
+                }
+                OutlinedButton(
+                    onClick = onPasteResult,
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(stringResource(R.string.notebooklm_paste))
+                }
+            }
+        }
+    }
+}
+
+/** ⋮-Menü der NotebookLM-Karte wie `nbMenuUI`. */
+@Composable
+private fun NotebookMenuDialog(
+    moduleName: String,
+    data: UserData,
+    todayIso: String,
+    onDismiss: () -> Unit,
+    onSaveUrl: (String?) -> Unit,
+    onCopyPrompt: () -> Unit,
+    onExportMarkdown: () -> Unit,
+    onLernplan: () -> Unit,
+    onThemen: () -> Unit,
+) {
+    val context = LocalContext.current
+    var url by rememberSaveable(moduleName) { mutableStateOf(data.modules[moduleName]?.notebookUrl.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.notebooklm_menu_title, moduleName)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.notebooklm_url_placeholder)) },
+                )
+                Button(
+                    onClick = {
+                        val raw = url.trim()
+                        val safe = safeNotebookUrl(raw)
+                        if (raw.isNotEmpty() && safe == null) {
+                            toast(context, "Bitte einen https-Link eingeben")
+                        } else {
+                            onSaveUrl(safe)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.notebooklm_save))
+                }
+                OutlinedButton(
+                    onClick = onCopyPrompt,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.notebooklm_ground_prompt))
+                }
+                OutlinedButton(
+                    onClick = onExportMarkdown,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.notebooklm_markdown))
+                }
+                OutlinedButton(
+                    onClick = onLernplan,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.notebooklm_lernplan))
+                }
+                OutlinedButton(
+                    onClick = onThemen,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.notebooklm_themen))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.coach_close)) }
         },
     )
 }

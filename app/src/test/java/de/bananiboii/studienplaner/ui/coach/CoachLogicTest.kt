@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui.coach
 
 import de.bananiboii.studienplaner.data.Card
+import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.Note
 import de.bananiboii.studienplaner.data.NoteGap
@@ -8,6 +9,7 @@ import de.bananiboii.studienplaner.data.Settings
 import de.bananiboii.studienplaner.data.Topic
 import de.bananiboii.studienplaner.data.TopicGap
 import de.bananiboii.studienplaner.data.TopicQuote
+import de.bananiboii.studienplaner.data.Todo
 import de.bananiboii.studienplaner.data.UserData
 import de.bananiboii.studienplaner.ui.modules.GapSource
 import de.bananiboii.studienplaner.ui.week.WeekLogic
@@ -491,5 +493,283 @@ class CoachLogicTest {
         assertEquals(null, CoachLogic.weekdayIndex("2026-02-30"))
         assertEquals("22.12.", CoachLogic.formatShortDate("2026-12-22"))
         assertEquals(null, CoachLogic.formatShortDate("x"))
+    }
+
+    @Test
+    fun uebenListeSortiertNachDringlichkeitUndSpaterNimmtHeraus() {
+        val today = "2026-12-22"
+        var data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    color = "#2dd4bf",
+                    ects = 9.0,
+                    topics = listOf(
+                        Topic(
+                            id = "t1",
+                            title = "Vektorräume",
+                            stand = "dran",
+                            sicher = "wackelig",
+                            prio = "hoch",
+                            nextReview = today,
+                            luecken = listOf(TopicGap(id = "g1", text = "Basis fehlt", done = false)),
+                        ),
+                        Topic(id = "t2", title = "Offen", stand = "offen"),
+                        Topic(id = "t3", title = "Heute nicht", stand = "dran", nichtHeute = today),
+                    ),
+                ),
+                "Physik" to Module(
+                    color = "#f59e0b",
+                    ects = 3.0,
+                    topics = listOf(Topic(id = "p1", title = "Mechanik", stand = "dran", sicher = "sicher")),
+                ),
+            ),
+            todos = listOf(
+                Todo(id = "k1", title = "Klausur", type = "klausur", module = "Mathe", date = "2026-12-29"),
+            ),
+        )
+
+        val items = CoachLogic.practiceItems(data, today)
+        assertEquals(listOf("t1", "p1"), items.map { it.topicId })
+        assertEquals(0, items[0].dueInDays)
+        assertTrue(items[0].hasGap)
+        assertEquals("noch nicht gelernt", items[0].zuletztLabel)
+
+        data = CoachLogic.setTopicConfidence(data, "Mathe", "t1", CoachConfidence.SECURE, today, 1000L)
+        val topic = data.modules.getValue("Mathe").topics.first { it.id == "t1" }
+        assertEquals("sicher", topic.sicher)
+        assertEquals("dran", topic.stand)
+        assertEquals(7, topic.wdhIv)
+        assertEquals("2026-12-29", topic.nextReview)
+        assertEquals(today, topic.zuletzt)
+        assertEquals(1, data.modules.getValue("Mathe").lernLog?.get(today))
+
+        data = CoachLogic.setTopicConfidence(data, "Mathe", "t1", CoachConfidence.SECURE, today, 2000L)
+        assertEquals(21, data.modules.getValue("Mathe").topics.first { it.id == "t1" }.wdhIv)
+        data = CoachLogic.setTopicConfidence(data, "Mathe", "t1", CoachConfidence.PRACTICE, today, 3000L)
+        val practiced = data.modules.getValue("Mathe").topics.first { it.id == "t1" }
+        assertEquals(1, practiced.wdhIv)
+        assertEquals("2026-12-23", practiced.nextReview)
+
+        data = CoachLogic.snoozeTopic(data, "Mathe", "t1", today, 4000L)
+        val snoozed = data.modules.getValue("Mathe").topics.first { it.id == "t1" }
+        assertEquals(today, snoozed.nichtHeute)
+        assertEquals(1, snoozed.aufschub)
+        assertFalse(CoachLogic.practiceItems(data, today).any { it.topicId == "t1" })
+        assertTrue(CoachLogic.practiceItems(data, "2026-12-23").any { it.topicId == "t1" })
+    }
+
+    @Test
+    fun fokusBereitschaftUndFreieLueckenWieImWeb() {
+        val today = "2026-12-22"
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    color = "#2dd4bf",
+                    topics = listOf(
+                        Topic(id = "t1", title = "Offen", stand = "offen"),
+                        Topic(id = "t2", title = "Fertig", stand = "fertig"),
+                    ),
+                ),
+                "Alt" to Module(archived = true, topics = listOf(Topic(id = "a1", title = "Alt", stand = "offen"))),
+            ),
+            todos = listOf(
+                Todo(id = "k1", title = "Klausur", type = "klausur", module = "Mathe", date = "2027-01-01"),
+                Todo(id = "a1", title = "Aufgabe", time = "13:00", duration = 60, date = today),
+                Todo(id = "a2", title = "Ohne Zeit", date = today),
+            ),
+            events = listOf(
+                Event(id = "e1", name = "Mathe", date = today, start = 9 * 60, end = 10 * 60),
+                Event(id = "e2", name = "Mathe", date = today, start = 11 * 60 + 30, end = 12 * 60),
+                Event(id = "e3", name = "Mathe", date = today, start = 15 * 60, end = 16 * 60, cancelled = true),
+            ),
+        )
+
+        val focus = CoachLogic.focus(data, today)
+        assertNotNull(focus)
+        assertEquals("Mathe", focus!!.name)
+        assertEquals(1, focus.openTopics)
+        assertEquals(10, focus.days)
+        assertEquals(1, focus.blocksPerDay)
+        assertEquals("2027-01-01", focus.examIso)
+        assertTrue(CoachLogic.readiness(data, today).any { it.name == "Mathe" })
+
+        val gaps = CoachLogic.freeGaps(data, today, 10 * 60 + 15)
+        assertEquals(listOf(10 * 60 + 15 to 11 * 60 + 30, 12 * 60 to 13 * 60), gaps.map { it.fromMin to it.toMin })
+        assertEquals("10:15", gaps[0].fromLabel)
+        assertEquals("11:30", gaps[0].toLabel)
+    }
+
+    @Test
+    fun lernplanUndLueckeLegenLernbloeckeAn() {
+        val today = "2026-12-22"
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    color = "#2dd4bf",
+                    topics = listOf(
+                        Topic(id = "t1", title = "Vektorräume", stand = "offen"),
+                        Topic(id = "t2", title = "Basen", stand = "dran"),
+                        Topic(id = "t3", title = "Fertig", stand = "fertig"),
+                    ),
+                ),
+            ),
+            todos = listOf(
+                Todo(id = "k1", title = "Klausur", type = "klausur", module = "Mathe", date = "2026-12-26"),
+            ),
+            events = listOf(
+                Event(id = "e1", name = "Mathe", date = today, start = 17 * 60, end = 18 * 60),
+            ),
+        )
+
+        val result = CoachLogic.planLernblocks(data, "Mathe", "17:00", 60, today, 1000L)
+        assertEquals(2, result.created.size)
+        assertEquals(2, result.openTopics)
+        assertEquals("2 Lernblöcke angelegt", result.message)
+        // 22.12. ist 17:00–18:00 belegt, der erste Block rutscht auf 18:00; der zweite liegt am 25.12.
+        assertEquals("2026-12-22", result.created[0].date)
+        assertEquals(18 * 60, result.created[0].start)
+        assertEquals(19 * 60, result.created[0].end)
+        assertEquals("Lernblock · Vektorräume", result.created[0].desc)
+        assertEquals("t1", result.created[0].topicId)
+        assertEquals("Lernblock", result.created[0].room)
+        assertEquals("2026-12-25", result.created[1].date)
+        assertEquals(17 * 60, result.created[1].start)
+        assertTrue(result.created.none { it.date == "2026-12-26" })
+
+        val gapResult = CoachLogic.planGap(result.data, 10 * 60, 11 * 60, "Mathe", today, 9 * 60, 2000L)
+        assertNotNull(gapResult.event)
+        assertEquals(10 * 60, gapResult.event!!.start)
+        assertEquals(11 * 60, gapResult.event.end)
+        assertEquals("Mathe", gapResult.event.name)
+        assertEquals("Lernblock · Mathe", gapResult.event.desc)
+        assertEquals("Lernblock 10:00–11:00 eingeplant", gapResult.message)
+        val short = CoachLogic.planGap(data, 10 * 60, 10 * 60 + 29, "Mathe", today, 9 * 60, 3000L)
+        assertEquals("Die Lücke ist zu kurz für einen Lernblock.", short.message)
+        assertEquals(null, short.event)
+    }
+
+    @Test
+    fun lernstandParsenVorschauUndUebernehmen() {
+        val today = "2026-12-22"
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(
+                    color = "#2dd4bf",
+                    topics = listOf(
+                        Topic(id = "t1", title = "Vektorräume", stand = "offen", sicher = ""),
+                        Topic(id = "t2", title = "Basen", stand = "dran", sicher = "wackelig"),
+                    ),
+                ),
+            ),
+        )
+        val text = """
+            Nummer | Thema | Stand | Sicherheit | Quote | Notiz | Lücke
+            1 | Vektorräume | dran | sicher | 4/5 | gut | Basis fehlt
+            - | Basen | fertig | wackelig | 1/2 | Notiz | Rest
+            99 | Fehlt | offen | sicher | -
+            Fehlt | offen | sicher
+            99 | offen | sicher
+        """.trimIndent()
+        val parsed = CoachLogic.parseLernstand(data, "Mathe", text)
+        assertEquals(2, parsed.entries.size)
+        assertEquals(3, parsed.errors.size)
+        assertEquals("Thema „Fehlt“ nicht gefunden", parsed.errors[0].reason)
+        assertEquals("Thema „Fehlt“ nicht gefunden", parsed.errors[1].reason)
+        assertEquals("Nummer 99 gibt es nicht", parsed.errors[2].reason)
+        val first = parsed.entries[0]
+        assertEquals("t1", first.topicId)
+        assertEquals("dran", first.stand)
+        assertEquals("sicher", first.confidence)
+        assertEquals(4, first.quoteRight)
+        assertEquals(5, first.quoteTotal)
+        assertEquals("gut", first.note)
+        assertEquals("Basis fehlt", first.gap)
+        val second = parsed.entries[1]
+        assertEquals("t2", second.topicId)
+        assertEquals("fertig", second.stand)
+        assertEquals("wackelig", second.confidence)
+        assertEquals(1, second.quoteRight)
+        assertEquals(2, second.quoteTotal)
+        assertEquals("Notiz", second.note)
+        assertEquals("Rest", second.gap)
+
+        val updated = CoachLogic.applyLernstand(data, "Mathe", parsed.entries, today, 1000L)
+        val t1 = updated.modules.getValue("Mathe").topics.first { it.id == "t1" }
+        assertEquals("dran", t1.stand)
+        assertEquals("sicher", t1.sicher)
+        assertEquals(7, t1.wdhIv)
+        assertEquals("2026-12-29", t1.nextReview)
+        assertEquals(4, t1.quote?.r)
+        assertEquals(5, t1.quote?.g)
+        assertEquals(today, t1.quote?.datum)
+        assertEquals("gut", t1.kiNotiz)
+        assertEquals(listOf("Basis fehlt"), t1.luecken.orEmpty().map { it.text })
+        assertEquals(today, t1.zuletzt)
+        val t2 = updated.modules.getValue("Mathe").topics.first { it.id == "t2" }
+        assertEquals("fertig", t2.stand)
+        assertEquals(3, t2.wdhIv)
+        assertEquals("2026-12-25", t2.nextReview)
+        assertEquals("Notiz", t2.kiNotiz)
+        assertEquals(listOf("Rest"), t2.luecken.orEmpty().map { it.text })
+        assertEquals(2, updated.modules.getValue("Mathe").lernLog?.get(today))
+
+        val short = CoachLogic.parseLernstand(data, "Mathe", "Vektorräume | wackelig | Lücke A")
+        assertEquals(1, short.entries.size)
+        assertEquals("wackelig", short.entries[0].confidence)
+        // Wie im Web: die Kurzform hat fünf Felder, das letzte landet daher in der Notiz.
+        assertEquals("Lücke A", short.entries[0].note)
+        assertEquals("", short.entries[0].gap)
+        assertTrue(CoachLogic.parseLernstand(data, "Mathe", "keine Zeile").entries.isEmpty())
+    }
+
+    @Test
+    fun modulkartenGruppierenNachArtUndUntermodul() {
+        val today = "2026-12-22"
+        val data = UserData(
+            modules = mapOf(
+                "Alg" to Module(
+                    color = "#2dd4bf",
+                    kind = "vl",
+                    topics = listOf(
+                        Topic(id = "t1", title = "Gruppen", stand = "fertig"),
+                        Topic(id = "t2", title = "Ringe", stand = "dran"),
+                        Topic(id = "t3", title = "Körper", stand = "offen"),
+                    ),
+                ),
+                "Alg Übung" to Module(color = "#f59e0b", kind = "ueb", zu = "Alg", notes = listOf(Note(id = "n1", done = "x"), Note(id = "n2", done = "y"))),
+                "Physik" to Module(color = "#60a5fa", kind = "vl"),
+                "Alt" to Module(color = "#64748b", archived = true),
+            ),
+            todos = listOf(
+                Todo(id = "k1", title = "Klausur", type = "klausur", module = "Alg", date = "2026-12-27"),
+            ),
+        )
+        val groups = CoachLogic.moduleGroups(data, today)
+        assertEquals(listOf("Vorlesungen"), groups.map { it.title })
+        val cards = groups.single().modules
+        assertEquals(listOf("Alg", "Physik"), cards.map { it.name })
+        val alg = cards[0]
+        assertEquals(1, alg.doneCount)
+        assertEquals(3, alg.totalCount)
+        assertEquals(1, alg.dueCount)
+        assertEquals(5, alg.examDays)
+        assertNotNull(alg.readiness)
+        assertEquals(listOf("Alg Übung"), alg.submodules.map { it.name })
+        assertEquals("Übung", alg.submodules.single().kindLabel)
+        assertEquals(2, alg.submodules.single().noteCount)
+        val physik = cards[1]
+        assertEquals(null, physik.examDays)
+        assertEquals(null, physik.readiness)
+        assertTrue(physik.submodules.isEmpty())
+
+        val topics = CoachLogic.topicModules(data, today)
+        assertEquals(listOf("Alg"), topics.map { it.module })
+        assertEquals(1, topics.single().doneCount)
+        assertEquals(3, topics.single().totalCount)
+
+        val added = CoachLogic.addTopicsFromText(data, "Alg", "- Gruppen\n1. Ringe\nKörper\n2) Neue", 1000L)
+        assertEquals(1, added.second)
+        assertEquals("Neue", added.first.modules.getValue("Alg").topics.last().title)
+        assertEquals("offen", added.first.modules.getValue("Alg").topics.last().stand)
     }
 }

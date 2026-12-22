@@ -89,13 +89,13 @@ class ReminderLogicTest {
     fun configurableTimeAndDisabledRemindersAreRespected() {
         val data = UserData(events = listOf(event()))
         val now = at("2026-12-22", 6)
-        val custom = ReminderSettings(timeMinutes = 18 * 60 + 30)
+        val custom = ReminderSettings(timeMinutes = 9 * 60 + 30)
 
         val plan = ReminderLogic.buildPlan(data, custom, now, berlin)
 
         assertEquals(2, plan.size)
-        assertEquals(at("2026-12-22", 18, 30), plan[0].triggerAtMillis)
-        assertEquals(at("2026-12-23", 18, 30), plan[1].triggerAtMillis)
+        assertEquals(at("2026-12-22", 9, 30), plan[0].triggerAtMillis)
+        assertEquals(at("2026-12-23", 9, 30), plan[1].triggerAtMillis)
         assertTrue(ReminderLogic.buildPlan(data, ReminderSettings(enabled = false), now, berlin).isEmpty())
     }
 

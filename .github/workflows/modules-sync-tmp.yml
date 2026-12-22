@@ -14,7 +14,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat .sync/p* | tr -d '\n\r ' | base64 -d > /tmp/mod20.patch.xz
+          cat .sync/p01 .sync/q02a .sync/q02b .sync/q02c .sync/p03 .sync/p04 .sync/p05 .sync/p06 .sync/p07 .sync/p08 | tr -d '\n\r ' | base64 -d > /tmp/mod20.patch.xz
           echo "$(cat .sync/sha256)  /tmp/mod20.patch.xz" | sha256sum -c -
           xz -dc /tmp/mod20.patch.xz > /tmp/mod20.patch
           git apply --whitespace=nowarn /tmp/mod20.patch

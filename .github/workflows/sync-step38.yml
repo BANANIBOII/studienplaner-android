@@ -1,0 +1,31 @@
+name: Sync Step 38
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Overlay anwenden
+        run: |
+          set -euo pipefail
+          cat .sync/partw-* | tr -d '\r\n' | base64 -d | gunzip > /tmp/overlay.patch
+          git apply --whitespace=nowarn /tmp/overlay.patch
+          rm -rf .sync
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "Keine Aenderungen."
+            exit 0
+          fi
+          git config user.name "BANANIBOII"
+          git config user.email "arman.kirici@gmail.com"
+          git commit -m "Schritt 38: Kalender-Darstellung, Suche/Filter und To-Dos ziehen [skip ci]"
+          git push origin HEAD:main

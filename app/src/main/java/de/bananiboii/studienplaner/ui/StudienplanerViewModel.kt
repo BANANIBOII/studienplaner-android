@@ -38,6 +38,7 @@ import de.bananiboii.studienplaner.data.MensaApi
 import de.bananiboii.studienplaner.data.MensaCacheStore
 import de.bananiboii.studienplaner.data.MensaCachedWeek
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.NoteGap
 import de.bananiboii.studienplaner.data.PlanMark
 import de.bananiboii.studienplaner.data.PlanSettings
 import de.bananiboii.studienplaner.data.PlanZoom
@@ -470,6 +471,20 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     fun updateModuleNote(moduleName: String, noteId: String, text: String) {
         applyLocalEdit { doc, now -> UserDataEdits.updateModuleNote(doc, moduleName, noteId, text, now) }
+    }
+
+    /** Speichert eine Notiz aus dem Notizfenster im Stundenplan (Datum, Thema, Unklar-Punkte). */
+    fun saveWeekNote(
+        moduleName: String,
+        noteId: String?,
+        dateIso: String,
+        text: String,
+        topicId: String?,
+        gaps: List<NoteGap>,
+    ) {
+        applyLocalEdit { doc, now ->
+            UserDataEdits.saveModuleNote(doc, moduleName, noteId, dateIso, text, topicId, gaps, now)
+        }
     }
 
     /** Entfernt eine Notiz („Eintrag löschen“ in der Themen-Detailansicht). */

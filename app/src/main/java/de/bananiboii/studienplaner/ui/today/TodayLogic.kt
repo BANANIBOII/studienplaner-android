@@ -164,13 +164,15 @@ object TodayLogic {
     const val DASH_COLS = 12
     const val CARD_PREFIX = "card-"
 
-    /** Vorhandene Dashboard-Abschnitte der App; sie bleiben immer im Raster. */
-    val DASH_SECTIONS = listOf(SECTION_NOW, SECTION_EVENTS, SECTION_TASKS)
+    /**
+     * Vorhandene Dashboard-Abschnitte der App; sie bleiben immer im Raster. Der Countdown
+     * (`count`) steht wie in der Web-App am Handy standardmäßig mit im Dashboard.
+     */
+    val DASH_SECTIONS = listOf(SECTION_NOW, SECTION_EVENTS, SECTION_TASKS, SECTION_COUNT)
 
     /** Weitere Dashboard-Abschnitte der Web-App, die über „+ Karte“ hinzugefügt werden können. */
     val DASH_ADDABLE_SECTIONS = listOf(
         SECTION_PLAN,
-        SECTION_COUNT,
         SECTION_NEXT,
         SECTION_COACH,
         SECTION_READY,
@@ -215,8 +217,8 @@ object TodayLogic {
         DashCardSpec(id = id, w = defaultDashWidth(id), h = defaultDashHeight(id))
 
     /**
-     * Sichtbare Dashboard-Karten: die drei vorhandenen Abschnitte, hinzugefügte Web-Abschnitte
-     * (sobald sie in `dashOrder` oder `layouts.dash` stehen) und alle eigenen Karten (`cards`).
+     * Sichtbare Dashboard-Karten: die vorhandenen Abschnitte (inklusive Countdown), hinzugefügte
+     * Web-Abschnitte (sobald sie in `dashOrder` oder `layouts.dash` stehen) und alle eigenen Karten.
      */
     fun dashVisibleCards(
         data: UserData,

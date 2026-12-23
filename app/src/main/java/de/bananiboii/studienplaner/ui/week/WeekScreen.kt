@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +34,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
@@ -76,9 +81,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.EventDropLogic
+import de.bananiboii.studienplaner.data.NoteGap
 import de.bananiboii.studienplaner.data.PlanMark
 import de.bananiboii.studienplaner.data.PlanOptions
 import de.bananiboii.studienplaner.data.PlanSettings
@@ -118,9 +125,15 @@ private data class EventDropMeta(
     val eventName: String,
     val dateIso: String,
     val startMin: Int,
-    val targetLabel: String,
     val later: Int,
+    /** Aus dem Drei-Punkte-Menü geöffnet: Zieltag und Uhrzeit im Dialog wählen. */
+    val fromMenu: Boolean = false,
+    /** Im Menü „Kopieren“ gewählt: „Kopieren“ ist der Hauptknopf. */
+    val preferCopy: Boolean = false,
 )
+
+/** Ziel des Notizfensters im Stundenplan: Modul und Tag (Datum als ISO-Text). */
+private data class NoteTarget(val moduleName: String, val dateIso: String)
 
 /** Laufendes Ziehen eines Termins im Stundenplan: Zieltag, Zielzeit und Fingerposition im Raster. */
 private data class PlanDragState(
@@ -154,6 +167,9 @@ fun WeekScreen(
     onPlanReset: () -> Unit = {},
     onPlanMarks: (List<PlanMark>) -> Unit = {},
     onDropEvent: (String, String, Int, DropMode) -> Unit = { _, _, _, _ -> },
+    onSaveWeekNote: (String, String?, String, String, String?, List<NoteGap>) -> Unit = { _, _, _, _, _, _ -> },
+    onDeleteModuleNote: (String, String) -> Unit = { _, _ -> },
+    onOpenModule: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var zoom by remember { mutableStateOf(PlanZoom.normalize(zoomValue)) }
@@ -162,6 +178,7 @@ fun WeekScreen(
     var showPlanMenu by rememberSaveable { mutableStateOf(false) }
     var planEdit by rememberSaveable { mutableStateOf(false) }
     var pendingDrop by remember { mutableStateOf<EventDropMeta?>(null) }
+    var noteTarget by remember { mutableStateOf<NoteTarget?>(null) }
     val viewMode = WeekViewMode.valueOf(viewModeName)
 
     // Zoom wie im Web im selben Feld (`geraetStand.zoomY`): ändert sich der Wert von außen, zieht die Ansicht nach.
@@ -262,8 +279,42 @@ fun WeekScreen(
                 eventName = event.name,
                 dateIso = dateIso,
                 startMin = startMin,
-                targetLabel = EventDropLogic.targetLabel(dateIso, startMin),
                 later = EventDropLogic.seriesOf(data.events, event).size,
+            )
+        }
+    }
+
+    // Tipp auf einen Termin: mit Notiz direkt das Notizfenster (wie im Web), sonst wie bisher der Editor.
+    val tapEvent: (String) -> Unit = { eventId ->
+        val event = data.events.firstOrNull { it.id == eventId }
+        val module = event?.let { data.modules[it.name] }
+        if (event != null && WeekNoteLogic.hasNote(module, event.date)) {
+            noteTarget = NoteTarget(event.name, event.date)
+        } else {
+            onOpenEvent(eventId)
+        }
+    }
+    // Menüeintrag „Notiz“: öffnet das Notizfenster auch ohne bestehende Notiz (Modul vorhanden).
+    val openNoteForEvent: (String) -> Unit = { eventId ->
+        val event = data.events.firstOrNull { it.id == eventId }
+        if (event != null && data.modules.containsKey(event.name)) {
+            noteTarget = NoteTarget(event.name, event.date)
+        } else if (event != null) {
+            onOpenEvent(eventId)
+        }
+    }
+    // Menüeintrag „Verschieben“/„Kopieren“: startet den bestehenden Dialog mit Zielauswahl.
+    val openDropFromMenu: (String, Boolean) -> Unit = { eventId, copy ->
+        val event = data.events.firstOrNull { it.id == eventId }
+        if (event != null) {
+            pendingDrop = EventDropMeta(
+                eventId = event.id,
+                eventName = event.name,
+                dateIso = event.date,
+                startMin = event.start,
+                later = EventDropLogic.seriesOf(data.events, event).size,
+                fromMenu = true,
+                preferCopy = copy,
             )
         }
     }
@@ -432,8 +483,12 @@ fun WeekScreen(
                                         options = options,
                                         bounds = bounds,
                                         marks = markBands,
-                                        onOpenEvent = onOpenEvent,
+                                        onOpenEvent = tapEvent,
                                         onOpenTodo = onOpenTodo,
+                                        onEditEvent = onOpenEvent,
+                                        onOpenNote = openNoteForEvent,
+                                        onMoveEvent = openDropFromMenu,
+                                        onToggleTodo = onToggleTodo,
                                         planEdit = planEdit,
                                         onEventDrop = onEventDropped,
                                     )
@@ -455,8 +510,12 @@ fun WeekScreen(
                                         options = options,
                                         bounds = bounds,
                                         marks = markBands,
-                                        onOpenEvent = onOpenEvent,
+                                        onOpenEvent = tapEvent,
                                         onOpenTodo = onOpenTodo,
+                                        onEditEvent = onOpenEvent,
+                                        onOpenNote = openNoteForEvent,
+                                        onMoveEvent = openDropFromMenu,
+                                        onToggleTodo = onToggleTodo,
                                         planEdit = planEdit,
                                         onEventDrop = onEventDropped,
                                     )
@@ -506,23 +565,46 @@ fun WeekScreen(
         )
     }
 
+    val dialogDays = if (isWeek) weekInfo.days.take(dayCount) else listOf(dayInfo.day)
     pendingDrop?.let { drop ->
         EventDropDialog(
             drop = drop,
-            onMove = {
+            days = dialogDays,
+            range = range,
+            onMove = { dateIso, startMin ->
                 pendingDrop = null
-                onDropEvent(drop.eventId, drop.dateIso, drop.startMin, DropMode.MOVE)
+                onDropEvent(drop.eventId, dateIso, startMin, DropMode.MOVE)
             },
-            onSeries = {
+            onSeries = { dateIso, startMin ->
                 pendingDrop = null
-                onDropEvent(drop.eventId, drop.dateIso, drop.startMin, DropMode.SERIES)
+                onDropEvent(drop.eventId, dateIso, startMin, DropMode.SERIES)
             },
-            onCopy = {
+            onCopy = { dateIso, startMin ->
                 pendingDrop = null
-                onDropEvent(drop.eventId, drop.dateIso, drop.startMin, DropMode.COPY)
+                onDropEvent(drop.eventId, dateIso, startMin, DropMode.COPY)
             },
             onDismiss = { pendingDrop = null },
         )
+    }
+    noteTarget?.let { target ->
+        val module = data.modules[target.moduleName]
+        if (module != null) {
+            WeekNoteDialog(
+                moduleName = target.moduleName,
+                module = module,
+                dateIso = target.dateIso,
+                onDismiss = { noteTarget = null },
+                onSave = { noteId, dateIso, text, topicId, gaps ->
+                    onSaveWeekNote(target.moduleName, noteId, dateIso, text, topicId, gaps)
+                    noteTarget = null
+                },
+                onDelete = { noteId -> onDeleteModuleNote(target.moduleName, noteId) },
+                onOpenProtocol = {
+                    noteTarget = null
+                    onOpenModule(target.moduleName)
+                },
+            )
+        }
     }
 }
 
@@ -570,13 +652,19 @@ private fun PlanEditBar(onDone: () -> Unit) {
 @Composable
 private fun EventDropDialog(
     drop: EventDropMeta,
-    onMove: () -> Unit,
-    onSeries: () -> Unit,
-    onCopy: () -> Unit,
+    days: List<WeekDayInfo>,
+    range: GridRange,
+    onMove: (String, Int) -> Unit,
+    onSeries: (String, Int) -> Unit,
+    onCopy: (String, Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    var targetDate by remember(drop) { mutableStateOf(drop.dateIso) }
+    var targetStart by remember(drop) { mutableStateOf(drop.startMin) }
+    val maxStart = maxOf(range.startMin, range.endMin - EventDropLogic.STEP_MIN)
+    fun clampStart(value: Int): Int = value.coerceIn(range.startMin, maxStart)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -606,34 +694,124 @@ private fun EventDropDialog(
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                    if (drop.fromMenu) {
+                        // Aus dem Drei-Punkte-Menü: Zieltag und Uhrzeit im 15-Minuten-Raster wählen.
+                        Text(
+                            text = stringResource(R.string.event_drop_pick_target),
+                            color = muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            days.forEach { day ->
+                                FilterChip(
+                                    selected = day.iso == targetDate,
+                                    onClick = { targetDate = day.iso },
+                                    label = {
+                                        Text(
+                                            text = "${WeekLogic.WEEKDAY_SHORT[day.weekdayIndex.coerceIn(0, WeekLogic.WEEKDAY_SHORT.lastIndex)]} ${WeekLogic.formatShortDate(day)}",
+                                            fontSize = 12.sp,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.event_drop_time),
+                            color = muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { targetStart = clampStart(targetStart - EventDropLogic.STEP_MIN) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.event_drop_minus), fontSize = 12.sp)
+                            }
+                            Text(
+                                text = WeekLogic.formatTime(targetStart),
+                                color = onSurface,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            OutlinedButton(
+                                onClick = { targetStart = clampStart(targetStart + EventDropLogic.STEP_MIN) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(stringResource(R.string.event_drop_plus), fontSize = 12.sp)
+                            }
+                        }
+                    }
                     Text(
-                        text = stringResource(R.string.event_drop_target, drop.targetLabel),
+                        text = stringResource(
+                            R.string.event_drop_target,
+                            EventDropLogic.targetLabel(targetDate, targetStart),
+                        ),
                         color = muted,
                         fontSize = 13.sp,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Button(
-                        onClick = onMove,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(stringResource(R.string.event_drop_move), fontSize = 13.sp)
-                    }
-                    if (drop.later > 0) {
-                        OutlinedButton(
-                            onClick = onSeries,
+                    val moveButton: @Composable () -> Unit = {
+                        Button(
+                            onClick = { onMove(targetDate, targetStart) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text(stringResource(R.string.event_drop_series, drop.later), fontSize = 13.sp)
+                            Text(stringResource(R.string.event_drop_move), fontSize = 13.sp)
                         }
                     }
-                    OutlinedButton(
-                        onClick = onCopy,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(stringResource(R.string.event_drop_copy), fontSize = 13.sp)
+                    val seriesButton: @Composable () -> Unit = {
+                        if (drop.later > 0) {
+                            OutlinedButton(
+                                onClick = { onSeries(targetDate, targetStart) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(stringResource(R.string.event_drop_series, drop.later), fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    val copyButton: @Composable () -> Unit = {
+                        if (drop.preferCopy) {
+                            Button(
+                                onClick = { onCopy(targetDate, targetStart) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(stringResource(R.string.event_drop_copy), fontSize = 13.sp)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onCopy(targetDate, targetStart) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(stringResource(R.string.event_drop_copy), fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    if (drop.preferCopy) {
+                        copyButton()
+                        seriesButton()
+                        moveButton()
+                    } else {
+                        moveButton()
+                        seriesButton()
+                        copyButton()
                     }
                     TextButton(
                         onClick = onDismiss,
@@ -658,6 +836,118 @@ private fun MoreDotsIcon(color: Color) {
         drawCircle(color = color, radius = radius, center = Offset(cx, cy - gap))
         drawCircle(color = color, radius = radius, center = Offset(cx, cy))
         drawCircle(color = color, radius = radius, center = Offset(cx, cy + gap))
+    }
+}
+
+/** Drei Punkte waagerecht für den Block-Knopf. */
+@Composable
+private fun MenuDotsIcon(color: Color, iconSize: Dp = 16.dp) {
+    Canvas(modifier = Modifier.size(iconSize)) {
+        val radius = 1.4.dp.toPx()
+        val cy = size.height / 2f
+        drawCircle(color = color, radius = radius, center = Offset(size.width * 0.22f, cy))
+        drawCircle(color = color, radius = radius, center = Offset(size.width * 0.5f, cy))
+        drawCircle(color = color, radius = radius, center = Offset(size.width * 0.78f, cy))
+    }
+}
+
+/**
+ * Drei-Punkte-Knopf oben rechts an jedem Block (wie `.todo-menu`/`.ev-menu` im Web):
+ * 40 × 40 dp Tippfläche, sichtbarer Chip 24 × 20 dp, öffnet das Block-Menü per Tipp.
+ */
+@Composable
+private fun BlockMenuButton(
+    item: PositionedEvent,
+    onMove: () -> Unit,
+    onCopy: () -> Unit,
+    onNote: () -> Unit,
+    onEdit: () -> Unit,
+    onToggleDone: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    val menuLabel = stringResource(R.string.plan_block_menu)
+    val isEvent = item.kind == WeekLogic.KIND_EVENT
+    val chipBackground = if (isEvent) {
+        Color.Black.copy(alpha = 0.30f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f)
+    }
+    val chipBorder = if (isEvent) Color.White.copy(alpha = 0.25f) else Color(item.colorArgb).copy(alpha = 0.35f)
+    val dotsColor = if (isEvent) Color.White else Color(item.colorArgb)
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .semantics { contentDescription = menuLabel }
+            .clickable { open = true },
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp, end = 2.dp)
+                .size(width = 24.dp, height = 20.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(chipBackground)
+                .border(1.dp, chipBorder, RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            MenuDotsIcon(color = dotsColor, iconSize = 14.dp)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (isEvent) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.plan_block_move)) },
+                    onClick = {
+                        open = false
+                        onMove()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.plan_block_copy)) },
+                    onClick = {
+                        open = false
+                        onCopy()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.plan_block_note)) },
+                    onClick = {
+                        open = false
+                        onNote()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.plan_block_edit)) },
+                    onClick = {
+                        open = false
+                        onEdit()
+                    },
+                )
+            } else {
+                if (onToggleDone != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (item.done) R.string.plan_block_reopen else R.string.plan_block_done,
+                                ),
+                            )
+                        },
+                        onClick = {
+                            open = false
+                            onToggleDone()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.plan_block_edit)) },
+                    onClick = {
+                        open = false
+                        onEdit()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -1023,6 +1313,10 @@ private fun PlanGridPage(
     marks: List<PlanMarkBand>,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    onEditEvent: (String) -> Unit = onOpenEvent,
+    onOpenNote: (String) -> Unit = {},
+    onMoveEvent: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleTodo: (String) -> Unit = {},
     planEdit: Boolean = false,
     onEventDrop: (String, String, Int) -> Unit = { _, _, _ -> },
 ) {
@@ -1209,6 +1503,10 @@ private fun PlanGridPage(
                     options = options,
                     onOpenEvent = onOpenEvent,
                     onOpenTodo = onOpenTodo,
+                    onEditEvent = onEditEvent,
+                    onOpenNote = onOpenNote,
+                    onMoveEvent = onMoveEvent,
+                    onToggleTodo = onToggleTodo,
                     planEdit = planEdit,
                     onDragStart = onDragStart,
                     onDragMove = onDragMove,
@@ -1363,6 +1661,10 @@ private fun RowScope.DayColumn(
     options: PlanOptions,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    onEditEvent: (String) -> Unit,
+    onOpenNote: (String) -> Unit,
+    onMoveEvent: (String, Boolean) -> Unit,
+    onToggleTodo: (String) -> Unit,
     planEdit: Boolean,
     onDragStart: (PositionedEvent, LayoutCoordinates, Offset) -> Unit,
     onDragMove: (LayoutCoordinates, Offset) -> Unit,
@@ -1433,6 +1735,33 @@ private fun RowScope.DayColumn(
                     )
                 }
             }
+        }
+
+        // Drei-Punkte-Knopf oben rechts pro Block, über den Karten und der Jetzt-Linie.
+        day.events.forEach { event ->
+            if (event.kind == WeekLogic.KIND_ERINNERUNG) return@forEach
+            val lanes = event.lanes.coerceAtLeast(1)
+            val laneWidth = columnWidth / lanes
+            val top = WeekLogic.yDp(event.startMin, range, hourHeightDp).dp
+            val blockRight = (laneWidth * (event.lane + 1) - 2f).dp
+            val toggleDone: (() -> Unit)? = if (event.kind == WeekLogic.KIND_EVENT) {
+                null
+            } else {
+                { onToggleTodo(event.id) }
+            }
+            BlockMenuButton(
+                item = event,
+                onMove = { onMoveEvent(event.id, false) },
+                onCopy = { onMoveEvent(event.id, true) },
+                onNote = { onOpenNote(event.id) },
+                onEdit = {
+                    if (event.kind == WeekLogic.KIND_EVENT) onEditEvent(event.id) else onOpenTodo(event.id)
+                },
+                onToggleDone = toggleDone,
+                modifier = Modifier
+                    .offset(x = blockRight - 40.dp, y = top)
+                    .zIndex(2f),
+            )
         }
     }
 }

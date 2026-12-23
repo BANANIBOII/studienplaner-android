@@ -424,6 +424,68 @@ object UserDataEdits {
             module.copy(notes = module.notes.filterNot { it.id == noteId })
         }
 
+    /**
+     * Speichert eine Notiz aus dem Notizfenster im Stundenplan wie `data-form="note"` der Web-App:
+     * Datum, Text, Thema und Unklar-Punkte. Ohne [noteId] entsteht eine neue Notiz; ein offenes
+     * Thema wird wie im Web auf `dran` gesetzt. Leere Unklar-Punkte werden verworfen.
+     */
+    fun saveModuleNote(
+        data: UserData,
+        moduleName: String,
+        noteId: String?,
+        dateIso: String,
+        text: String,
+        topicId: String?,
+        gaps: List<NoteGap>,
+        nowMillis: Long,
+        newNoteId: String = newId("note"),
+    ): UserData {
+        val module = data.modules[moduleName] ?: return data
+        val cleanText = text.trim()
+        val cleanGaps = gaps.mapNotNull { gap ->
+            val clean = gap.text.trim()
+            if (clean.isEmpty()) null else gap.copy(id = gap.id.ifBlank { newId("gap") }, text = clean)
+        }
+        if (cleanText.isEmpty() && topicId == null && cleanGaps.isEmpty()) return data
+        val linkedTopic = topicId?.takeIf { id -> module.topics.any { it.id == id } }
+        val existing = noteId?.let { id -> module.notes.firstOrNull { it.id == id } }
+        // Wie im Web: eine geänderte, inzwischen gelöschte Notiz wird nicht als neue angelegt.
+        if (noteId != null && existing == null) return data
+        fun withFormFields(base: Note): Note = withNoteGaps(base, cleanGaps).let { note ->
+            note.copy(
+                done = cleanText,
+                todo = "",
+                topicId = linkedTopic,
+                extras = JsonObject(note.extras.filterKeys { it != "unklarErledigt" }),
+            )
+        }
+        val note = if (existing != null) {
+            withFormFields(existing).copy(date = dateIso)
+        } else {
+            withFormFields(Note(id = newNoteId, date = dateIso, created = nowMillis))
+        }
+        return updateModule(data, moduleName, nowMillis) { current ->
+            val notes = if (existing != null) {
+                if (current.notes.none { it.id == existing.id }) return@updateModule current
+                current.notes.map { if (it.id == existing.id) note else it }
+            } else {
+                current.notes + note
+            }
+            val topics = if (linkedTopic != null) {
+                current.topics.map { topic ->
+                    if (topic.id == linkedTopic && (topic.stand ?: "offen") == "offen") {
+                        topic.copy(stand = "dran")
+                    } else {
+                        topic
+                    }
+                }
+            } else {
+                current.topics
+            }
+            current.copy(notes = notes, topics = topics)
+        }
+    }
+
     /** Fügt eine Wissenslücke auf Modulebene hinzu. */
     fun addModuleGap(data: UserData, moduleName: String, text: String, nowMillis: Long): UserData {
         val clean = text.trim()

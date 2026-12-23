@@ -11,8 +11,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalPointerSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,7 +67,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -93,6 +97,7 @@ import de.bananiboii.studienplaner.data.FontScalePreferenceStore
 import de.bananiboii.studienplaner.data.IcsExport
 import de.bananiboii.studienplaner.data.Link
 import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.NoteGap
 import de.bananiboii.studienplaner.data.PlanMark
 import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.PlanZoomPreferenceStore
@@ -1015,6 +1020,12 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onDeleteModuleGap = appViewModel::deleteModuleGap,
                                     onAddModuleNote = appViewModel::addModuleNote,
                                     onUpdateModuleNote = appViewModel::updateModuleNote,
+                                    onSaveWeekNote = appViewModel::saveWeekNote,
+                                    onOpenModuleProtocol = { name ->
+                                        selectTab(AppTab.LERNCOACH)
+                                        modulesOpen = true
+                                        selectedModuleName = name
+                                    },
                                     onSaveModuleLink = appViewModel::saveModuleLink,
                                     onDeleteModuleLink = appViewModel::deleteModuleLink,
                                     onSaveGradeGoal = appViewModel::setGradeGoal,
@@ -1440,6 +1451,9 @@ private fun AppTabBar(
     // Wischen über die Leiste wie `tabScrub`: Reiter unter dem Finger nur hervorheben, beim Loslassen öffnen.
     var scrubTarget by remember { mutableStateOf<AppTab?>(null) }
     var longPressFired by remember { mutableStateOf(false) }
+    // Aktuellen Reiter und Rückruf auch in der laufenden Gestenerkennung verwenden (keine alten Closures).
+    val currentSelected by rememberUpdatedState(selected)
+    val currentOnSelect by rememberUpdatedState(onSelect)
 
     Box(
         modifier = Modifier
@@ -1478,48 +1492,35 @@ private fun AppTabBar(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
+                        // Nur noch ein Wisch-Handler auf der ganzen Leiste; Tippen und Halten liegen
+                        // pro Reiter auf der Schaltfläche und können den Klick nicht mehr schlucken.
                         .pointerInput(tabs.size) {
-                            detectTapGestures(
-                                onPress = { longPressFired = false },
-                                onTap = { pos ->
-                                    val tab = TabSwipeLogic.tabIndexAt(pos.x, size.width.toFloat(), tabs.size)
-                                        ?.let { tabs[it] }
-                                    if (tab != null) {
-                                        if (tab == selected) onActiveTap() else onSelect(tab)
-                                    }
-                                },
-                                onLongPress = {
-                                    longPressFired = true
-                                    scrubTarget = null
-                                    onQuickMenu()
-                                },
-                            )
-                        }
-                        .pointerInput(tabs.size) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { pos ->
+                            val count = tabs.size
+                            fun indexAt(x: Float): Int? =
+                                TabSwipeLogic.tabIndexAt(x, size.width.toFloat(), count)
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                longPressFired = false
+                                val drag = awaitHorizontalPointerSlopOrCancellation(down.id, down.type) { change, _ ->
+                                    change.consume()
+                                }
+                                if (drag != null) {
                                     if (!longPressFired) {
-                                        scrubTarget = TabSwipeLogic.tabIndexAt(pos.x, size.width.toFloat(), tabs.size)
-                                            ?.let { tabs[it] }
+                                        scrubTarget = indexAt(drag.position.x)?.let { tabs[it] }
                                     }
-                                },
-                                onHorizontalDrag = { change, _ ->
-                                    if (scrubTarget != null || !longPressFired) {
+                                    val ended = horizontalDrag(drag.id) { change ->
+                                        if (!longPressFired) {
+                                            scrubTarget = indexAt(change.position.x)?.let { tabs[it] }
+                                        }
                                         change.consume()
-                                        scrubTarget = TabSwipeLogic.tabIndexAt(
-                                            change.position.x,
-                                            size.width.toFloat(),
-                                            tabs.size,
-                                        )?.let { tabs[it] }
                                     }
-                                },
-                                onDragEnd = {
                                     val target = scrubTarget
                                     scrubTarget = null
-                                    if (target != null && target != selected) onSelect(target)
-                                },
-                                onDragCancel = { scrubTarget = null },
-                            )
+                                    if (ended && target != null && !longPressFired && target != currentSelected) {
+                                        currentOnSelect(target)
+                                    }
+                                }
+                            }
                         },
                 ) {
                     tabs.forEach { tab ->
@@ -1538,7 +1539,18 @@ private fun AppTabBar(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(20.dp))
-                                .semantics { role = Role.Tab }
+                                .combinedClickable(
+                                    role = Role.Tab,
+                                    onClick = {
+                                        if (tab == currentSelected) onActiveTap() else currentOnSelect(tab)
+                                    },
+                                    onLongClick = {
+                                        longPressFired = true
+                                        scrubTarget = null
+                                        onQuickMenu()
+                                    },
+                                )
+                                .semantics(mergeDescendants = true) { this.selected = tab == currentSelected }
                                 .padding(top = 8.dp, bottom = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1612,6 +1624,8 @@ private fun DataContent(
     onDeleteModuleGap: (String, String) -> Unit,
     onAddModuleNote: (String, String) -> Unit,
     onUpdateModuleNote: (String, String, String) -> Unit,
+    onSaveWeekNote: (String, String?, String, String, String?, List<NoteGap>) -> Unit,
+    onOpenModuleProtocol: (String) -> Unit,
     onSaveModuleLink: (String, Link) -> Unit,
     onDeleteModuleLink: (String, String) -> Unit,
     onSaveGradeGoal: (Double, Int, Double) -> Unit,
@@ -1758,6 +1772,9 @@ private fun DataContent(
                         onPlanReset = onPlanReset,
                         onPlanMarks = onPlanMarks,
                         onDropEvent = onDropEvent,
+                        onSaveWeekNote = onSaveWeekNote,
+                        onDeleteModuleNote = onDeleteModuleNote,
+                        onOpenModule = onOpenModuleProtocol,
                         modifier = Modifier.fillMaxSize(),
                     )
 

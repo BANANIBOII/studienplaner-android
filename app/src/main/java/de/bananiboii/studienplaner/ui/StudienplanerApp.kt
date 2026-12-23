@@ -226,6 +226,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var calendarTargetIso by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarTargetEvent by rememberSaveable { mutableStateOf(0) }
+    var calCollapsedTodoIds by rememberSaveable { mutableStateOf(listOf<String>()) }
     var mensaOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingModuleName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1061,6 +1062,14 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onSetCalendarWidth = appViewModel::setCalendarWidth,
                                     onSetCalendarHeight = appViewModel::setCalendarHeight,
                                     onResetCalendarSettings = appViewModel::resetCalendarSettings,
+                                    collapsedTodoIds = calCollapsedTodoIds,
+                                    onToggleTodoCollapsed = { id ->
+                                        calCollapsedTodoIds = if (calCollapsedTodoIds.contains(id)) {
+                                            calCollapsedTodoIds - id
+                                        } else {
+                                            calCollapsedTodoIds + id
+                                        }
+                                    },
                                     chatOpen = chatOpen,
                                     onOpenChat = {
                                         chatOpen = true
@@ -1624,6 +1633,8 @@ private fun DataContent(
     onSetCalendarWidth: (Int) -> Unit,
     onSetCalendarHeight: (Int) -> Unit,
     onResetCalendarSettings: () -> Unit,
+    collapsedTodoIds: List<String>,
+    onToggleTodoCollapsed: (String) -> Unit,
     chatOpen: Boolean,
     onOpenChat: () -> Unit,
     onCloseChat: () -> Unit,
@@ -1824,6 +1835,8 @@ private fun DataContent(
                         openDateIso = calendarTargetIso,
                         openDateEvent = calendarTargetEvent,
                         onOpenDateConsumed = onCalendarTargetConsumed,
+                        collapsedTodoIds = collapsedTodoIds,
+                        onToggleTodoCollapsed = onToggleTodoCollapsed,
                         modifier = Modifier.fillMaxSize(),
                     )
 

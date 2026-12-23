@@ -33,8 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -70,8 +74,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -159,6 +165,8 @@ fun CalendarScreen(
     openDateIso: String? = null,
     openDateEvent: Int = 0,
     onOpenDateConsumed: () -> Unit = {},
+    collapsedTodoIds: List<String> = emptyList(),
+    onToggleTodoCollapsed: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (onBack != null) {
@@ -208,8 +216,6 @@ fun CalendarScreen(
     var calTo by rememberSaveable { mutableStateOf("") }
     var calType by rememberSaveable { mutableStateOf("") }
     var calMod by rememberSaveable { mutableStateOf("") }
-    var fromText by rememberSaveable { mutableStateOf("") }
-    var toText by rememberSaveable { mutableStateOf("") }
     var calFilterOpen by rememberSaveable { mutableStateOf(false) }
     // „Alle Einträge“ (Filterchips, Erledigte zeigen, eingeklappte Gruppen).
     var calFilter by rememberSaveable { mutableStateOf("alle") }
@@ -232,8 +238,6 @@ fun CalendarScreen(
         calTo = ""
         calType = ""
         calMod = ""
-        fromText = ""
-        toText = ""
     }
 
     // Ziel-Datum auswählen und Monat/Woche passend stellen (wie `ui.selDate` + `ui.month` im Web).
@@ -578,6 +582,8 @@ fun CalendarScreen(
                         filterType = calFilter,
                         showDone = calShowDone,
                         collapsedGroups = collapsedGroups,
+                        collapsedTodoIds = collapsedTodoIds,
+                        onToggleTodoCollapsed = onToggleTodoCollapsed,
                         onFilterType = { calFilter = it },
                         onShowDone = { calShowDone = it },
                         onToggleGroup = { type ->
@@ -603,16 +609,10 @@ fun CalendarScreen(
                     onToggleFilter = { calFilterOpen = !calFilterOpen },
                     filterCount = filterCount,
                     filtering = filtering,
-                    fromText = fromText,
-                    onFromChange = { raw ->
-                        fromText = raw
-                        calFrom = if (raw.isBlank()) "" else EventEditLogic.parseDate(raw).orEmpty()
-                    },
-                    toText = toText,
-                    onToChange = { raw ->
-                        toText = raw
-                        calTo = if (raw.isBlank()) "" else EventEditLogic.parseDate(raw).orEmpty()
-                    },
+                    fromIso = calFrom,
+                    onFromChange = { calFrom = it },
+                    toIso = calTo,
+                    onToChange = { calTo = it },
                     type = calType,
                     onTypeChange = { calType = it },
                     module = calMod,
@@ -738,10 +738,15 @@ private fun DayCell(
     modifier: Modifier = Modifier,
 ) {
     val shape = MaterialTheme.shapes.small
+    // `.sp`: Hintergrund-Tint nur ohne Auswahl/Heute, sequentiell je Span von 14 % ab `var(--bg)`.
+    val spanTint = day.spans.fold(MaterialTheme.colorScheme.background) { base, span ->
+        lerp(base, Color(span.colorArgb), 0.14f)
+    }
     val container = when {
-        dropTarget -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        dropTarget -> if (day.spans.isNotEmpty()) spanTint else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
         selected -> MaterialTheme.colorScheme.secondaryContainer
         day.isToday -> MaterialTheme.colorScheme.primaryContainer
+        day.spans.isNotEmpty() -> spanTint
         else -> Color.Transparent
     }
     val breakColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
@@ -835,6 +840,90 @@ private fun DayCell(
                 }
             }
         }
+        if (day.spans.isNotEmpty()) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawSpanFrames(day.spans)
+            }
+        }
+    }
+}
+
+/** `.sp`-Überlagerungsrahmen: gestrichelt, 1 dp, 60 % (erledigt 40 %), nur aktive Kanten. */
+private fun DrawScope.drawSpanFrames(spans: List<CalendarSpan>) {
+    val strokeWidth = 1.dp.toPx()
+    val dash = 4.dp.toPx()
+    spans.forEach { span ->
+        val inset = span.index * 4.dp.toPx()
+        val width = size.width - inset * 2
+        val height = size.height - inset * 2
+        if (width <= 0f || height <= 0f) return@forEach
+        val x0 = inset
+        val y0 = inset
+        val x1 = x0 + width
+        val y1 = y0 + height
+        val radius = minOf(
+            maxOf(4, 14 - span.index * 4).dp.toPx(),
+            width / 2f,
+            height / 2f,
+        )
+        val rTL = if (span.top && span.left) radius else 0f
+        val rTR = if (span.top && span.right) radius else 0f
+        val rBR = if (span.bottom && span.right) radius else 0f
+        val rBL = if (span.bottom && span.left) radius else 0f
+        val path = Path()
+        if (span.top) {
+            path.moveTo(x0 + rTL, y0)
+            path.lineTo(x1 - rTR, y0)
+        }
+        if (rTR > 0f) {
+            path.addArc(
+                Rect(x1 - 2 * rTR, y0, x1, y0 + 2 * rTR),
+                startAngleDegrees = 270f,
+                sweepAngleDegrees = 90f,
+            )
+        }
+        if (span.right) {
+            path.moveTo(x1, y0 + rTR)
+            path.lineTo(x1, y1 - rBR)
+        }
+        if (rBR > 0f) {
+            path.addArc(
+                Rect(x1 - 2 * rBR, y1 - 2 * rBR, x1, y1),
+                startAngleDegrees = 0f,
+                sweepAngleDegrees = 90f,
+            )
+        }
+        if (span.bottom) {
+            path.moveTo(x0 + rBL, y1)
+            path.lineTo(x1 - rBR, y1)
+        }
+        if (rBL > 0f) {
+            path.addArc(
+                Rect(x0, y1 - 2 * rBL, x0 + 2 * rBL, y1),
+                startAngleDegrees = 90f,
+                sweepAngleDegrees = 90f,
+            )
+        }
+        if (span.left) {
+            path.moveTo(x0, y0 + rTL)
+            path.lineTo(x0, y1 - rBL)
+        }
+        if (rTL > 0f) {
+            path.addArc(
+                Rect(x0, y0, x0 + 2 * rTL, y0 + 2 * rTL),
+                startAngleDegrees = 180f,
+                sweepAngleDegrees = 90f,
+            )
+        }
+        drawPath(
+            path = path,
+            color = Color(span.colorArgb).copy(alpha = if (span.done) 0.4f else 0.6f),
+            style = Stroke(
+                width = strokeWidth,
+                cap = StrokeCap.Butt,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash), 0f),
+            ),
+        )
     }
 }
 
@@ -1195,6 +1284,8 @@ private fun AllEntriesCard(
     filterType: String,
     showDone: Boolean,
     collapsedGroups: List<String>,
+    collapsedTodoIds: List<String>,
+    onToggleTodoCollapsed: (String) -> Unit,
     onFilterType: (String) -> Unit,
     onShowDone: (Boolean) -> Unit,
     onToggleGroup: (String) -> Unit,
@@ -1335,6 +1426,8 @@ private fun AllEntriesCard(
                         arr.forEach { item ->
                             TodoOverviewRow(
                                 item = item,
+                                collapsed = collapsedTodoIds.contains(item.todo.id),
+                                onToggleCollapsed = { onToggleTodoCollapsed(item.todo.id) },
                                 onOpen = { onOpenTodo(item.todo.id) },
                                 onToggleDone = { onToggleTodo(item.todo.id) },
                                 onTodoDragStart = onTodoDragStart,
@@ -1361,6 +1454,8 @@ private fun calendarTypeLabel(type: String): String = when (type) {
 @Composable
 private fun TodoOverviewRow(
     item: CalendarOverviewItem,
+    collapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
     onOpen: () -> Unit,
     onToggleDone: () -> Unit,
     onTodoDragStart: TodoDragStart,
@@ -1371,6 +1466,8 @@ private fun TodoOverviewRow(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = Color(item.colorArgb)
     val editLabel = stringResource(R.string.todo_edit_title)
+    val expandLabel = stringResource(R.string.calendar_group_expand)
+    val collapseLabel = stringResource(R.string.calendar_group_collapse)
     val termFollows = stringResource(R.string.calendar_hit_term_follows)
     val meta = buildAnnotatedString {
         withStyle(SpanStyle(color = accent)) { append(item.typeLabel) }
@@ -1419,21 +1516,41 @@ private fun TodoOverviewRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                CalendarTypeIcon(item.kind, accent, 12.dp)
-                Text(
-                    text = meta,
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    color = muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+            if (!collapsed) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CalendarTypeIcon(item.kind, accent, 12.dp)
+                    Text(
+                        text = meta,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
+        }
+        // `caltoggle` wie Web: Zeile ein-/ausklappen, Zustand nur im UI (`ui.calCollapsed`).
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onToggleCollapsed)
+                .semantics {
+                    contentDescription = if (collapsed) expandLabel else collapseLabel
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (collapsed) "▸" else "▾",
+                fontSize = 14.sp,
+                color = muted,
+                modifier = Modifier.alpha(0.7f),
+            )
         }
         Text(
             text = item.priorityLabel,
@@ -1563,9 +1680,9 @@ private fun CalendarSearchBar(
     onToggleFilter: () -> Unit,
     filterCount: Int,
     filtering: Boolean,
-    fromText: String,
+    fromIso: String,
     onFromChange: (String) -> Unit,
-    toText: String,
+    toIso: String,
     onToChange: (String) -> Unit,
     type: String,
     onTypeChange: (String) -> Unit,
@@ -1644,13 +1761,13 @@ private fun CalendarSearchBar(
                     ) {
                         DateFilterField(
                             label = stringResource(R.string.calendar_filter_from),
-                            value = fromText,
+                            value = fromIso,
                             onChange = onFromChange,
                             modifier = Modifier.weight(1f),
                         )
                         DateFilterField(
                             label = stringResource(R.string.calendar_filter_to),
-                            value = toText,
+                            value = toIso,
                             onChange = onToChange,
                             modifier = Modifier.weight(1f),
                         )
@@ -1693,16 +1810,85 @@ private fun DateFilterField(
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = modifier,
-        label = { Text(label, fontSize = 12.sp) },
-        placeholder = { Text(stringResource(R.string.calendar_filter_date_hint), fontSize = 12.sp) },
-        singleLine = true,
-        shape = MaterialTheme.shapes.medium,
-        textStyle = MaterialTheme.typography.bodyMedium,
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    val display = if (value.isBlank()) "" else EventEditLogic.formatDateForInput(value)
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = display,
+            onValueChange = {},
+            modifier = Modifier.fillMaxWidth(),
+            readOnly = true,
+            label = { Text(label, fontSize = 12.sp) },
+            placeholder = { Text(stringResource(R.string.calendar_filter_date_hint), fontSize = 12.sp) },
+            trailingIcon = { AppIconView(AppIcon.CALENDAR, size = 18.dp) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable { showPicker = true }
+                .semantics { contentDescription = label },
+        )
+    }
+    if (showPicker) {
+        CalendarDatePickerDialog(
+            initialIso = value,
+            onPick = { iso ->
+                onChange(iso)
+                showPicker = false
+            },
+            onClear = {
+                onChange("")
+                showPicker = false
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarDatePickerDialog(
+    initialIso: String,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = CalendarLogic.isoToUtcMillis(initialIso),
     )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    state.selectedDateMillis?.let { millis ->
+                        onPick(CalendarLogic.utcMillisToIso(millis))
+                    }
+                },
+                enabled = state.selectedDateMillis != null,
+            ) {
+                Text(stringResource(R.string.calendar_filter_date_ok))
+            }
+        },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (initialIso.isNotBlank()) {
+                    TextButton(onClick = onClear) {
+                        Text(stringResource(R.string.calendar_filter_date_clear))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.calendar_filter_date_cancel))
+                }
+            }
+        },
+    ) {
+        DatePicker(state = state, showModeToggle = false)
+    }
 }
 
 @Composable

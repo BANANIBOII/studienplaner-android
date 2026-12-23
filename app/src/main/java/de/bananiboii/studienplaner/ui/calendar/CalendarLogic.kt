@@ -51,6 +51,21 @@ data class CalendarTodoMark(
     val showInBar: Boolean,
 )
 
+/**
+ * Rahmen eines mehrtägigen Eintrags in einer Tageszelle wie `.sp` der Web-App: `index` ist die
+ * Reihenfolge für `inset`/Radius, `left/right/top/bottom` sind die sichtbaren Rahmenkanten.
+ */
+data class CalendarSpan(
+    val id: String,
+    val colorArgb: Long,
+    val done: Boolean,
+    val index: Int,
+    val left: Boolean,
+    val right: Boolean,
+    val top: Boolean,
+    val bottom: Boolean,
+)
+
 data class CalendarDay(
     val iso: String,
     val dayOfMonth: Int,
@@ -71,6 +86,8 @@ data class CalendarDay(
     val topOpenColorArgb: Long? = null,
     /** Mindestens ein mehrtägiger Eintrag berührt den Tag (`spans0.length` im Web). */
     val hasSpan: Boolean = false,
+    /** Überlagerungsrahmen je mehrtägigem Eintrag wie `.sp` der Web-App. */
+    val spans: List<CalendarSpan> = emptyList(),
 )
 
 data class CalendarMonth(
@@ -167,15 +184,19 @@ object CalendarLogic {
         monthOffset: Int,
         data: UserData,
         timeZone: TimeZone = TimeZone.getDefault(),
-    ): CalendarMonth = monthForOffset(
-        todayMillis,
-        monthOffset,
-        entriesByDate(data),
-        PlanSettings.read(data),
-        timeZone,
-        data.settings.breaks.orEmpty(),
-        todoMarksByDate(data, PlanSettings.read(data)),
-    )
+    ): CalendarMonth {
+        val options = PlanSettings.read(data)
+        return monthForOffset(
+            todayMillis,
+            monthOffset,
+            entriesByDate(data),
+            options,
+            timeZone,
+            data.settings.breaks.orEmpty(),
+            todoMarksByDate(data, options),
+            todoSpansByDate(data, options),
+        )
+    }
 
     fun monthForOffset(
         todayMillis: Long,
@@ -190,6 +211,7 @@ object CalendarLogic {
         timeZone,
         emptyList(),
         emptyMap(),
+        emptyMap(),
     )
 
     private fun monthForOffset(
@@ -200,6 +222,7 @@ object CalendarLogic {
         timeZone: TimeZone,
         breaks: List<BreakEntry>,
         marksByDate: Map<String, List<CalendarTodoMark>>,
+        spansByDate: Map<String, List<CalendarSpan>>,
     ): CalendarMonth {
         val todayIso = WeekLogic.isoDate(todayMillis, timeZone)
         val monthCal = Calendar.getInstance(timeZone, Locale.GERMANY).apply {
@@ -224,6 +247,7 @@ object CalendarLogic {
                 todayIso = todayIso,
                 entries = entriesByDate[iso].orEmpty(),
                 todoMarks = marksByDate[iso].orEmpty(),
+                spans = spansByDate[iso].orEmpty(),
                 options = options,
                 inMonth = true,
                 breaks = breaks,
@@ -251,15 +275,19 @@ object CalendarLogic {
         todayMillis: Long,
         data: UserData,
         timeZone: TimeZone = TimeZone.getDefault(),
-    ): CalendarWeek = weekForDate(
-        anchorIso,
-        todayMillis,
-        entriesByDate(data),
-        PlanSettings.read(data),
-        timeZone,
-        data.settings.breaks.orEmpty(),
-        todoMarksByDate(data, PlanSettings.read(data)),
-    )
+    ): CalendarWeek {
+        val options = PlanSettings.read(data)
+        return weekForDate(
+            anchorIso,
+            todayMillis,
+            entriesByDate(data),
+            options,
+            timeZone,
+            data.settings.breaks.orEmpty(),
+            todoMarksByDate(data, options),
+            todoSpansByDate(data, options),
+        )
+    }
 
     fun weekForDate(
         anchorIso: String,
@@ -274,6 +302,7 @@ object CalendarLogic {
         timeZone,
         emptyList(),
         emptyMap(),
+        emptyMap(),
     )
 
     private fun weekForDate(
@@ -284,6 +313,7 @@ object CalendarLogic {
         timeZone: TimeZone,
         breaks: List<BreakEntry>,
         marksByDate: Map<String, List<CalendarTodoMark>>,
+        spansByDate: Map<String, List<CalendarSpan>>,
     ): CalendarWeek {
         val todayIso = WeekLogic.isoDate(todayMillis, timeZone)
         val todayCal = parseIsoCalendar(todayIso)
@@ -308,6 +338,7 @@ object CalendarLogic {
                 todayIso = todayIso,
                 entries = entriesByDate[iso].orEmpty(),
                 todoMarks = marksByDate[iso].orEmpty(),
+                spans = spansByDate[iso].orEmpty(),
                 options = options,
                 inMonth = year == anchorYear && month - 1 == anchorMonth,
                 breaks = breaks,
@@ -323,6 +354,7 @@ object CalendarLogic {
         todayIso: String,
         entries: List<CalendarEntry>,
         todoMarks: List<CalendarTodoMark>,
+        spans: List<CalendarSpan>,
         options: PlanOptions,
         inMonth: Boolean,
         breaks: List<BreakEntry>,
@@ -369,7 +401,8 @@ object CalendarLogic {
             breakName = breakName,
             todoMarks = todoMarks,
             topOpenColorArgb = topOpenKind?.let { options.categoryColor(categoryKey(it)) },
-            hasSpan = todoMarks.any { it.hasSpan },
+            hasSpan = spans.isNotEmpty(),
+            spans = spans,
         )
     }
 
@@ -417,6 +450,48 @@ object CalendarLogic {
             }
         }
         return out.mapValues { (_, list) -> list.sortedWith(compareBy<CalendarTodoMark> { it.done }) }
+    }
+
+    /**
+     * Überlagerungsrahmen je Tag wie `calAnsichtUI` der Web-App: jeder mehrtägige Eintrag bekommt
+     * einen gestrichelten Rahmen; `L/R/T/B` entsprechen `d.getDay()===1/0` bzw. `same(d±1/d±7)`.
+     */
+    private fun todoSpansByDate(data: UserData, options: PlanOptions): Map<String, List<CalendarSpan>> {
+        val out = LinkedHashMap<String, MutableList<CalendarSpan>>()
+        data.todos.forEach { todo ->
+            val startIso = todo.date?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { EventEditLogic.parseDate(it) } ?: return@forEach
+            val endIso = todo.endDate?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { EventEditLogic.parseDate(it) } ?: return@forEach
+            if (endIso <= startIso) return@forEach
+            val dates = dateRange(startIso, endIso).toSet()
+            val kind = todoKind(todo.type)
+            val color = if (todo.done) options.doneColor else options.categoryColor(categoryKey(kind))
+            dates.forEach { dayIso ->
+                val cal = parseIsoCalendar(dayIso) ?: return@forEach
+                fun same(iso: String?): Boolean = iso != null && iso in dates
+                val left = cal.get(Calendar.DAY_OF_WEEK) == Calendar.MONDAY ||
+                    !same(addDaysIso(dayIso, -1))
+                val right = cal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY ||
+                    !same(addDaysIso(dayIso, 1))
+                val top = !same(addDaysIso(dayIso, -7))
+                val bottom = !same(addDaysIso(dayIso, 7))
+                val list = out.getOrPut(dayIso) { mutableListOf() }
+                list.add(
+                    CalendarSpan(
+                        id = todo.id,
+                        colorArgb = color,
+                        done = todo.done,
+                        index = list.size,
+                        left = left,
+                        right = right,
+                        top = top,
+                        bottom = bottom,
+                    ),
+                )
+            }
+        }
+        return out
     }
 
     fun entriesByDate(data: UserData): Map<String, List<CalendarEntry>> {
@@ -587,6 +662,29 @@ object CalendarLogic {
     fun sortedModuleNames(names: Collection<String>): List<String> {
         val collator = Collator.getInstance(Locale.GERMAN)
         return names.sortedWith { a, b -> collator.compare(a, b) }
+    }
+
+    /** ISO-Datum als UTC-Mitternacht für den Material-Date-Picker (Web: `<input type="date">`). */
+    fun isoToUtcMillis(iso: String): Long? {
+        val canonical = EventEditLogic.parseDate(iso) ?: return null
+        val parts = isoParts(canonical) ?: return null
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply {
+            clear()
+            set(parts.first, parts.second - 1, parts.third, 0, 0, 0)
+        }
+        return cal.timeInMillis
+    }
+
+    /** UTC-Millisekunden des Date-Pickers als ISO-Datum (`JJJJ-MM-TT`) für `calFrom`/`calTo`. */
+    fun utcMillisToIso(millis: Long): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply {
+            timeInMillis = millis
+        }
+        return formatIso(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
     }
 
     /** Datum wie `fmtD` der Web-App: `22.12.2026`; Ungültiges bleibt unverändert. */

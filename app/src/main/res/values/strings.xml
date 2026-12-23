@@ -100,7 +100,10 @@
     <string name="calendar_filter_all_modules">Alle Module</string>
     <string name="calendar_filter_from">Von</string>
     <string name="calendar_filter_to">bis</string>
-    <string name="calendar_filter_date_hint">JJJJ-MM-TT</string>
+    <string name="calendar_filter_date_hint">TT.MM.JJJJ</string>
+    <string name="calendar_filter_date_ok">OK</string>
+    <string name="calendar_filter_date_cancel">Abbrechen</string>
+    <string name="calendar_filter_date_clear">Leeren</string>
     <string name="calendar_filter_reset">Zurücksetzen</string>
     <string name="calendar_hits_count">%1$d Treffer</string>
     <string name="calendar_search_empty">Nichts gefunden.</string>

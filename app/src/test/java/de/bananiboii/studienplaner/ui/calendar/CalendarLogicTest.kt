@@ -536,4 +536,113 @@ class CalendarLogicTest {
         assertEquals("01.01.2027", CalendarLogic.formatDotDate("2027-01-01"))
         assertEquals("kein Datum", CalendarLogic.formatDotDate("kein Datum"))
     }
+
+    @Test
+    fun multiDaySpansFollowWebOverlayRulesForEdgesOrderAndColors() {
+        val today = millis(2026, 12, 22)
+        val data = UserData(
+            todos = listOf(
+                Todo(id = "t1", title = "Kurz", type = "todo", date = "2026-12-20", endDate = "2026-12-23"),
+                Todo(id = "t2", title = "Lang", type = "klausur", date = "2026-12-16", endDate = "2026-12-29", done = true),
+                Todo(id = "t3", title = "EinTag", type = "abgabe", date = "2026-12-22", endDate = "2026-12-22"),
+            ),
+            settings = Settings(
+                plan = PlanColors(todo = "#112233", abgabe = "#445566", klausur = "#778899", done = "#abcdef"),
+            ),
+        )
+        val month = CalendarLogic.monthForOffset(today, 0, data, utc)
+        fun day(iso: String) = month.days.first { it.iso == iso }
+
+        // Start am Sonntag: t1 beginnt hier (alle vier Kanten), t2 läuft bereits darüber.
+        val start = day("2026-12-20")
+        assertEquals(listOf("t1", "t2"), start.spans.map { it.id })
+        assertTrue(start.hasSpan)
+        val s20 = start.spans[0]
+        assertEquals(0, s20.index)
+        assertEquals(0xFF112233L, s20.colorArgb)
+        assertFalse(s20.done)
+        assertTrue(s20.left && s20.right && s20.top && s20.bottom)
+        val s20t2 = start.spans[1]
+        assertEquals(1, s20t2.index)
+        assertTrue(s20t2.done)
+        assertFalse(s20t2.left)
+        assertTrue(s20t2.right && s20t2.top)
+        assertFalse(s20t2.bottom)
+        assertFalse(day("2026-12-15").hasSpan)
+        assertTrue(day("2026-12-15").spans.isEmpty())
+        assertTrue(day("2026-12-22").spans.none { it.id == "t3" })
+
+        // 21.12. (Montag): Reihenfolge wie todosOn, Index 0/1, Überlappung mit unterschiedlichem Inset.
+        val d21 = day("2026-12-21")
+        assertEquals(listOf("t1", "t2"), d21.spans.map { it.id })
+        assertEquals(listOf(0, 1), d21.spans.map { it.index })
+        val s21t1 = d21.spans[0]
+        assertTrue(s21t1.left)
+        assertFalse(s21t1.right)
+        assertTrue(s21t1.top)
+        assertTrue(s21t1.bottom)
+        val s21t2 = d21.spans[1]
+        assertTrue(s21t2.left)
+        assertFalse(s21t2.right)
+        assertTrue(s21t2.top)
+        assertFalse(s21t2.bottom)
+        assertTrue(s21t2.done)
+        assertEquals(0xFFABCDEFL, s21t2.colorArgb)
+
+        // 23.12. (Ende von t1, Mitte von t2): Endkante rechts, keine linke Kante in der Wochenmitte.
+        val d23 = day("2026-12-23")
+        assertEquals(listOf("t1", "t2"), d23.spans.map { it.id })
+        val s23t1 = d23.spans[0]
+        assertFalse(s23t1.left)
+        assertTrue(s23t1.right)
+        assertTrue(s23t1.top)
+        assertTrue(s23t1.bottom)
+        val s23t2 = d23.spans[1]
+        assertFalse(s23t2.left)
+        assertFalse(s23t2.right)
+        assertFalse(s23t2.top)
+        assertTrue(s23t2.bottom)
+
+        // Außerhalb der ersten/letzten sieben Tage keine oberen/unteren Kanten.
+        val d25 = day("2026-12-25")
+        assertEquals(listOf("t2"), d25.spans.map { it.id })
+        val s25 = d25.spans.single()
+        assertEquals(0, s25.index)
+        assertFalse(s25.left)
+        assertFalse(s25.right)
+        assertFalse(s25.top)
+        assertTrue(s25.bottom)
+
+        // 29.12. (Dienstag, Ende): rechte Kante, untere Kante, kein oberer Rahmen mehr.
+        val d29 = day("2026-12-29")
+        val s29 = d29.spans.single()
+        assertEquals("t2", s29.id)
+        assertFalse(s29.left)
+        assertTrue(s29.right)
+        assertFalse(s29.top)
+        assertTrue(s29.bottom)
+        assertTrue(day("2026-12-30").spans.isEmpty())
+
+        // Wochenansicht nutzt dieselben Span-Regeln.
+        val week = CalendarLogic.weekForDate("2026-12-21", today, data, utc)
+        assertEquals(d21.spans, week.days.first { it.iso == "2026-12-21" }.spans)
+    }
+
+    @Test
+    fun datePickerUsesUtcMidnightAndRoundTripsIso() {
+        assertEquals(0L, CalendarLogic.isoToUtcMillis("1970-01-01"))
+        val millis = CalendarLogic.isoToUtcMillis("2026-12-22")
+        assertTrue(millis != null)
+        assertEquals("2026-12-22", CalendarLogic.utcMillisToIso(millis!!))
+        assertEquals(
+            millis,
+            CalendarLogic.isoToUtcMillis("22.12.2026"),
+        )
+        assertEquals(
+            "2027-01-01",
+            CalendarLogic.utcMillisToIso(CalendarLogic.isoToUtcMillis("2027-01-01")!!),
+        )
+        assertNull(CalendarLogic.isoToUtcMillis(""))
+        assertNull(CalendarLogic.isoToUtcMillis("2026-02-30"))
+    }
 }

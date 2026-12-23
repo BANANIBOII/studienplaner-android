@@ -28,4 +28,5 @@ jobs:
           git config user.name "BANANIBOII"
           git config user.email "arman.kirici@gmail.com"
           git commit -m "Schritt 38: Kalender-Darstellung, Suche/Filter und To-Dos ziehen [skip ci]"
+          git pull --rebase origin main
           git push origin HEAD:main

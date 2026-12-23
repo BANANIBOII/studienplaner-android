@@ -1,0 +1,47 @@
+name: Temp artifact cleanup
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Delete all artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/$REPO/actions/artifacts"
+          total=0
+          while :; do
+            ids=""
+            page=1
+            while :; do
+              resp=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API?per_page=100&page=$page")
+              page_ids=$(printf '%s' "$resp" | python3 -c 'import sys,json; [print(a["id"]) for a in json.load(sys.stdin)["artifacts"]]')
+              [ -z "$page_ids" ] && break
+              ids="$ids $page_ids"
+              page=$((page+1))
+            done
+            ids=$(echo $ids)
+            [ -z "$ids" ] && break
+            deleted=0
+            for id in $ids; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API/$id")
+              if [ "$code" = "204" ] || [ "$code" = "404" ]; then
+                deleted=$((deleted+1)); total=$((total+1))
+              else
+                echo "WARN delete $id -> $code"
+              fi
+            done
+            echo "pass deleted=$deleted total=$total"
+            if [ "$deleted" -eq 0 ]; then
+              echo "ERROR: nothing deleted in pass"
+              exit 1
+            fi
+          done
+          rem=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API?per_page=1" | python3 -c 'import sys,json; print(json.load(sys.stdin)["total_count"])')
+          echo "DELETED_TOTAL=$total REMAINING_TOTAL=$rem"

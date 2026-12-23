@@ -1,0 +1,33 @@
+name: Release 40
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: APK holen und pruefen
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/BANANIBOII/studienplaner-updates.git /tmp/updates
+          cp /tmp/updates/studienplaner.apk studienplaner-1.0.0.apk
+          cp /tmp/updates/version.json version.json
+          python3 - <<'PY'
+          import json,hashlib
+          d=json.load(open('version.json'))
+          data=open('studienplaner-1.0.0.apk','rb').read()
+          assert d['versionCode']==39, d
+          assert d['versionName']=='1.0.0', d
+          assert d['size']==len(data), (d['size'], len(data))
+          h=hashlib.sha256(data).hexdigest()
+          assert d['sha256']==h, (d['sha256'], h)
+          print('version', d['versionCode'], d['versionName'], 'size', len(data), 'sha256', h)
+          PY
+      - name: Release-Asset ersetzen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload v1.0.0 studienplaner-1.0.0.apk --repo BANANIBOII/studienplaner-android --clobber
+          gh release view v1.0.0 --repo BANANIBOII/studienplaner-android --json assets

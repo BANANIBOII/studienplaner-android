@@ -418,6 +418,7 @@
     <string name="trash_type_todo">Aufgabe</string>
     <string name="trash_type_module">Modul</string>
     <string name="trash_type_card">Karte</string>
+    <string name="trash_type_note">Eintrag</string>
     <string name="trash_type_other">Eintrag</string>
 
     <string name="modules_title">Module</string>
@@ -930,6 +931,9 @@
     <string name="note_sheet_history">Früher an diesem Tag</string>
     <string name="note_sheet_topic_group">Hauptthema wählen…</string>
     <string name="note_sheet_topic_pick">Thema wählen</string>
+    <string name="note_sheet_topic_new">+ Neues Thema</string>
+    <string name="note_sheet_topic_new_placeholder">Name des neuen Themas</string>
+    <string name="note_sheet_topic_switch">Neue Notiz für dieses Thema – die andere bleibt</string>
     <string name="note_sheet_empty_error">Schreib eine Lücke oder wähle ein Thema, bevor du speicherst</string>
     <string name="note_sheet_duplicate">Zu diesem Thema gibt es an dem Tag schon eine Notiz. Tippe sie an, um sie zu ändern.</string>
     <string name="dash_mensa_symbols">Symbole von der Mensa-Seite · Farben: rot Fleisch, blau Fisch, grün vegetarisch, dunkelgrün vegan, gelb Dessert</string>
@@ -997,8 +1001,7 @@
     <string name="topic_entry_new_label">Neuer Eintrag</string>
     <string name="topic_entry_add_submit">Eintrag hinzufügen</string>
     <string name="topic_entry_delete">Eintrag löschen</string>
-    <string name="topic_entry_delete_title">Eintrag löschen?</string>
-    <string name="topic_entry_delete_text">Diesen Eintrag löschen? Das lässt sich nicht rückgängig machen.</string>
+    <string name="topic_entry_delete_title">Eintrag in den Papierkorb verschieben?</string>
     <string name="topic_delete_title">Thema löschen?</string>
     <string name="topic_delete_text">Thema wirklich löschen? Die Einträge bleiben erhalten.</string>
     <string name="topic_delete_confirm">Löschen</string>

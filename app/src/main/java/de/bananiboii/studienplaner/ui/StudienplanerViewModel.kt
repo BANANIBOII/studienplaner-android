@@ -472,7 +472,7 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, now -> UserDataEdits.updateModuleNote(doc, moduleName, noteId, text, now) }
     }
 
-    /** Speichert eine Notiz aus dem Notizfenster im Stundenplan (Datum, Thema, Unklar-Punkte). */
+    /** Speichert eine Notiz aus dem Notizfenster im Stundenplan (Datum, Thema, Unklar-Punkte, neues Thema). */
     fun saveWeekNote(
         moduleName: String,
         noteId: String?,
@@ -480,13 +480,24 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         text: String,
         topicId: String?,
         gaps: List<NoteGap>,
+        newTopicTitle: String?,
     ) {
         applyLocalEdit { doc, now ->
-            UserDataEdits.saveModuleNote(doc, moduleName, noteId, dateIso, text, topicId, gaps, now)
+            UserDataEdits.saveModuleNote(
+                doc,
+                moduleName,
+                noteId,
+                dateIso,
+                text,
+                topicId,
+                gaps,
+                now,
+                newTopicTitle = newTopicTitle.orEmpty(),
+            )
         }
     }
 
-    /** Entfernt eine Notiz („Eintrag löschen“ in der Themen-Detailansicht). */
+    /** Verschiebt eine Notiz in den Papierkorb („Eintrag löschen“ im Notizfenster und in der Themen-Detailansicht). */
     fun deleteModuleNote(moduleName: String, noteId: String) {
         applyLocalEdit { doc, now -> UserDataEdits.deleteModuleNote(doc, moduleName, noteId, now) }
     }

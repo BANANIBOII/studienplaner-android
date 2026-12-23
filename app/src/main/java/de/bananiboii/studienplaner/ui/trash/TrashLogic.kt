@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-enum class TrashKind { EVENT, TODO, MODULE, CARD, OTHER }
+enum class TrashKind { EVENT, TODO, MODULE, CARD, NOTE, OTHER }
 
 data class TrashEntry(
     val item: TrashItem,
@@ -18,7 +18,8 @@ data class TrashEntry(
     val title: String,
     val deletedAtLabel: String,
 ) {
-    val canRestore: Boolean get() = kind == TrashKind.EVENT || kind == TrashKind.TODO || kind == TrashKind.MODULE
+    val canRestore: Boolean
+        get() = kind == TrashKind.EVENT || kind == TrashKind.TODO || kind == TrashKind.MODULE || kind == TrashKind.NOTE
 }
 
 /** Reine Anzeigelogik für den Papierkorb: Art, Titel und Löschdatum. */
@@ -41,6 +42,7 @@ object TrashLogic {
         "todo" -> TrashKind.TODO
         "module" -> TrashKind.MODULE
         "card" -> TrashKind.CARD
+        "note" -> TrashKind.NOTE
         else -> TrashKind.OTHER
     }
 
@@ -52,6 +54,7 @@ object TrashLogic {
             obj?.get("title") as? JsonPrimitive,
             extra?.get("name") as? JsonPrimitive,
             extra?.get("title") as? JsonPrimitive,
+            extra?.get("module") as? JsonPrimitive,
         )
         val text = candidates.mapNotNull { it?.contentOrNull?.trim()?.takeIf { value -> value.isNotEmpty() } }
             .firstOrNull() ?: return ""

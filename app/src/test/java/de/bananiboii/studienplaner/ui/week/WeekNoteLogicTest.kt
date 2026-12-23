@@ -4,6 +4,8 @@ import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.Note
 import de.bananiboii.studienplaner.data.NoteGap
 import de.bananiboii.studienplaner.data.Topic
+import de.bananiboii.studienplaner.data.WeekNoteDraft
+import de.bananiboii.studienplaner.data.WeekNoteDrafts
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -87,6 +89,13 @@ class WeekNoteLogicTest {
     }
 
     @Test
+    fun topicByTitleMatchesIgnoringCaseAndWhitespace() {
+        assertEquals("t1", WeekNoteLogic.topicByTitle(module, "  ableitung: REGELN ")?.id)
+        assertNull(WeekNoteLogic.topicByTitle(module, "Neues Thema"))
+        assertNull(WeekNoteLogic.topicByTitle(module, "   "))
+    }
+
+    @Test
     fun initialGroupUsesNoteTopic() {
         assertEquals("Ableitung", WeekNoteLogic.initialGroup(module, module.notes.first { it.id == "n1" }))
         assertEquals("Integral", WeekNoteLogic.initialGroup(module, module.notes.first { it.id == "n4" }.copy(topicId = "t3")))
@@ -113,6 +122,12 @@ class WeekNoteLogicTest {
         assertTrue(WeekNoteLogic.isDuplicate(module, "2026-12-08", null))
         assertFalse(WeekNoteLogic.isDuplicate(module, "2026-12-08", "t3"))
         assertFalse(WeekNoteLogic.isDuplicate(module, "2026-12-09", "t1"))
+
+        // Neuer Themenname im Formular: Treffer auf bestehendes Thema zählt, wirklich neues Thema nie.
+        assertTrue(WeekNoteLogic.isDuplicate(module, "2026-12-08", null, "Ableitung: Regeln"))
+        assertTrue(WeekNoteLogic.isDuplicate(module, "2026-12-08", null, "  ableitung: regeln "))
+        assertFalse(WeekNoteLogic.isDuplicate(module, "2026-12-08", null, "Integral"))
+        assertFalse(WeekNoteLogic.isDuplicate(module, "2026-12-08", null, "Neues Thema"))
     }
 
     @Test
@@ -126,5 +141,22 @@ class WeekNoteLogicTest {
         assertTrue(WeekNoteLogic.hasContent("", "t1", listOf(NoteGapDraft())))
         assertTrue(WeekNoteLogic.hasContent("", null, listOf(NoteGapDraft(text = "Frage"))))
         assertTrue(WeekNoteLogic.hasContent("Text", null, emptyList()))
+        assertTrue(WeekNoteLogic.hasContent("", null, listOf(NoteGapDraft()), "Neues Thema"))
+        assertFalse(WeekNoteLogic.hasContent("  ", null, listOf(NoteGapDraft()), "   "))
+    }
+
+    @Test
+    fun draftKeyAndJsonMatchWeb() {
+        assertEquals("studienplaner-draft-Mathe-2026-12-08", WeekNoteDrafts.key("Mathe", "2026-12-08"))
+        val encoded = WeekNoteDrafts.encode(WeekNoteDraft(text = "Zeile 1\nZeile 2", topic = "Ableitung: Regeln"))
+        assertEquals("{\"text\":\"Zeile 1\\nZeile 2\",\"topic\":\"Ableitung: Regeln\"}", encoded)
+        assertEquals(
+            WeekNoteDraft(text = "Zeile 1\nZeile 2", topic = "Ableitung: Regeln"),
+            WeekNoteDrafts.decode(encoded),
+        )
+        assertEquals(WeekNoteDraft(), WeekNoteDrafts.decode("{}"))
+        assertNull(WeekNoteDrafts.decode(null))
+        assertNull(WeekNoteDrafts.decode(""))
+        assertNull(WeekNoteDrafts.decode("kein json"))
     }
 }

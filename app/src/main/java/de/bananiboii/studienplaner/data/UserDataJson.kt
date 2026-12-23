@@ -199,7 +199,7 @@ object UserDataJson {
         extras = o.remaining(GAP_KEYS),
     )
 
-    private fun parseNote(o: JsonObject): Note = Note(
+    fun parseNote(o: JsonObject): Note = Note(
         id = o.str("id") ?: "",
         date = o.str("date"),
         done = o.str("done"),
@@ -434,7 +434,7 @@ object UserDataJson {
         return JsonObject(m)
     }
 
-    private fun noteToJson(n: Note): JsonObject {
+    fun noteToJson(n: Note): JsonObject {
         val m = LinkedHashMap<String, JsonElement>()
         m.putAll(n.extras)
         m["id"] = JsonPrimitive(n.id)

@@ -1624,7 +1624,7 @@ private fun DataContent(
     onDeleteModuleGap: (String, String) -> Unit,
     onAddModuleNote: (String, String) -> Unit,
     onUpdateModuleNote: (String, String, String) -> Unit,
-    onSaveWeekNote: (String, String?, String, String, String?, List<NoteGap>) -> Unit,
+    onSaveWeekNote: (String, String?, String, String, String?, List<NoteGap>, String?) -> Unit,
     onOpenModuleProtocol: (String) -> Unit,
     onSaveModuleLink: (String, Link) -> Unit,
     onDeleteModuleLink: (String, String) -> Unit,

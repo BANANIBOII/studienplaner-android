@@ -33,6 +33,7 @@ class TrashLogicTest {
         assertEquals(TrashKind.TODO, TrashLogic.kindOf("Todo"))
         assertEquals(TrashKind.MODULE, TrashLogic.kindOf("module"))
         assertEquals(TrashKind.CARD, TrashLogic.kindOf("card"))
+        assertEquals(TrashKind.NOTE, TrashLogic.kindOf("note"))
         assertEquals(TrashKind.OTHER, TrashLogic.kindOf("topic"))
         assertEquals(TrashKind.OTHER, TrashLogic.kindOf(null))
     }
@@ -131,6 +132,25 @@ class TrashLogicTest {
         assertEquals(TrashKind.MODULE, entries.single().kind)
         assertEquals("Mathe", entries.single().title)
         assertEquals("22.12.2026, 11:15", entries.single().deletedAtLabel)
+        assertTrue(entries.single().canRestore)
+    }
+
+    @Test
+    fun noteTrashEntryUsesModuleNameAndCanRestore() {
+        val deletedAt = millis(2026, 12, 22, 12, 0)
+        val item = TrashItem(
+            id = "tr-note",
+            type = "note",
+            data = JsonObject(mapOf("id" to JsonPrimitive("n1"), "done" to JsonPrimitive("Text"))),
+            extra = JsonObject(mapOf("module" to JsonPrimitive("Mathe"))),
+            deletedAt = deletedAt,
+        )
+
+        val entries = TrashLogic.entries(UserData(trash = listOf(item)), utc)
+
+        assertEquals(TrashKind.NOTE, entries.single().kind)
+        assertEquals("Mathe", entries.single().title)
+        assertEquals("22.12.2026, 12:00", entries.single().deletedAtLabel)
         assertTrue(entries.single().canRestore)
     }
 }

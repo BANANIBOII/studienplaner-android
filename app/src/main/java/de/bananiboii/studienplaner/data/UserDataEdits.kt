@@ -417,17 +417,38 @@ object UserDataEdits {
             )
         }
 
-    /** Entfernt eine Notiz eines Moduls („Eintrag löschen“ in der Themen-Detailansicht). */
-    fun deleteModuleNote(data: UserData, moduleName: String, noteId: String, nowMillis: Long): UserData =
-        updateModule(data, moduleName, nowMillis) { module ->
-            if (module.notes.none { it.id == noteId }) return@updateModule module
-            module.copy(notes = module.notes.filterNot { it.id == noteId })
-        }
+    /**
+     * Verschiebt eine Notiz eines Moduls in den Papierkorb wie `ndel` der Web-App:
+     * `type = "note"`, `data` = Notiz-JSON, `extra` = { module: Modulname }.
+     */
+    fun deleteModuleNote(data: UserData, moduleName: String, noteId: String, nowMillis: Long): UserData {
+        val module = data.modules[moduleName] ?: return data
+        val note = module.notes.firstOrNull { it.id == noteId } ?: return data
+        val item = TrashItem(
+            id = newTrashId(),
+            type = "note",
+            data = UserDataJson.noteToJson(note),
+            extra = JsonObject(mapOf("module" to JsonPrimitive(moduleName))),
+            deletedAt = nowMillis,
+        )
+        val modules = LinkedHashMap(data.modules)
+        modules[moduleName] = module.copy(notes = module.notes.filterNot { it.id == noteId })
+        return data.copy(
+            modules = modules,
+            trash = data.trash + item,
+            updatedAt = nowMillis,
+        )
+    }
 
     /**
      * Speichert eine Notiz aus dem Notizfenster im Stundenplan wie `data-form="note"` der Web-App:
      * Datum, Text, Thema und Unklar-Punkte. Ohne [noteId] entsteht eine neue Notiz; ein offenes
      * Thema wird wie im Web auf `dran` gesetzt. Leere Unklar-Punkte werden verworfen.
+     *
+     * Ist [newTopicTitle] nicht leer, wird das Thema wie im Web über den Titel aufgelöst:
+     * bestehendes Thema (ohne Groß-/Kleinschreibung), Umbenennen bei ähnlichem Titel der
+     * bearbeiteten Notiz oder neues Thema (`stand = "dran"`). Fehlt das Modul, wird es wie
+     * `ensureModule` mit einer Farbe aus der Palette angelegt.
      */
     fun saveModuleNote(
         data: UserData,
@@ -439,18 +460,48 @@ object UserDataEdits {
         gaps: List<NoteGap>,
         nowMillis: Long,
         newNoteId: String = newId("note"),
+        newTopicTitle: String = "",
+        newTopicId: String = newId("topic"),
     ): UserData {
-        val module = data.modules[moduleName] ?: return data
+        if (moduleName.isBlank()) return data
         val cleanText = text.trim()
+        val cleanTitle = newTopicTitle.trim()
         val cleanGaps = gaps.mapNotNull { gap ->
             val clean = gap.text.trim()
             if (clean.isEmpty()) null else gap.copy(id = gap.id.ifBlank { newId("gap") }, text = clean)
         }
-        if (cleanText.isEmpty() && topicId == null && cleanGaps.isEmpty()) return data
-        val linkedTopic = topicId?.takeIf { id -> module.topics.any { it.id == id } }
+        if (cleanText.isEmpty() && topicId == null && cleanTitle.isEmpty() && cleanGaps.isEmpty()) return data
+        val baseData = if (data.modules.containsKey(moduleName)) {
+            data
+        } else {
+            val modules = LinkedHashMap(data.modules)
+            modules[moduleName] = Module(color = ensureModuleColor(data))
+            data.copy(modules = modules)
+        }
+        val module = baseData.modules.getValue(moduleName)
         val existing = noteId?.let { id -> module.notes.firstOrNull { it.id == id } }
         // Wie im Web: eine geänderte, inzwischen gelöschte Notiz wird nicht als neue angelegt.
         if (noteId != null && existing == null) return data
+        var topics = module.topics
+        val linkedTopic: String? = if (cleanTitle.isNotEmpty()) {
+            val curTopic = existing?.topicId?.let { id -> topics.firstOrNull { it.id == id } }
+            val hit = topics.firstOrNull { it.title.trim().equals(cleanTitle, ignoreCase = true) }
+            when {
+                hit != null -> hit.id
+                curTopic != null && !curTopic.title.trim().equals(cleanTitle, ignoreCase = true) &&
+                    similarTitle(curTopic.title, cleanTitle) -> {
+                    topics = topics.map { if (it.id == curTopic.id) it.copy(title = cleanTitle) else it }
+                    curTopic.id
+                }
+                else -> {
+                    val fresh = Topic(id = newTopicId, title = cleanTitle, stand = "offen")
+                    topics = topics + fresh
+                    fresh.id
+                }
+            }
+        } else {
+            topicId?.takeIf { id -> topics.any { it.id == id } }
+        }
         fun withFormFields(base: Note): Note = withNoteGaps(base, cleanGaps).let { note ->
             note.copy(
                 done = cleanText,
@@ -464,15 +515,15 @@ object UserDataEdits {
         } else {
             withFormFields(Note(id = newNoteId, date = dateIso, created = nowMillis))
         }
-        return updateModule(data, moduleName, nowMillis) { current ->
+        return updateModule(baseData, moduleName, nowMillis) { current ->
             val notes = if (existing != null) {
                 if (current.notes.none { it.id == existing.id }) return@updateModule current
                 current.notes.map { if (it.id == existing.id) note else it }
             } else {
                 current.notes + note
             }
-            val topics = if (linkedTopic != null) {
-                current.topics.map { topic ->
+            val finalTopics = if (linkedTopic != null) {
+                topics.map { topic ->
                     if (topic.id == linkedTopic && (topic.stand ?: "offen") == "offen") {
                         topic.copy(stand = "dran")
                     } else {
@@ -480,9 +531,9 @@ object UserDataEdits {
                     }
                 }
             } else {
-                current.topics
+                topics
             }
-            current.copy(notes = notes, topics = topics)
+            current.copy(notes = notes, topics = finalTopics)
         }
     }
 
@@ -562,8 +613,8 @@ object UserDataEdits {
     }
 
     /**
-     * Stellt einen Termin oder ein To-Do aus dem Papierkorb wieder her und entfernt den
-     * Papierkorb-Eintrag. Andere Typen (z. B. Karten, Themen, Notizen) bleiben unverändert.
+     * Stellt einen Termin, ein To-Do, ein Modul oder eine Notiz aus dem Papierkorb wieder her
+     * und entfernt den Papierkorb-Eintrag. Andere Typen (z. B. Karten, Themen) bleiben unverändert.
      */
     fun restoreTrash(data: UserData, trashId: String, nowMillis: Long): UserData {
         val item = data.trash.firstOrNull { it.id == trashId } ?: return data
@@ -585,6 +636,26 @@ object UserDataEdits {
                 val exists = data.todos.any { it.id == todo.id }
                 data.copy(
                     todos = if (exists) data.todos else data.todos + todo,
+                    trash = data.trash.filterNot { it.id == trashId },
+                    updatedAt = nowMillis,
+                )
+            }
+            "note" -> {
+                val note = UserDataJson.parseNote(obj)
+                if (note.id.isBlank()) return data
+                val moduleName = ((item.extra as? JsonObject)?.get("module") as? JsonPrimitive)
+                    ?.contentOrNull?.trim()
+                if (moduleName.isNullOrEmpty()) return data
+                val existing = data.modules[moduleName]
+                val module = when {
+                    existing == null -> Module(color = ensureModuleColor(data), notes = listOf(note))
+                    existing.notes.any { it.id == note.id } -> existing
+                    else -> existing.copy(notes = existing.notes + note)
+                }
+                val modules = LinkedHashMap(data.modules)
+                modules[moduleName] = module
+                data.copy(
+                    modules = modules,
                     trash = data.trash.filterNot { it.id == trashId },
                     updatedAt = nowMillis,
                 )
@@ -819,6 +890,41 @@ object UserDataEdits {
         val hasScheme = trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true)
         return if (hasScheme) trimmed else "https://$trimmed"
+    }
+
+    /** Palette der Web-App (`PALETTE` in `01-kern.js`) für automatisch angelegte Module. */
+    private val MODULE_PALETTE = listOf(
+        "#2dd4bf", "#f59e0b", "#60a5fa", "#a78bfa", "#f472b6", "#34d399", "#fb923c", "#f87171",
+    )
+
+    /** Farbe eines automatisch angelegten Moduls wie `ensureModule` im Web. */
+    private fun ensureModuleColor(data: UserData): String =
+        MODULE_PALETTE[data.modules.size % MODULE_PALETTE.size]
+
+    /**
+     * Ähnlicher Titel wie `similarTitle` der Web-App (Levenshtein-Abstand höchstens ein Viertel
+     * der längeren Länge, mindestens 1): beim Bearbeiten wird dann das bisherige Thema umbenannt.
+     */
+    private fun similarTitle(a: String, b: String): Boolean {
+        val x = a.lowercase()
+        val y = b.lowercase()
+        val n = x.length
+        val m = y.length
+        if (n == 0 || m == 0) return false
+        var prev = IntArray(m + 1) { it }
+        for (i in 1..n) {
+            val cur = IntArray(m + 1)
+            cur[0] = i
+            for (j in 1..m) {
+                cur[j] = minOf(
+                    prev[j] + 1,
+                    cur[j - 1] + 1,
+                    prev[j - 1] + if (x[i - 1] == y[j - 1]) 0 else 1,
+                )
+            }
+            prev = cur
+        }
+        return prev[m] <= maxOf(1, maxOf(n, m) / 4)
     }
 
     private fun newId(prefix: String): String = "$prefix-${UUID.randomUUID()}"

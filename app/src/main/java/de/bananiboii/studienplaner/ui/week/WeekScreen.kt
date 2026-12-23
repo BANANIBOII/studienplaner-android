@@ -85,6 +85,7 @@ import androidx.compose.ui.zIndex
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.DropMode
 import de.bananiboii.studienplaner.data.EventDropLogic
+import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.NoteGap
 import de.bananiboii.studienplaner.data.PlanMark
 import de.bananiboii.studienplaner.data.PlanOptions
@@ -167,7 +168,8 @@ fun WeekScreen(
     onPlanReset: () -> Unit = {},
     onPlanMarks: (List<PlanMark>) -> Unit = {},
     onDropEvent: (String, String, Int, DropMode) -> Unit = { _, _, _, _ -> },
-    onSaveWeekNote: (String, String?, String, String, String?, List<NoteGap>) -> Unit = { _, _, _, _, _, _ -> },
+    onSaveWeekNote: (String, String?, String, String, String?, List<NoteGap>, String?) -> Unit =
+        { _, _, _, _, _, _, _ -> },
     onDeleteModuleNote: (String, String) -> Unit = { _, _ -> },
     onOpenModule: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -284,25 +286,16 @@ fun WeekScreen(
         }
     }
 
-    // Tipp auf einen Termin: mit Notiz direkt das Notizfenster (wie im Web), sonst wie bisher der Editor.
-    val tapEvent: (String) -> Unit = { eventId ->
+    // Tipp auf einen Termin öffnet wie im Web immer das Notizfenster; „Bearbeiten“ im Menü öffnet den Editor.
+    val openNoteForEvent: (String) -> Unit = { eventId ->
         val event = data.events.firstOrNull { it.id == eventId }
-        val module = event?.let { data.modules[it.name] }
-        if (event != null && WeekNoteLogic.hasNote(module, event.date)) {
+        if (event != null) {
             noteTarget = NoteTarget(event.name, event.date)
         } else {
             onOpenEvent(eventId)
         }
     }
-    // Menüeintrag „Notiz“: öffnet das Notizfenster auch ohne bestehende Notiz (Modul vorhanden).
-    val openNoteForEvent: (String) -> Unit = { eventId ->
-        val event = data.events.firstOrNull { it.id == eventId }
-        if (event != null && data.modules.containsKey(event.name)) {
-            noteTarget = NoteTarget(event.name, event.date)
-        } else if (event != null) {
-            onOpenEvent(eventId)
-        }
-    }
+    val tapEvent: (String) -> Unit = openNoteForEvent
     // Menüeintrag „Verschieben“/„Kopieren“: startet den bestehenden Dialog mit Zielauswahl.
     val openDropFromMenu: (String, Boolean) -> Unit = { eventId, copy ->
         val event = data.events.firstOrNull { it.id == eventId }
@@ -587,24 +580,22 @@ fun WeekScreen(
         )
     }
     noteTarget?.let { target ->
-        val module = data.modules[target.moduleName]
-        if (module != null) {
-            WeekNoteDialog(
-                moduleName = target.moduleName,
-                module = module,
-                dateIso = target.dateIso,
-                onDismiss = { noteTarget = null },
-                onSave = { noteId, dateIso, text, topicId, gaps ->
-                    onSaveWeekNote(target.moduleName, noteId, dateIso, text, topicId, gaps)
-                    noteTarget = null
-                },
-                onDelete = { noteId -> onDeleteModuleNote(target.moduleName, noteId) },
-                onOpenProtocol = {
-                    noteTarget = null
-                    onOpenModule(target.moduleName)
-                },
-            )
-        }
+        val module = data.modules[target.moduleName] ?: Module()
+        WeekNoteDialog(
+            moduleName = target.moduleName,
+            module = module,
+            dateIso = target.dateIso,
+            onDismiss = { noteTarget = null },
+            onSave = { noteId, dateIso, text, topicId, gaps, newTopicTitle ->
+                onSaveWeekNote(target.moduleName, noteId, dateIso, text, topicId, gaps, newTopicTitle)
+                noteTarget = null
+            },
+            onDelete = { noteId -> onDeleteModuleNote(target.moduleName, noteId) },
+            onOpenProtocol = {
+                noteTarget = null
+                onOpenModule(target.moduleName)
+            },
+        )
     }
 }
 

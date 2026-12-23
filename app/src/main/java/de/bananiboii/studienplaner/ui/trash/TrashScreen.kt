@@ -135,6 +135,7 @@ private fun TrashEntryCard(
         TrashKind.TODO -> stringResource(R.string.trash_type_todo)
         TrashKind.MODULE -> stringResource(R.string.trash_type_module)
         TrashKind.CARD -> stringResource(R.string.trash_type_card)
+        TrashKind.NOTE -> stringResource(R.string.trash_type_note)
         TrashKind.OTHER -> stringResource(R.string.trash_type_other)
     }
     val displayTitle = entry.title.ifBlank { stringResource(R.string.trash_untitled) }

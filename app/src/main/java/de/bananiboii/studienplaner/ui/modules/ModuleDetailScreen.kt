@@ -1489,7 +1489,6 @@ private fun TopicDetailContent(
         AlertDialog(
             onDismissRequest = { deleteNoteId = null },
             title = { Text(stringResource(R.string.topic_entry_delete_title)) },
-            text = { Text(stringResource(R.string.topic_entry_delete_text)) },
             confirmButton = {
                 TextButton(
                     onClick = {

@@ -56,7 +56,7 @@ fun SearchDialog(
     onOpenModule: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
     onOpenEvent: (String) -> Unit,
-    onOpenCards: () -> Unit,
+    onOpenCard: (String) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val card = MaterialTheme.colorScheme.surfaceContainerLow
@@ -72,7 +72,7 @@ fun SearchDialog(
             SearchKind.MODULE, SearchKind.NOTE, SearchKind.TOPIC -> onOpenModule(result.moduleName ?: result.id)
             SearchKind.TODO -> onOpenTodo(result.id)
             SearchKind.EVENT -> onOpenEvent(result.id)
-            SearchKind.CARD -> onOpenCards()
+            SearchKind.CARD -> onOpenCard(result.id)
             SearchKind.SETTINGS -> onOpenSettings()
         }
     }

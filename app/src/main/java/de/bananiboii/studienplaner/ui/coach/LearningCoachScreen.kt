@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,11 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,14 +45,13 @@ import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
-import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.week.WeekLogic
 import java.util.TimeZone
 
 private enum class CoachTab(val labelRes: Int) {
-    PRACTICE(R.string.coach_tab_practice),
+    COACH(R.string.coach_tab_coach),
     TOPICS(R.string.coach_tab_topics),
     STATS(R.string.coach_tab_stats),
 }
@@ -67,7 +62,6 @@ fun LearningCoachScreen(
     isRefreshing: Boolean,
     staleMessage: String?,
     onRefresh: () -> Unit,
-    onReviewCard: (String, Boolean) -> Unit,
     onOpenModules: () -> Unit,
     actions: CoachActions,
     activeTapCount: Int = 0,
@@ -75,7 +69,7 @@ fun LearningCoachScreen(
 ) {
     val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
     val stats = remember(data, todayIso) { CoachLogic.stats(data, todayIso) }
-    var tab by rememberSaveable { mutableStateOf(CoachTab.PRACTICE) }
+    var tab by rememberSaveable { mutableStateOf(CoachTab.COACH) }
     val scrollState = rememberScrollState()
     var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
 
@@ -83,36 +77,6 @@ fun LearningCoachScreen(
     LaunchedEffect(activeTapCount) {
         if (activeTapCount > handledTap) scrollState.animateScrollTo(0)
         handledTap = activeTapCount
-    }
-
-    // Die Warteschlange wird beim Öffnen aus den heute fälligen Karten gebildet. „Nochmal“ hängt
-    // die Karte hinten an, „Gewusst“ nimmt sie heraus. So bleibt sie auch beim Tab-Wechsel erhalten.
-    val queue = rememberSaveable(
-        saver = listSaver<SnapshotStateList<String>, String>(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() },
-        ),
-    ) {
-        CoachLogic.practiceQueue(data, todayIso).map { it.id }.toMutableStateList()
-    }
-    var revealed by rememberSaveable { mutableStateOf(false) }
-    var knownCount by rememberSaveable { mutableStateOf(0) }
-    var requeued by rememberSaveable { mutableStateOf(false) }
-
-    val onReview: (Boolean) -> Unit = { known ->
-        val id = queue.firstOrNull()
-        if (id != null) {
-            onReviewCard(id, known)
-            queue.removeAt(0)
-            if (known) {
-                knownCount += 1
-                requeued = false
-            } else {
-                queue.add(id)
-                requeued = true
-            }
-            revealed = false
-        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -156,23 +120,10 @@ fun LearningCoachScreen(
                 label = { option -> stringResource(option.labelRes) },
             )
             when (tab) {
-                CoachTab.PRACTICE -> PracticeTab(
+                CoachTab.COACH -> CoachSection(
                     data = data,
                     todayIso = todayIso,
                     actions = actions,
-                    queue = queue,
-                    revealed = revealed,
-                    knownCount = knownCount,
-                    totalCount = knownCount + queue.size,
-                    requeued = requeued,
-                    onReveal = { revealed = true },
-                    onReview = onReview,
-                    onSkip = {
-                        if (queue.isNotEmpty()) {
-                            queue.removeAt(0)
-                            revealed = false
-                        }
-                    },
                 )
                 CoachTab.TOPICS -> TopicsSection(
                     data = data,
@@ -187,18 +138,10 @@ fun LearningCoachScreen(
 }
 
 @Composable
-private fun PracticeTab(
+private fun CoachSection(
     data: UserData,
     todayIso: String,
     actions: CoachActions,
-    queue: List<String>,
-    revealed: Boolean,
-    knownCount: Int,
-    totalCount: Int,
-    requeued: Boolean,
-    onReveal: () -> Unit,
-    onReview: (Boolean) -> Unit,
-    onSkip: () -> Unit,
 ) {
     if (data.modules.isNotEmpty()) {
         AppCard {
@@ -217,237 +160,6 @@ private fun PracticeTab(
         }
     } else {
         HintCard(text = stringResource(R.string.coach_no_modules))
-    }
-
-    SectionTitle(text = stringResource(R.string.coach_cards_title))
-    PracticeSection(
-        data = data,
-        queue = queue,
-        revealed = revealed,
-        knownCount = knownCount,
-        totalCount = totalCount,
-        requeued = requeued,
-        onReveal = onReveal,
-        onReview = onReview,
-        onSkip = onSkip,
-    )
-}
-
-@Composable
-private fun PracticeSection(
-    data: UserData,
-    queue: List<String>,
-    revealed: Boolean,
-    knownCount: Int,
-    totalCount: Int,
-    requeued: Boolean,
-    onReveal: () -> Unit,
-    onReview: (Boolean) -> Unit,
-    onSkip: () -> Unit,
-) {
-    if (totalCount == 0) {
-        HintCard(text = stringResource(R.string.coach_empty))
-        return
-    }
-    val currentId = queue.firstOrNull()
-    if (currentId == null) {
-        AppCard {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.coach_practice_done_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = pluralStringResource(R.plurals.coach_practice_done_text, knownCount, knownCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        return
-    }
-
-    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    val card = remember(data, currentId) { CoachLogic.practiceCard(data, currentId) }
-    val doneFraction = if (totalCount > 0) knownCount.toFloat() / totalCount else 0f
-
-    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.section)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.coach_queue_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.coach_queue_remaining, queue.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            LinearProgressIndicator(
-                progress = { doneFraction },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = stringResource(R.string.coach_queue_done, knownCount, totalCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        if (card == null) {
-            AppCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(AppSpacing.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.coach_card_missing),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedButton(
-                        onClick = onSkip,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(AppSpacing.buttonHeight),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.coach_next))
-                    }
-                }
-            }
-        } else {
-            AppCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(AppSpacing.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .background(AppColors.accent(card.colorArgb, dark), CircleShape),
-                        )
-                        Text(
-                            text = card.module ?: stringResource(R.string.coach_no_subject),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.coach_question_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = card.question.ifEmpty { stringResource(R.string.coach_untitled) },
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (!revealed) {
-                        Button(
-                            onClick = onReveal,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(AppSpacing.buttonHeight),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Text(stringResource(R.string.coach_show_answer))
-                        }
-                    } else {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(
-                            text = stringResource(R.string.coach_answer_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        val answer = card.answer
-                        when {
-                            answer != null -> Text(
-                                text = answer,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            card.url != null -> Text(
-                                text = card.url,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            else -> Text(
-                                text = stringResource(R.string.coach_no_answer),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = { onReview(false) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(AppSpacing.buttonHeight),
-                                shape = MaterialTheme.shapes.medium,
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.coach_again),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Button(
-                                onClick = { onReview(true) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(AppSpacing.buttonHeight),
-                                shape = MaterialTheme.shapes.medium,
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.coach_known),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (requeued) {
-                Text(
-                    text = stringResource(R.string.coach_requeued),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
     }
 }
 

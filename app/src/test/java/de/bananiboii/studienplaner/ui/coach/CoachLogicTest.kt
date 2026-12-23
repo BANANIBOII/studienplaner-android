@@ -1,6 +1,5 @@
 package de.bananiboii.studienplaner.ui.coach
 
-import de.bananiboii.studienplaner.data.Card
 import de.bananiboii.studienplaner.data.Event
 import de.bananiboii.studienplaner.data.Module
 import de.bananiboii.studienplaner.data.Note
@@ -24,120 +23,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoachLogicTest {
-    @Test
-    fun overviewGroupsDueCardsBySubjectWithCounts() {
-        val modules = mapOf(
-            "Mathe" to Module(color = "#2dd4bf"),
-            "Physik" to Module(color = "#f59e0b"),
-        )
-        val data = UserData(
-            modules = modules,
-            cards = listOf(
-                Card(id = "c1", title = "Vektorräume", module = "Mathe", nextReview = "2026-12-22"),
-                Card(id = "c2", title = "Basiswechsel", module = "Mathe"),
-                Card(id = "c3", title = "Mechanik", module = "Physik", nextReview = "2026-12-23"),
-                Card(id = "c4", title = "Optik", module = "Physik", nextReview = "2026-12-21"),
-                Card(id = "c5", title = "Moodle-Link", color = "#f59e0b"),
-            ),
-        )
-
-        val overview = CoachLogic.overview(data, "2026-12-22")
-
-        assertEquals(4, overview.dueCardCount)
-        assertEquals(listOf("Mathe", "Physik", null), overview.cardGroups.map { it.module })
-        assertEquals(listOf(2, 1, 1), overview.cardGroups.map { it.cards.size })
-        assertEquals(listOf("Basiswechsel", "Vektorräume"), overview.cardGroups[0].cards.map { it.title })
-        assertEquals(listOf("Optik"), overview.cardGroups[1].cards.map { it.title })
-        assertEquals(WeekLogic.parseColorArgb("#2dd4bf"), overview.cardGroups[0].colorArgb)
-        assertEquals(WeekLogic.parseColorArgb("#f59e0b"), overview.cardGroups[2].cards.single().colorArgb)
-        assertEquals(0, overview.gapCount)
-    }
-
-    @Test
-    fun isDueChecksMissingPastTodayAndFutureDates() {
-        assertTrue(CoachLogic.isDue(null, "2026-12-22"))
-        assertTrue(CoachLogic.isDue("", "2026-12-22"))
-        assertTrue(CoachLogic.isDue("kein-datum", "2026-12-22"))
-        assertTrue(CoachLogic.isDue("2026-12-21", "2026-12-22"))
-        assertTrue(CoachLogic.isDue("2026-12-22", "2026-12-22"))
-        assertFalse(CoachLogic.isDue("2026-12-23", "2026-12-22"))
-    }
-
-    @Test
-    fun knownAdvancesStagesAndSetsNextReview() {
-        val extras = JsonObject(mapOf("extra" to JsonPrimitive("keep")))
-        var data = UserData(
-            cards = listOf(
-                Card(
-                    id = "c1",
-                    title = "Karte",
-                    url = "https://example.org",
-                    note = "Notiz",
-                    color = "#2dd4bf",
-                    module = "Mathe",
-                    extras = extras,
-                ),
-            ),
-            updatedAt = 1L,
-        )
-
-        data = CoachLogic.reviewCard(data, "c1", CardReviewResult.KNOWN, "2026-12-22", 1000L)
-        var card = data.cards.single()
-        assertEquals("2026-12-25", card.nextReview)
-        assertEquals(3, card.wdhIv)
-        assertEquals(1000L, data.updatedAt)
-        assertEquals(extras, card.extras)
-        assertEquals("Mathe", card.module)
-        assertEquals("https://example.org", card.url)
-        assertEquals("Notiz", card.note)
-
-        data = CoachLogic.reviewCard(data, "c1", CardReviewResult.KNOWN, "2026-12-25", 2000L)
-        card = data.cards.single()
-        assertEquals("2027-01-01", card.nextReview)
-        assertEquals(7, card.wdhIv)
-
-        data = CoachLogic.reviewCard(data, "c1", CardReviewResult.KNOWN, "2027-01-01", 3000L)
-        card = data.cards.single()
-        assertEquals("2027-01-22", card.nextReview)
-        assertEquals(21, card.wdhIv)
-
-        data = CoachLogic.reviewCard(data, "c1", CardReviewResult.KNOWN, "2027-01-22", 4000L)
-        card = data.cards.single()
-        assertEquals("2027-02-12", card.nextReview)
-        assertEquals(21, card.wdhIv)
-    }
-
-    @Test
-    fun againSetsOneDayAndNextKnownStartsAtThreeDays() {
-        var data = UserData(
-            cards = listOf(Card(id = "c1", title = "Karte", wdhIv = 21, nextReview = "2026-12-22")),
-        )
-
-        data = CoachLogic.reviewCard(data, "c1", CardReviewResult.AGAIN, "2026-12-22", 1000L)
-        var card = data.cards.single()
-        assertEquals("2026-12-23", card.nextReview)
-        assertEquals(1, card.wdhIv)
-        assertFalse(CoachLogic.isDue(card.nextReview, "2026-12-22"))
-
-        data = CoachLogic.reviewCard(data, "c1", CardReviewResult.KNOWN, "2026-12-23", 2000L)
-        card = data.cards.single()
-        assertEquals("2026-12-26", card.nextReview)
-        assertEquals(3, card.wdhIv)
-    }
-
-    @Test
-    fun reviewKeepsUnknownIdAndDoesNotChangeOtherCards() {
-        val other = Card(id = "c2", title = "Andere", nextReview = "2026-12-22")
-        val data = UserData(cards = listOf(Card(id = "c1", title = "Karte"), other))
-
-        val unchanged = CoachLogic.reviewCard(data, "fehlt", CardReviewResult.KNOWN, "2026-12-22", 1000L)
-        assertEquals(data, unchanged)
-
-        val changed = CoachLogic.reviewCard(data, "c1", CardReviewResult.KNOWN, "2026-12-22", 1000L)
-        assertEquals(other, changed.cards.first { it.id == "c2" })
-        assertEquals(2, changed.cards.size)
-    }
-
     @Test
     fun overviewListsOpenGapsPerSubjectAndSkipsDoneOnes() {
         val data = UserData(
@@ -174,12 +59,11 @@ class CoachLogicTest {
             ),
         )
 
-        val overview = CoachLogic.overview(data, "2026-12-22")
+        val groups = CoachLogic.gapGroups(data)
 
-        assertEquals(0, overview.dueCardCount)
-        assertEquals(3, overview.gapCount)
-        assertFalse(overview.isEmpty)
-        val group = overview.gapGroups.single()
+        assertEquals(1, groups.size)
+        assertEquals(3, groups.sumOf { it.gaps.size })
+        val group = groups.single()
         assertEquals("Mathe", group.module)
         assertEquals(listOf("Modullücke", "Basiswechsel", "Lücke Notiz"), group.gaps.map { it.text })
         assertEquals(
@@ -191,108 +75,14 @@ class CoachLogicTest {
     }
 
     @Test
-    fun emptyOverviewAndDateHelpers() {
-        val overview = CoachLogic.overview(UserData(), "2026-12-22")
-        assertTrue(overview.isEmpty)
-        assertEquals(0, overview.dueCardCount)
-        assertEquals(0, overview.gapCount)
+    fun noGapsAndDateHelpers() {
+        assertTrue(CoachLogic.gapGroups(UserData()).isEmpty())
 
         assertEquals("2026-12-31", CoachLogic.addDaysIso("2026-12-22", 9))
         assertEquals("2027-01-01", CoachLogic.addDaysIso("2026-12-25", 7))
         assertEquals("2024-02-29", CoachLogic.normalizeIsoDate("2024-02-29"))
         assertEquals(null, CoachLogic.normalizeIsoDate("2026-02-30"))
         assertNotNull(CoachLogic.addDaysIso("2026-12-22", 1))
-    }
-
-    @Test
-    fun reviewCardCountsLearnUnitForCardModuleAndKeepsSixtyDays() {
-        val start = CoachLogic.addDaysIso("2026-12-22", -60)!!
-        val log = LinkedHashMap<String, Int>()
-        var day = start
-        repeat(60) {
-            log[day] = 1
-            day = CoachLogic.addDaysIso(day, 1)!!
-        }
-        assertEquals("2026-12-22", day)
-        val data = UserData(
-            modules = mapOf(
-                "Mathe" to Module(color = "#2dd4bf", lernLog = log),
-                "Physik" to Module(color = "#f59e0b", lernLog = mapOf("2026-12-22" to 2)),
-            ),
-            cards = listOf(
-                Card(id = "c1", title = "Karte", module = "Mathe", nextReview = "2026-12-22"),
-                Card(id = "c2", title = "Ohne Fach", nextReview = "2026-12-22"),
-                Card(id = "c3", title = "Unbekanntes Fach", module = "Chemie", nextReview = "2026-12-22"),
-            ),
-        )
-
-        var reviewed = CoachLogic.reviewCard(data, "c1", CardReviewResult.KNOWN, "2026-12-22", 1000L)
-        val matheLog = reviewed.modules.getValue("Mathe").lernLog!!
-        assertEquals(60, matheLog.size)
-        assertEquals(1, matheLog["2026-12-22"])
-        assertEquals(1, matheLog["2026-10-24"])
-        assertEquals(null, matheLog[start])
-        assertEquals(mapOf("2026-12-22" to 2), reviewed.modules.getValue("Physik").lernLog)
-        assertEquals("2026-12-25", reviewed.cards.first { it.id == "c1" }.nextReview)
-        assertEquals(3, reviewed.cards.first { it.id == "c1" }.wdhIv)
-
-        reviewed = CoachLogic.reviewCard(reviewed, "c1", CardReviewResult.AGAIN, "2026-12-22", 2000L)
-        assertEquals(2, reviewed.modules.getValue("Mathe").lernLog!!["2026-12-22"])
-        assertEquals(1, reviewed.modules.getValue("Mathe").lernLog!!["2026-10-24"])
-
-        val noModule = CoachLogic.reviewCard(reviewed, "c2", CardReviewResult.KNOWN, "2026-12-22", 3000L)
-        assertEquals(reviewed.modules, noModule.modules)
-        val unknownModule = CoachLogic.reviewCard(reviewed, "c3", CardReviewResult.KNOWN, "2026-12-22", 3000L)
-        assertEquals(reviewed.modules, unknownModule.modules)
-        assertEquals(3, unknownModule.cards.first { it.id == "c3" }.wdhIv)
-
-        val fresh = CoachLogic.reviewCard(
-            UserData(
-                modules = mapOf("Mathe" to Module(color = "#2dd4bf")),
-                cards = listOf(Card(id = "c1", module = "Mathe")),
-            ),
-            "c1",
-            CardReviewResult.AGAIN,
-            "2026-12-22",
-            1000L,
-        )
-        assertEquals(mapOf("2026-12-22" to 1), fresh.modules.getValue("Mathe").lernLog)
-    }
-
-    @Test
-    fun practiceQueueOrdersDueCardsWithQuestionAndAnswer() {
-        val data = UserData(
-            modules = mapOf("Mathe" to Module(color = "#2dd4bf")),
-            cards = listOf(
-                Card(
-                    id = "c1",
-                    title = " Vektorräume ",
-                    note = " Definition ",
-                    url = "https://example.org/v",
-                    module = "Mathe",
-                    nextReview = "2026-12-22",
-                ),
-                Card(id = "c2", title = "Basiswechsel", module = "Mathe"),
-                Card(id = "c3", title = "Später", module = "Mathe", nextReview = "2026-12-23"),
-                Card(id = "c4", title = "Ohne Fach", note = "Antwort", color = "#f59e0b"),
-            ),
-        )
-
-        val queue = CoachLogic.practiceQueue(data, "2026-12-22")
-        assertEquals(listOf("c2", "c1", "c4"), queue.map { it.id })
-        assertEquals("Vektorräume", queue[1].question)
-        assertEquals("Definition", queue[1].answer)
-        assertEquals("https://example.org/v", queue[1].url)
-        assertEquals("Mathe", queue[1].module)
-        assertEquals(WeekLogic.parseColorArgb("#2dd4bf"), queue[1].colorArgb)
-        assertEquals(null, queue[0].answer)
-        assertEquals(null, queue[2].module)
-
-        val again = CoachLogic.reviewCard(data, "c1", CardReviewResult.AGAIN, "2026-12-22", 1000L)
-        assertFalse(CoachLogic.isDue(again.cards.first { it.id == "c1" }.nextReview, "2026-12-22"))
-        assertEquals("Vektorräume", CoachLogic.practiceCard(again, "c1")?.question)
-        assertEquals("Definition", CoachLogic.practiceCard(again, "c1")?.answer)
-        assertEquals(null, CoachLogic.practiceCard(again, "fehlt"))
     }
 
     @Test
@@ -373,7 +163,7 @@ class CoachLogicTest {
     }
 
     @Test
-    fun statsBuildsHistoryStreakQuotesAndDueCards() {
+    fun statsBuildsHistoryStreakAndQuotes() {
         val repeatDates = JsonObject(
             mapOf(
                 "wiederholt" to JsonArray(
@@ -424,11 +214,6 @@ class CoachLogicTest {
                     topics = listOf(Topic(id = "a1", quote = TopicQuote(r = 5, g = 5))),
                 ),
             ),
-            cards = listOf(
-                Card(id = "c1", title = "Heute", nextReview = "2026-12-22"),
-                Card(id = "c2", title = "Ohne Termin"),
-                Card(id = "c3", title = "Morgen", nextReview = "2026-12-23"),
-            ),
             settings = Settings(coachGoal = 4),
         )
 
@@ -455,7 +240,6 @@ class CoachLogicTest {
         assertEquals(5, stats.streak)
         assertEquals(6, stats.maxTotal)
         assertEquals(13, stats.reviewUnits)
-        assertEquals(2, stats.dueCards)
         assertEquals(9, stats.quoteRight)
         assertEquals(11, stats.quoteTotal)
         assertEquals(3, stats.quoteTopics)
@@ -465,7 +249,6 @@ class CoachLogicTest {
         assertEquals(0, tomorrow.todayTotal)
         assertEquals(5, tomorrow.streak)
         assertEquals(16, tomorrow.weekTotal)
-        assertEquals(3, tomorrow.dueCards)
     }
 
     @Test

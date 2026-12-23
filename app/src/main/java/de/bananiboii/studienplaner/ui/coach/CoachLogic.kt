@@ -32,21 +32,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
-enum class CardReviewResult { KNOWN, AGAIN }
-
-data class CoachCardItem(
-    val id: String,
-    val title: String,
-    val note: String?,
-    val colorArgb: Long,
-)
-
-data class CoachCardGroup(
-    val module: String?,
-    val colorArgb: Long,
-    val cards: List<CoachCardItem>,
-)
-
 data class CoachGapItem(
     val id: String,
     val text: String,
@@ -61,25 +46,6 @@ data class CoachGapGroup(
     val module: String,
     val colorArgb: Long,
     val gaps: List<CoachGapItem>,
-)
-
-data class CoachOverview(
-    val cardGroups: List<CoachCardGroup>,
-    val gapGroups: List<CoachGapGroup>,
-) {
-    val dueCardCount: Int get() = cardGroups.sumOf { it.cards.size }
-    val gapCount: Int get() = gapGroups.sumOf { it.gaps.size }
-    val isEmpty: Boolean get() = dueCardCount == 0 && gapCount == 0
-}
-
-/** Eine Karte für die Üben-Abfrage: Frage (Titel), Antwort (Notiz) und Fach. */
-data class CoachPracticeCard(
-    val id: String,
-    val question: String,
-    val answer: String?,
-    val url: String?,
-    val module: String?,
-    val colorArgb: Long,
 )
 
 enum class CoachTopicState { OPEN, IN_PROGRESS, DONE }
@@ -123,7 +89,7 @@ data class CoachHistoryDay(
     val total: Int get() = checked + reviewed + learned
 }
 
-/** Statistik des Lerncoachs: Tagesziel, Verlauf, Serie, fällige Karten, Wiederholungen und Trefferquote. */
+/** Statistik des Lerncoachs: Tagesziel, Verlauf, Serie, Wiederholungen und Trefferquote. */
 data class CoachStats(
     val goal: Int,
     val todayTotal: Int,
@@ -131,7 +97,6 @@ data class CoachStats(
     val streak: Int,
     val maxTotal: Int,
     val history: List<CoachHistoryDay>,
-    val dueCards: Int,
     val reviewUnits: Int,
     val quoteRight: Int,
     val quoteTotal: Int,
@@ -337,16 +302,13 @@ data class CoachTopicDetail(
 )
 
 /**
- * Reine Logik für den Lerncoach: fällige Karten (Üben mit Warteschlange), offene Wissenslücken,
- * Themen je Modul mit Fortschritt und Statistik, dazu die Bereiche der Web-App:
- * Klausur-Bereitschaft, Fokus, freie Lernzeit, Heute üben, Lernblöcke/Lernplan, „Später“,
- * Lernstand-Übernahme aus KI/Notizen und Lernbalken.
- * Die Wiederholungsstufen entsprechen der Web-App: 3, 7, 21 Tage; „Nochmal“ setzt auf 1 Tag.
+ * Reine Logik für den Lerncoach: offene Wissenslücken, Themen je Modul mit Fortschritt und
+ * Statistik, dazu die Bereiche der Web-App: Klausur-Bereitschaft, Fokus, freie Lernzeit,
+ * Heute üben, Lernblöcke/Lernplan, „Später“, Lernstand-Übernahme aus KI/Notizen und Lernbalken.
  * Gespeichert werden dieselben Felder wie in der Web-App: `nextReview`, `wdhIv`, `lernLog`, `nichtHeute`, `aufschub`, `zuletzt`.
  */
 object CoachLogic {
     val STAGES: List<Int> = listOf(3, 7, 21)
-    const val AGAIN_DAYS: Int = 1
     const val HISTORY_DAYS: Int = 14
     const val APPOINTMENT_MINUTES: Int = 45
     val LERNPLAN_LENGTHS: List<Int> = listOf(30, 45, 60, 90)
@@ -361,36 +323,9 @@ object CoachLogic {
         "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag",
     )
 
-    fun overview(data: UserData, todayIso: String): CoachOverview {
-        val cardBuckets = LinkedHashMap<String?, MutableList<CoachCardItem>>()
-        data.cards.forEach { card ->
-            if (!isDue(card.nextReview, todayIso)) return@forEach
-            val module = card.module?.trim()?.takeIf { it.isNotEmpty() }
-            val color = WeekLogic.parseColorArgb(card.color)
-                ?: if (module != null) WeekLogic.moduleColorArgb(module, data.modules) else WeekLogic.FALLBACK_COLOR
-            cardBuckets.getOrPut(module) { ArrayList() }.add(
-                CoachCardItem(
-                    id = card.id,
-                    title = card.title.trim(),
-                    note = card.note?.trim()?.takeIf { it.isNotEmpty() },
-                    colorArgb = color,
-                ),
-            )
-        }
-        val cardGroups = cardBuckets.map { (module, cards) ->
-            CoachCardGroup(
-                module = module,
-                colorArgb = if (module != null) WeekLogic.moduleColorArgb(module, data.modules) else WeekLogic.FALLBACK_COLOR,
-                cards = cards.sortedWith(
-                    compareBy<CoachCardItem> { it.title.lowercase(Locale.GERMANY) }.thenBy { it.id },
-                ),
-            )
-        }.sortedWith(
-            compareBy<CoachCardGroup> { it.module == null }
-                .thenBy { it.module?.lowercase(Locale.GERMANY) ?: "" },
-        )
-
-        val gapGroups = data.modules.entries
+    /** Offene Wissenslücken je Modul, sortiert nach Modulname. */
+    fun gapGroups(data: UserData): List<CoachGapGroup> =
+        data.modules.entries
             .sortedBy { it.key.lowercase(Locale.GERMANY) }
             .mapNotNull { (name, module) ->
                 val gaps = ModuleLogic.detail(name, module).gaps
@@ -425,77 +360,6 @@ object CoachLogic {
                     )
                 }
             }
-
-        return CoachOverview(cardGroups = cardGroups, gapGroups = gapGroups)
-    }
-
-    /** Fällig ohne Termin, bei ungültigem Termin oder wenn der Termin heute oder früher liegt. */
-    fun isDue(nextReview: String?, todayIso: String): Boolean {
-        val due = normalizeIsoDate(nextReview) ?: return true
-        val today = normalizeIsoDate(todayIso) ?: return true
-        return due <= today
-    }
-
-    fun nextIntervalDays(previousIntervalDays: Int?, result: CardReviewResult): Int = when (result) {
-        CardReviewResult.AGAIN -> AGAIN_DAYS
-        CardReviewResult.KNOWN -> when {
-            previousIntervalDays == null || previousIntervalDays < STAGES[0] -> STAGES[0]
-            previousIntervalDays < STAGES[1] -> STAGES[1]
-            else -> STAGES[2]
-        }
-    }
-
-    /**
-     * Setzt `nextReview` und `wdhIv` der Karte; alle übrigen Felder bleiben erhalten.
-     * Zusätzlich zählt jede bewertete Wiederholung als eine Einheit im `lernLog` des Kartenfachs
-     * (dasselbe Feld und dieselbe 60-Tage-Grenze wie in der Web-App). Ohne Fach bleibt sie ungezählt.
-     */
-    fun reviewCard(
-        data: UserData,
-        cardId: String,
-        result: CardReviewResult,
-        todayIso: String,
-        nowMillis: Long,
-    ): UserData {
-        val card = data.cards.firstOrNull { it.id == cardId } ?: return data
-        val interval = nextIntervalDays(card.wdhIv, result)
-        val today = normalizeIsoDate(todayIso) ?: return data
-        val nextReview = addDaysIso(today, interval) ?: return data
-        val updated = card.copy(nextReview = nextReview, wdhIv = interval)
-        val moduleName = card.module?.trim()?.takeIf { it.isNotEmpty() }
-        val modules = if (moduleName != null && data.modules.containsKey(moduleName)) {
-            data.modules.mapValues { (name, module) ->
-                if (name == moduleName) module.copy(lernLog = addLernUnits(module.lernLog, today, 1)) else module
-            }
-        } else {
-            data.modules
-        }
-        return data.copy(
-            cards = data.cards.map { if (it.id == cardId) updated else it },
-            modules = modules,
-            updatedAt = nowMillis,
-        )
-    }
-
-    /** Warteschlange fürs Üben: alle heute fälligen Karten in derselben Reihenfolge wie die Gruppen. */
-    fun practiceQueue(data: UserData, todayIso: String): List<CoachPracticeCard> =
-        overview(data, todayIso).cardGroups.flatMap { group ->
-            group.cards.mapNotNull { item -> practiceCard(data, item.id) }
-        }
-
-    /** Eine Karte für die Abfrage, unabhängig vom Termin (auch für „Nochmal“ in der Warteschlange). */
-    fun practiceCard(data: UserData, cardId: String): CoachPracticeCard? {
-        val card = data.cards.firstOrNull { it.id == cardId } ?: return null
-        val module = card.module?.trim()?.takeIf { it.isNotEmpty() }
-        return CoachPracticeCard(
-            id = card.id,
-            question = card.title.trim(),
-            answer = card.note?.trim()?.takeIf { it.isNotEmpty() },
-            url = card.url?.trim()?.takeIf { it.isNotEmpty() },
-            module = module,
-            colorArgb = if (module != null) WeekLogic.moduleColorArgb(module, data.modules) else WeekLogic.FALLBACK_COLOR,
-        )
-    }
 
     /** Themen aller nicht archivierten Module, die Themen haben, nach Modulname sortiert. */
     fun topicModules(data: UserData, todayIso: String): List<CoachTopicModule> =
@@ -1551,7 +1415,7 @@ object CoachLogic {
      * Statistik wie die Lernbalken der Web-App: Tagesziel aus `settings.coachGoal`, Verlauf der
      * letzten 14 Tage aus `lernLog` (gelernt), `wiederholt` der Notizen (aufgefrischt) und
      * abgehakten Notizen (Haken an `checkedAt` oder `date`). Dazu die Trefferquote aus `quote`
-     * der Themen und die heute fälligen Karten.
+     * der Themen.
      */
     fun stats(data: UserData, todayIso: String): CoachStats = statsFor(data, todayIso, null)
 
@@ -1616,13 +1480,6 @@ object CoachLogic {
                 }
             }
         }
-        val dueCards = if (only == null) {
-            overview(data, today).dueCardCount
-        } else {
-            data.cards.count { card ->
-                card.module?.trim() == only && isDue(card.nextReview, today)
-            }
-        }
         return CoachStats(
             goal = goal,
             todayTotal = history.lastOrNull()?.total ?: 0,
@@ -1630,7 +1487,6 @@ object CoachLogic {
             streak = streak,
             maxTotal = maxOf(goal, history.maxOfOrNull { it.total } ?: 0),
             history = history,
-            dueCards = dueCards,
             reviewUnits = history.sumOf { it.reviewed + it.learned },
             quoteRight = quoteRight,
             quoteTotal = quoteTotal,

@@ -402,6 +402,15 @@
 - [ ] Gerätetest: Reiter „Stundenplan“ per Tipp, Wischen und programmatischem Wechsel öffnen (Karten/Termine vollständig), Countdown im Dashboard ohne „+ Karte“ (alte und neue Reihenfolge), Tipp auf Termin mit/ohne Notiz, Notizfenster (Thema, Unklar-Punkte, Speichern/Ändern, neue Notiz, Verlauf, Löschen, Datum, Protokoll), Drei-Punkte-Knopf auf kleinen Blöcken (40 dp), „Verschieben“/„Kopieren“ aus dem Menü und weiter per Halten/Ziehen; UI wurde nicht visuell geprüft
 - [ ] Offen: Notiz-Entwurf neuer Notizen (`localStorage`-Draft im Web) wird nicht gespeichert; Erinnerungen haben kein Block-Menü; das Löschen einer Notiz im Fenster entfernt sie nach Rückfrage endgültig (die App hat keinen Papierkorb für Modulnotizen) statt des Web-Papierkorbs
 
+## Schritt 41 – Kartenabfrage im Lerncoach entfernt (erledigt)
+- [x] Kartenabfrage im Lerncoach entfernt: Abfrage-Ansicht („Karten abfragen“), „Antwort zeigen“/„Gewusst“/„Nochmal“-Knöpfe, Warteschlange mit Fortschritt, Fälligkeits-Berechnung (`CoachLogic.overview`-Kartenteil, `isDue`, `nextIntervalDays`, `reviewCard`, `practiceQueue`, `practiceCard`, `CardReviewResult`) und die zugehörigen Texte; Tab „Üben“ heißt jetzt „Coach“ und zeigt nur noch die Coach-Karte; offene Wissenslücken kommen aus `CoachLogic.gapGroups`, `CoachStats.dueCards` entfernt
+- [x] Suchtreffer „Karten“ öffnet wie im Web die eigene Karte (Bearbeiten-Fenster) statt in den Lerncoach
+- [x] Datenfelder (`cards`, `nextReview`, `wdhIv`, `wiederholt`) und Sync unverändert; geprüft: „Woche planen“, „Jetzt dran“, Fälligkeits-Hinweise (Notizen/Aufgaben) und Statistik rufen die Kartenabfrage nicht auf
+- [x] Unit-Tests der Kartenabfrage entfernt, Statistik-Test angepasst (`CoachLogicTest`); alle 365 Unit-Tests grün
+- [x] `versionCode` auf 40 erhöht (CI), Update-Repo und Release-Asset aktualisiert, Signaturprüfung grün (Signer-SHA-256 `10fd6133b103d0260658b9f407d809c7bdf6b0cae010b10971cdd3b5000f858f`)
+- [ ] Gerätetest: Lerncoach mit den Tabs „Coach“/„Themen“/„Statistik“ ohne Kartenabfrage öffnen, Coach-Karte, „Heute üben“, „Woche planen“, „Jetzt dran“, Offene Wissenslücken und Statistik prüfen, Suche nach Karten öffnet das Bearbeiten-Fenster, Web-Gegenprobe, dass `cards`/`nextReview`/`wdhIv` unverändert bleiben; UI wurde nicht visuell geprüft
+- [ ] Offen: Kartenverwaltung im Web unverändert (`cards`/`nextReview`/`wdhIv` bleiben im Sync); die APK hat keine eigene Kartenverwaltung
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), Konflikt-Auflösung in der Oberfläche
 - Navigation wie die Web-App: Kurzbefehle/Ziehen der Termine, echtes Ziehen der Rasterkarten per Geste (am Rand Breite, in der Mitte verschieben wie im Web) statt der Dialoge „Karte anpassen“/„Reihenfolge“, Web-Karten-id `todo` in gespeicherten Reihenfolgen (Android führt sie als `tasks`), Rückblick-Fenster

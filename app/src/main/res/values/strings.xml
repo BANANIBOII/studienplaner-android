@@ -121,30 +121,11 @@
 
     <string name="coach_title">Lerncoach</string>
     <string name="coach_open">Lerncoach öffnen</string>
-    <string name="coach_empty">Heute ist nichts zu wiederholen. Schau später wieder rein.</string>
-    <string name="coach_tab_practice">Üben</string>
+    <string name="coach_tab_coach">Coach</string>
     <string name="coach_tab_topics">Themen</string>
     <string name="coach_tab_stats">Statistik</string>
     <string name="coach_gaps_title">Offene Wissenslücken</string>
-    <string name="coach_no_subject">Ohne Fach</string>
     <string name="coach_untitled">Ohne Titel</string>
-    <string name="coach_known">Gewusst</string>
-    <string name="coach_again">Nochmal</string>
-    <string name="coach_question_label">Frage</string>
-    <string name="coach_answer_label">Antwort</string>
-    <string name="coach_show_answer">Antwort zeigen</string>
-    <string name="coach_no_answer">Keine Antwort hinterlegt.</string>
-    <string name="coach_queue_title">Warteschlange</string>
-    <string name="coach_queue_remaining">Noch %1$d in der Warteschlange</string>
-    <string name="coach_queue_done">%1$d von %2$d erledigt</string>
-    <string name="coach_requeued">Kommt am Ende der Warteschlange noch einmal.</string>
-    <string name="coach_practice_done_title">Fertig für heute</string>
-    <plurals name="coach_practice_done_text">
-        <item quantity="one">Du hast %1$d Karte wiederholt. Die nächsten Termine sind geplant.</item>
-        <item quantity="other">Du hast %1$d Karten wiederholt. Die nächsten Termine sind geplant.</item>
-    </plurals>
-    <string name="coach_card_missing">Diese Karte gibt es nicht mehr.</string>
-    <string name="coach_next">Weiter</string>
     <string name="coach_topics_empty">Noch keine Themen in den Modulen. Lege Themen in einem Modul an, dann erscheinen sie hier.</string>
     <string name="coach_topics_progress">%1$d von %2$d Themen fertig</string>
     <string name="coach_topics_confidence">%1$d sicher · %2$d wackelig · %3$d zum Üben</string>
@@ -262,7 +243,6 @@
         <item quantity="other">Klausur in %1$d Tagen</item>
     </plurals>
     <string name="coach_submodule_meta">· %1$s · %2$d Einträge</string>
-    <string name="coach_cards_title">Karten abfragen</string>
     <string name="coach_lernplan_title">Lernplan anlegen</string>
     <string name="coach_lernplan_no_exam">kein Klausurtermin eingetragen</string>
     <string name="coach_lernplan_explain">Jedes Thema wird ein Lernblock im Kalender.</string>

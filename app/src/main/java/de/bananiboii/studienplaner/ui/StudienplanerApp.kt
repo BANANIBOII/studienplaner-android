@@ -1114,7 +1114,6 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     calendarTargetIso = calendarTargetIso,
                                     calendarTargetEvent = calendarTargetEvent,
                                     onCalendarTargetConsumed = { calendarTargetIso = null },
-                                    onReviewCard = appViewModel::reviewCard,
                                     onSetTopicConfidence = appViewModel::setTopicConfidence,
                                     onSnoozeTopic = appViewModel::snoozeTopic,
                                     onSnoozeLernblock = appViewModel::snoozeLernblock,
@@ -1310,9 +1309,10 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                             editingEventId = eventId
                             eventEditorOpen = true
                         },
-                        onOpenCards = {
+                        onOpenCard = { cardId ->
                             searchOpen = false
-                            selectTab(AppTab.LERNCOACH)
+                            editingCardId = cardId
+                            cardEditorOpen = true
                         },
                         onOpenSettings = {
                             searchOpen = false
@@ -1672,7 +1672,6 @@ private fun DataContent(
     onPreviousMensaWeek: () -> Unit,
     onNextMensaWeek: () -> Unit,
     onRetryMensa: () -> Unit,
-    onReviewCard: (String, Boolean) -> Unit,
     onSetTopicConfidence: (String, String, CoachConfidence) -> Unit,
     onSnoozeTopic: (String, String) -> Unit,
     onSnoozeLernblock: (String) -> Unit,
@@ -1915,7 +1914,6 @@ private fun DataContent(
                             isRefreshing = data.isLoading,
                             staleMessage = staleMessage,
                             onRefresh = onRetry,
-                            onReviewCard = onReviewCard,
                             onOpenModules = onOpenModules,
                             actions = coachActions,
                             activeTapCount = activeTapCount,

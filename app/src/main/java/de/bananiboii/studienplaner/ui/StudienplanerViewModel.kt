@@ -78,7 +78,6 @@ import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.chat.AiChatError
 import de.bananiboii.studienplaner.ui.chat.AiChatUiState
 import de.bananiboii.studienplaner.ui.chat.KiProposalLogic
-import de.bananiboii.studienplaner.ui.coach.CardReviewResult
 import de.bananiboii.studienplaner.ui.coach.CoachConfidence
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
 import de.bananiboii.studienplaner.ui.coach.CoachLogic
@@ -508,19 +507,6 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     /** Speichert das Notenziel wie die Web-App in `settings.gradeGoal` (Schnitt, ECTS, Szenario-Note). */
     fun setGradeGoal(avg: Double, ects: Int, scenario: Double) {
         applyLocalEdit { doc, now -> UserDataEdits.updateGradeGoal(doc, avg, ects, scenario, now) }
-    }
-
-    /** „Gewusst“/„Nochmal“ für eine Karte; plant den nächsten Termin wie in der Web-App. */
-    fun reviewCard(cardId: String, known: Boolean) {
-        applyLocalEdit { doc, now ->
-            CoachLogic.reviewCard(
-                data = doc,
-                cardId = cardId,
-                result = if (known) CardReviewResult.KNOWN else CardReviewResult.AGAIN,
-                todayIso = EventEditLogic.todayIso(now),
-                nowMillis = now,
-            )
-        }
     }
 
     /** „Sicher“/„Wackelig“/„Üben“ an einem Thema wie `setzeGelernt` der Web-App. */

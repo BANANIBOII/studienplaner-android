@@ -249,9 +249,9 @@ fun CoachCard(
     val blocks = remember(data, todayIso, only) { CoachLogic.todayBlocks(data, todayIso, only) }
     val groups = remember(data, todayIso, only) { CoachLogic.practiceGroups(data, todayIso, only) }
     val question = remember(data, todayIso, only) { CoachLogic.todayQuestion(data, todayIso, only) }
-    val overview = remember(data, todayIso) { CoachLogic.overview(data, todayIso) }
-    val unclearGaps = remember(overview, only) {
-        overview.gapGroups.filter { only == null || it.module == only }.flatMap { it.gaps }
+    val gapGroups = remember(data) { CoachLogic.gapGroups(data) }
+    val unclearGaps = remember(gapGroups, only) {
+        gapGroups.filter { only == null || it.module == only }.flatMap { it.gaps }
     }
     val detailKey = "coach-detail-${only ?: "all"}"
     var detailsOpen by rememberSaveable(detailKey) { mutableStateOf(false) }

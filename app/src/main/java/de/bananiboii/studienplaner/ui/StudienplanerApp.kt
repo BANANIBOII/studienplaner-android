@@ -1043,6 +1043,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         editingEventId = null
                                     },
                                     onDropEvent = appViewModel::dropEvent,
+                                    onDropTodoOnDate = appViewModel::dropTodoOnDate,
                                     onSaveTodo = { todo ->
                                         appViewModel.saveTodo(todo)
                                         todoEditorOpen = false
@@ -1056,6 +1057,10 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onPlanSubtitle = { planSubtitle = it },
                                     onCalendarSubtitle = { calendarSubtitle = it },
                                     onToggleCalendarFold = appViewModel::toggleCalendarFold,
+                                    onSetCalendarStyle = appViewModel::setCalendarStyle,
+                                    onSetCalendarWidth = appViewModel::setCalendarWidth,
+                                    onSetCalendarHeight = appViewModel::setCalendarHeight,
+                                    onResetCalendarSettings = appViewModel::resetCalendarSettings,
                                     chatOpen = chatOpen,
                                     onOpenChat = {
                                         chatOpen = true
@@ -1609,11 +1614,16 @@ private fun DataContent(
     onDeleteEvent: (String) -> Unit,
     onApplyCancelRange: (String, CancelRangeEdit) -> Unit,
     onDropEvent: (String, String, Int, DropMode) -> Unit,
+    onDropTodoOnDate: (String, String) -> Unit,
     onSaveTodo: (Todo) -> Unit,
     onDeleteTodo: (String) -> Unit,
     onPlanSubtitle: (String) -> Unit,
     onCalendarSubtitle: (String) -> Unit,
     onToggleCalendarFold: () -> Unit,
+    onSetCalendarStyle: (String) -> Unit,
+    onSetCalendarWidth: (Int) -> Unit,
+    onSetCalendarHeight: (Int) -> Unit,
+    onResetCalendarSettings: () -> Unit,
     chatOpen: Boolean,
     onOpenChat: () -> Unit,
     onCloseChat: () -> Unit,
@@ -1802,7 +1812,13 @@ private fun DataContent(
                         onRefresh = onRetry,
                         onOpenEvent = onOpenEvent,
                         onOpenTodo = onOpenTodo,
+                        onToggleTodo = onToggleTodo,
                         onToggleFold = onToggleCalendarFold,
+                        onDropTodoOnDate = onDropTodoOnDate,
+                        onSetCalendarStyle = onSetCalendarStyle,
+                        onSetCalendarWidth = onSetCalendarWidth,
+                        onSetCalendarHeight = onSetCalendarHeight,
+                        onResetCalendarSettings = onResetCalendarSettings,
                         onMonthLabelChange = onCalendarSubtitle,
                         activeTapCount = activeTapCount,
                         openDateIso = calendarTargetIso,

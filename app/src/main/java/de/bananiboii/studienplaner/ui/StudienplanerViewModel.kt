@@ -379,6 +379,11 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, now -> UserDataEdits.upsertTodo(doc, todo, now) }
     }
 
+    /** Verschiebt ein To-Do per Ziehen auf einen Kalendertag wie im Web (nur `date`, sonst unverändert). */
+    fun dropTodoOnDate(todoId: String, dateIso: String) {
+        applyLocalEdit { doc, now -> UserDataEdits.applyTodoDateDrop(doc, todoId, dateIso, now) }
+    }
+
     /** Verschiebt einen Termin in den Papierkorb; sofort lokal, dann Upload mit Merge und `updated_at`. */
     fun deleteEvent(eventId: String) {
         applyLocalEdit { doc, now -> UserDataEdits.deleteEvent(doc, eventId, now) }
@@ -1102,6 +1107,26 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, _ ->
             CalendarSettings.withFold(doc, !CalendarSettings.readFold(doc))
         }
+    }
+
+    /** Kalender-Stil wie `calstyle` der Web-App (`geraetStand.cal.style`: `pill`, `bar`, `ring`). */
+    fun setCalendarStyle(style: String) {
+        applyLocalEdit { doc, _ -> CalendarSettings.withStyle(doc, style) }
+    }
+
+    /** Breite des Kalenders wie der Regler der Web-App (`geraetStand.cal.w`, 60–120 %). */
+    fun setCalendarWidth(width: Int) {
+        applyLocalEdit { doc, _ -> CalendarSettings.withWidth(doc, width) }
+    }
+
+    /** Höhe der Tage wie der Regler der Web-App (`geraetStand.cal.h`, 60–200 %). */
+    fun setCalendarHeight(height: Int) {
+        applyLocalEdit { doc, _ -> CalendarSettings.withHeight(doc, height) }
+    }
+
+    /** „Standard“ der Kalender-Darstellung wie `calreset` der Web-App. */
+    fun resetCalendarSettings() {
+        applyLocalEdit { doc, _ -> CalendarSettings.reset(doc) }
     }
 
     /** „Leiste wechseln“ wie `toggleNavSide` der Web-App: untere Leiste oder linke Seitenleiste. */

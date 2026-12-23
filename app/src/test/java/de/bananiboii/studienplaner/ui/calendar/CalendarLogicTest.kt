@@ -100,11 +100,13 @@ class CalendarLogicTest {
             ),
         )
 
+        // Mehrtägige To-Dos stehen wie `todosOn` im Web an jedem Tag ihres Zeitraums (t3 ab 22.).
         val day22 = CalendarLogic.entriesForDay(data, "2026-12-22")
-        assertEquals(listOf("e1", "e2", "t1", "t2"), day22.map { it.id })
+        assertEquals(listOf("e1", "t3", "e2", "t1", "t2"), day22.map { it.id })
         assertEquals(
             listOf(
                 CalendarEntryKind.EVENT,
+                CalendarEntryKind.KLAUSUR,
                 CalendarEntryKind.EVENT,
                 CalendarEntryKind.ABGABE,
                 CalendarEntryKind.TODO,
@@ -112,23 +114,28 @@ class CalendarLogicTest {
             day22.map { it.kind },
         )
         assertEquals("08:00–09:30", day22[0].timeLabel)
-        assertEquals("10:00–11:00", day22[1].timeLabel)
-        assertEquals("23:59", day22[2].timeLabel)
+        assertEquals("08:00", day22[1].timeLabel)
+        assertEquals("10:00–11:00", day22[2].timeLabel)
+        assertEquals("23:59", day22[3].timeLabel)
         assertEquals("A1", day22[0].subtitle)
         assertNull(day22[1].subtitle)
-        assertEquals("Mathe", day22[2].subtitle)
-        assertNull(day22[3].timeLabel)
-        assertEquals("Blatt", day22[3].title)
+        assertNull(day22[2].subtitle)
+        assertEquals("Mathe", day22[3].subtitle)
+        assertNull(day22[4].timeLabel)
+        assertEquals("Blatt", day22[4].title)
 
         val day23 = CalendarLogic.entriesForDay(data, "2026-12-23")
         assertEquals(listOf("t3"), day23.map { it.id })
         assertEquals(CalendarEntryKind.KLAUSUR, day23.single().kind)
         assertEquals("08:00", day23.single().timeLabel)
-        assertTrue(CalendarLogic.entriesForDay(data, "2026-12-20").isEmpty())
+        assertEquals(listOf("t1"), CalendarLogic.entriesForDay(data, "2026-12-20").map { it.id })
+        assertEquals(listOf("t1"), CalendarLogic.entriesForDay(data, "2026-12-21").map { it.id })
         assertTrue(CalendarLogic.entriesForDay(data, "kein Datum").isEmpty())
 
         val byDate = CalendarLogic.entriesByDate(data)
-        assertFalse(byDate.containsKey("2026-12-20"))
+        assertTrue(byDate.containsKey("2026-12-20"))
+        assertTrue(byDate.containsKey("2026-12-21"))
+        assertEquals(5, byDate["2026-12-22"]?.size)
         assertEquals(1, byDate["2026-12-23"]?.size)
     }
 
@@ -317,5 +324,216 @@ class CalendarLogicTest {
     fun dayLabelFormatsGermanWeekdayAndDate() {
         assertEquals("Dienstag, 22. Dezember 2026", CalendarLogic.dayLabel("2026-12-22"))
         assertEquals("kein Datum", CalendarLogic.dayLabel("kein Datum"))
+    }
+
+    @Test
+    fun monthCellMarksFollowWebRulesForSpansDoneAndColors() {
+        val today = millis(2026, 12, 22)
+        val data = UserData(
+            modules = mapOf("Mathe" to Module(color = "#a78bfa")),
+            events = listOf(Event(id = "e1", name = "Mathe", date = "2026-12-22", start = 480, end = 570, room = "A1")),
+            todos = listOf(
+                Todo(id = "t1", title = "Klausur", type = "klausur", date = "2026-12-22"),
+                Todo(id = "t2", title = "Fertig", type = "todo", date = "2026-12-22", done = true),
+                Todo(id = "t3", title = "Projekt", type = "abgabe", date = "2026-12-20", endDate = "2026-12-22"),
+                Todo(id = "t4", title = "Lang", type = "todo", date = "2026-12-22", endDate = "2026-12-23"),
+            ),
+            settings = Settings(
+                plan = PlanColors(todo = "#112233", abgabe = "#445566", klausur = "#778899", done = "#abcdef"),
+            ),
+        )
+        val month = CalendarLogic.monthForOffset(today, 0, data, utc)
+        val day22 = month.days.first { it.iso == "2026-12-22" }
+
+        // `todosOn` + done zuletzt, Farben wie `calColor` (erledigt → done).
+        assertEquals(listOf("t1", "t3", "t4", "t2"), day22.todoMarks.map { it.id })
+        val klausur = day22.todoMarks[0]
+        assertEquals(CalendarEntryKind.KLAUSUR, klausur.kind)
+        assertEquals(0xFF778899L, klausur.colorArgb)
+        assertFalse(klausur.done)
+        assertFalse(klausur.hasSpan)
+        assertTrue(klausur.showInBar)
+
+        val submission = day22.todoMarks[1]
+        assertEquals(0xFF445566L, submission.colorArgb)
+        assertTrue(submission.hasSpan)
+        assertTrue(submission.isContinuation)
+        assertTrue(submission.showInBar)
+
+        val spanTodo = day22.todoMarks[2]
+        assertEquals(0xFF112233L, spanTodo.colorArgb)
+        assertTrue(spanTodo.hasSpan)
+        assertFalse(spanTodo.isContinuation)
+        assertFalse(spanTodo.showInBar)
+
+        val done = day22.todoMarks[3]
+        assertTrue(done.done)
+        assertEquals(0xFFABCDEFL, done.colorArgb)
+
+        // Höchste offene Art (Klausur > Abgabe > To-Do) und Zeitraum-Regel für Rahmen/Ring.
+        assertEquals(0xFF778899L, day22.topOpenColorArgb)
+        assertTrue(day22.hasSpan)
+        assertEquals(5, day22.entryCount)
+
+        val day20 = month.days.first { it.iso == "2026-12-20" }
+        assertEquals(listOf("t3"), day20.todoMarks.map { it.id })
+        assertFalse(day20.todoMarks.single().isContinuation)
+        assertFalse(day20.todoMarks.single().showInBar)
+        assertEquals(0xFF445566L, day20.topOpenColorArgb)
+        assertTrue(day20.hasSpan)
+
+        val day23 = month.days.first { it.iso == "2026-12-23" }
+        assertEquals(listOf("t4"), day23.todoMarks.map { it.id })
+        assertTrue(day23.todoMarks.single().isContinuation)
+        assertTrue(day23.todoMarks.single().showInBar)
+        assertEquals(0xFF112233L, day23.topOpenColorArgb)
+
+        val day25 = month.days.first { it.iso == "2026-12-25" }
+        assertNull(day25.topOpenColorArgb)
+        assertFalse(day25.hasSpan)
+        assertTrue(day25.todoMarks.isEmpty())
+
+        assertEquals(listOf("t1", "t3", "t4", "t2"), CalendarLogic.todosOn(data, "2026-12-22").map { it.id })
+        assertEquals(listOf("t3"), CalendarLogic.todosOn(data, "2026-12-21").map { it.id })
+        assertTrue(CalendarLogic.todosOn(data, "kein Datum").isEmpty())
+    }
+
+    @Test
+    fun searchFiltersAndSortsTodosAndEventsLikeWeb() {
+        val data = UserData(
+            modules = linkedMapOf(
+                "Mathe" to Module(color = "#a78bfa"),
+                "Physik" to Module(color = "#60a5fa"),
+            ),
+            todos = listOf(
+                Todo(id = "t1", title = "Blatt 1", type = "todo", module = "Mathe", date = "2026-12-22", time = "23:59", priority = "niedrig"),
+                Todo(id = "t2", title = "Blatt 2", type = "todo", module = "Mathe", date = "2026-12-22", priority = "hoch"),
+                Todo(id = "t3", title = "Projekt", type = "abgabe", module = "Physik", date = "2026-12-24"),
+                Todo(id = "t4", title = "Klausur Mathe", type = "klausur", module = "Mathe", date = "2026-12-23", done = true),
+                Todo(id = "t5", title = "Ohne Datum", type = "todo", module = "Mathe"),
+            ),
+            events = listOf(
+                Event(id = "e1", name = "Mathe", date = "2026-12-22", start = 600, end = 690, room = "A1"),
+                Event(id = "e2", name = "Physik", date = "2026-12-22", start = 480, end = 570, room = "B2"),
+                Event(id = "e3", name = "Mathe", date = "2026-12-23", start = 480, end = 570),
+                Event(id = "e4", name = "Fremd", date = "2026-12-22", start = 480, end = 570),
+            ),
+        )
+
+        // Suche in Titel + CAT_LABEL (deutsch, ohne Groß/klein); Abgabe trifft auch "Projekt".
+        val byLabel = CalendarLogic.search(data, "ABGABE", "", "", "", "")
+        assertEquals(listOf("t3"), byLabel.todoHits.map { it.id })
+        assertTrue(byLabel.eventHits.isEmpty())
+        assertEquals(1, byLabel.total)
+
+        // Raum-Suche nur bei Terminen (Name + Raum); Modul wird bei Aufgaben nicht durchsucht.
+        val byRoom = CalendarLogic.search(data, "a1", "", "", "", "")
+        assertTrue(byRoom.todoHits.isEmpty())
+        assertEquals(listOf("e1"), byRoom.eventHits.map { it.id })
+        assertEquals("Vorlesung · 22.12.2026 · 10:00 · A1", byRoom.eventHits.single().subtitle)
+        assertEquals(0xFFA78BFAL, byRoom.eventHits.single().colorArgb)
+        assertEquals("Mathe", byRoom.eventHits.single().title)
+        assertEquals("2026-12-22", byRoom.eventHits.single().dateIso)
+
+        val byMathe = CalendarLogic.search(data, "mathe", "", "", "", "")
+        assertEquals(listOf("t4"), byMathe.todoHits.map { it.id })
+        assertEquals(listOf("e1", "e3"), byMathe.eventHits.map { it.id })
+
+        // Art-Filter: Aufgaben nur To-Dos, Vorlesungen nur Termine.
+        val onlyTodos = CalendarLogic.search(data, "", "", "", "todo", "")
+        assertEquals(listOf("t2", "t1", "t5"), onlyTodos.todoHits.map { it.id })
+        assertTrue(onlyTodos.eventHits.isEmpty())
+        assertEquals("To-Do · 22.12.2026 · 23:59", onlyTodos.todoHits[1].subtitle)
+        assertEquals("To-Do · ohne Datum", onlyTodos.todoHits[2].subtitle)
+
+        val onlyLectures = CalendarLogic.search(data, "", "", "", "vorlesung", "")
+        assertTrue(onlyLectures.todoHits.isEmpty())
+        assertEquals(listOf("e2", "e4", "e1", "e3"), onlyLectures.eventHits.map { it.id })
+        assertEquals("Vorlesung · 22.12.2026 · 08:00 · B2", onlyLectures.eventHits[0].subtitle)
+        assertEquals("Vorlesung · 22.12.2026 · 08:00", onlyLectures.eventHits[1].subtitle)
+        assertEquals(0xFF64748BL, onlyLectures.eventHits[1].colorArgb)
+
+        // Modul-Filter: Aufgaben über module, Termine über name.
+        val mathe = CalendarLogic.search(data, "", "", "", "", "Mathe")
+        assertEquals(listOf("t2", "t1", "t4", "t5"), mathe.todoHits.map { it.id })
+        assertEquals(listOf("e1", "e3"), mathe.eventHits.map { it.id })
+        // Trefferfarbe bei Aufgaben ist catColor(type), auch bei erledigten.
+        assertEquals(0xFFF43F5EL, mathe.todoHits[2].colorArgb)
+        assertEquals("Klausur · 23.12.2026", mathe.todoHits[2].subtitle)
+
+        val submission = CalendarLogic.search(data, "", "", "", "abgabe", "Physik")
+        assertEquals(listOf("t3"), submission.todoHits.map { it.id })
+        assertTrue(submission.eventHits.isEmpty())
+
+        // Datumsbereich gilt für `date` (nicht `endDate`) und schließt Aufgaben ohne Datum aus.
+        val day22 = CalendarLogic.search(data, "", "2026-12-22", "2026-12-22", "", "")
+        assertEquals(listOf("t2", "t1"), day22.todoHits.map { it.id })
+        assertEquals(listOf("e2", "e4", "e1"), day22.eventHits.map { it.id })
+    }
+
+    @Test
+    fun overviewItemsFilterByCategoryShowDoneSortAndCheckRules() {
+        val data = UserData(
+            modules = mapOf(
+                "Mathe" to Module(color = "#a78bfa"),
+                "OhneFarbe" to Module(),
+            ),
+            todos = listOf(
+                Todo(id = "t1", title = "Offen", type = "todo", module = "Mathe", date = "2026-12-24"),
+                Todo(id = "t2", title = "Fertig", type = "abgabe", module = "OhneFarbe", date = "2026-12-22", done = true),
+                Todo(id = "t3", title = "Klausur heute", type = "klausur", date = "2026-12-22"),
+                Todo(id = "t4", title = "Klausur morgen", type = "klausur", date = "2026-12-23"),
+                Todo(id = "t5", title = "Ohne Datum", type = "todo", priority = "niedrig"),
+            ),
+            settings = Settings(
+                plan = PlanColors(todo = "#112233", abgabe = "#445566", klausur = "#778899", done = "#abcdef"),
+            ),
+        )
+
+        val open = CalendarLogic.overviewItems(data, "alle", showDone = false, todayIso = "2026-12-22")
+        assertEquals(listOf("t3", "t4", "t1", "t5"), open.map { it.todo.id })
+        val todayExam = open[0]
+        assertEquals("Klausur", todayExam.typeLabel)
+        assertEquals("mittel", todayExam.priorityLabel)
+        assertEquals(0xFF778899L, todayExam.colorArgb)
+        assertTrue(todayExam.canCheck)
+        assertNull(todayExam.moduleColorArgb)
+        val tomorrowExam = open[1]
+        assertFalse(tomorrowExam.canCheck)
+        val openTodo = open[2]
+        assertEquals("To-Do", openTodo.typeLabel)
+        assertEquals(0xFF112233L, openTodo.colorArgb)
+        assertEquals(0xFFA78BFAL, openTodo.moduleColorArgb)
+        assertTrue(openTodo.canCheck)
+        assertEquals("niedrig", open[3].priorityLabel)
+
+        val withDone = CalendarLogic.overviewItems(data, "alle", showDone = true, todayIso = "2026-12-22")
+        assertEquals(listOf("t2", "t3", "t4", "t1", "t5"), withDone.map { it.todo.id })
+        val doneAbgabe = withDone[0]
+        assertTrue(doneAbgabe.todo.done)
+        assertEquals("Abgabe", doneAbgabe.typeLabel)
+        // `todoRow` nutzt catColor(t.type), nicht die done-Farbe.
+        assertEquals(0xFF445566L, doneAbgabe.colorArgb)
+        assertEquals(0xFF64748BL, doneAbgabe.moduleColorArgb)
+        assertTrue(doneAbgabe.canCheck)
+
+        val exams = CalendarLogic.overviewItems(data, "klausur", showDone = false, todayIso = "2026-12-22")
+        assertEquals(listOf("t3", "t4"), exams.map { it.todo.id })
+        val todos = CalendarLogic.overviewItems(data, "todo", showDone = false, todayIso = "2026-12-22")
+        assertEquals(listOf("t1", "t5"), todos.map { it.todo.id })
+        val abgaben = CalendarLogic.overviewItems(data, "abgabe", showDone = false, todayIso = "2026-12-22")
+        assertTrue(abgaben.isEmpty())
+        assertEquals(4, CalendarLogic.openTodoCount(data))
+    }
+
+    @Test
+    fun moduleNamesSortGermanAndDotDateFormatsLikeWeb() {
+        assertEquals(
+            listOf("Chemie", "Mathe", "Physik"),
+            CalendarLogic.sortedModuleNames(listOf("Physik", "Mathe", "Chemie")),
+        )
+        assertEquals("22.12.2026", CalendarLogic.formatDotDate("2026-12-22"))
+        assertEquals("01.01.2027", CalendarLogic.formatDotDate("2027-01-01"))
+        assertEquals("kein Datum", CalendarLogic.formatDotDate("kein Datum"))
     }
 }

@@ -357,6 +357,46 @@ class UserDataEditsTest {
     }
 
     @Test
+    fun applyTodoDateDropChangesOnlyDateLikeWeb() {
+        val now = utcMillis(2026, 12, 28, 10, 0)
+        val original = todo("t1", done = true).copy(
+            doneAt = "2026-12-22T09:00:00.000Z",
+            extras = JsonObject(mapOf("extraTodo" to JsonPrimitive("bleibt"))),
+        )
+        val other = todo("t2")
+        val data = UserData(todos = listOf(original, other), updatedAt = 100L)
+
+        val dropped = UserDataEdits.applyTodoDateDrop(data, "t1", "2026-12-28", now)
+
+        assertEquals(now, dropped.updatedAt)
+        assertEquals(listOf("t1", "t2"), dropped.todos.map { it.id })
+        val changed = dropped.todos[0]
+        // Nur `date` ändert sich; `endDate`, `time`, Rest und das ISO-Format bleiben unverändert.
+        assertEquals(original.copy(date = "2026-12-28"), changed)
+        assertEquals("2026-12-28", changed.date)
+        assertEquals("2026-12-23", changed.endDate)
+        assertEquals("23:59", changed.time)
+        assertEquals("hoch", changed.priority)
+        assertEquals("Mathe", changed.module)
+        assertEquals(60, changed.duration)
+        assertTrue(changed.done)
+        assertEquals("2026-12-22T09:00:00.000Z", changed.doneAt)
+        assertEquals(listOf("s1"), changed.subs?.map { it.id })
+        assertEquals("bleibt", (changed.extras["extraTodo"] as JsonPrimitive).content)
+        assertEquals(other, dropped.todos[1])
+        val json = UserDataJson.todoToJson(changed)
+        assertEquals("2026-12-28", (json["date"] as JsonPrimitive).content)
+        assertEquals("2026-12-23", (json["endDate"] as JsonPrimitive).content)
+
+        // Gleiches Ziel oder unbekannte id: keine Änderung, dasselbe Dokument.
+        assertSame(data, UserDataEdits.applyTodoDateDrop(data, "t1", "2026-12-22", now + 1))
+        assertSame(data, UserDataEdits.applyTodoDateDrop(data, "fehlt", "2026-12-28", now + 2))
+        val cleared = UserDataEdits.applyTodoDateDrop(data, "t1", "", now + 3)
+        assertEquals("", cleared.todos[0].date)
+        assertEquals(original.endDate, cleared.todos[0].endDate)
+    }
+
+    @Test
     fun deleteEventMovesToTrashAndRestoreBringsItBack() {
         val now = utcMillis(2026, 12, 22, 13, 0)
         val event = Event(

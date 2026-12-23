@@ -21,7 +21,7 @@ enum class AppIcon {
     TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS,
     CALENDAR, COACH, CHAT, MENSA, EDIT, DELETE,
     DASHBOARD, STUNDENPLAN, SPARK, GEAR, SWAP, LOGOUT, LAYOUT,
-    SEARCH, UNDO, REDO,
+    SEARCH, MORE, UNDO, REDO,
 }
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
@@ -220,6 +220,12 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
         AppIcon.SEARCH -> {
             drawCircle(color = tint, radius = 6.5f * u, center = p(11f, 11f), style = stroke)
             drawLine(tint, p(16f, 16f), p(20.5f, 20.5f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.MORE -> {
+            drawCircle(color = tint, radius = 1.6f * u, center = p(5f, 12f))
+            drawCircle(color = tint, radius = 1.6f * u, center = p(12f, 12f))
+            drawCircle(color = tint, radius = 1.6f * u, center = p(19f, 12f))
         }
 
         AppIcon.UNDO -> {

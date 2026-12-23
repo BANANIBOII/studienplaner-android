@@ -127,6 +127,28 @@ object UserDataEdits {
     }
 
     /**
+     * Verschiebt ein To-Do per Ziehen auf einen Kalendertag wie `endDrag` der Web-App
+     * (`t.date = d.target`). Geändert wird nur `date` im unveränderten ISO-Format der
+     * Kalenderzelle; `endDate`, `time` und alle übrigen Felder bleiben erhalten. Ohne Änderung
+     * oder bei unbekannter `id` bleibt das Dokument unverändert.
+     */
+    fun applyTodoDateDrop(
+        data: UserData,
+        todoId: String,
+        dateIso: String,
+        nowMillis: Long,
+    ): UserData {
+        val todo = data.todos.firstOrNull { it.id == todoId } ?: return data
+        val target = dateIso.trim()
+        if ((todo.date ?: "") == target) return data
+        val updated = todo.copy(date = target)
+        return data.copy(
+            todos = data.todos.map { if (it.id == todoId) updated else it },
+            updatedAt = nowMillis,
+        )
+    }
+
+    /**
      * Ändert die Web-kompatiblen Benachrichtigungs-Einstellungen in `settings.notify`
      * (globale Vorwarnzeit, Modul-Erinnerungen, Fristen am Morgen). Andere Einstellungen und
      * unbekannte Felder in `settings.notify` bleiben erhalten.

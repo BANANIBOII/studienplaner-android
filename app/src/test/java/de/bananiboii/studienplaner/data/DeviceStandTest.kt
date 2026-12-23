@@ -316,4 +316,60 @@ class DeviceStandTest {
         assertEquals(100, (freshCal["h"] as JsonPrimitive).intOrNull)
         assertTrue(CalendarSettings.readFold(fresh))
     }
+
+    @Test
+    fun calendarStyleWidthHeightReadWriteAndResetLikeWeb() {
+        val defaults = CalendarSettings.read(UserData())
+        assertEquals("bar", defaults.style)
+        assertEquals(100, defaults.width)
+        assertEquals(100, defaults.height)
+        assertFalse(defaults.fold)
+
+        val doc = UserData(
+            extras = buildJsonObject {
+                putJsonObject("geraetStand") {
+                    put("zoomY", 1.3)
+                    putJsonObject("cal") {
+                        put("style", "pill")
+                        put("w", 115)
+                        put("h", 140)
+                        put("fold", true)
+                        put("extra", "bleibt")
+                    }
+                }
+            },
+        )
+        val prefs = CalendarSettings.read(doc)
+        assertEquals("pill", prefs.style)
+        assertEquals(115, prefs.width)
+        assertEquals(140, prefs.height)
+        assertTrue(prefs.fold)
+
+        val styled = CalendarSettings.withStyle(doc, "ring")
+        assertEquals("ring", CalendarSettings.read(styled).style)
+        assertEquals(115, CalendarSettings.read(styled).width)
+        assertEquals(140, CalendarSettings.read(styled).height)
+        assertTrue(CalendarSettings.read(styled).fold)
+        assertEquals("bleibt", (DeviceStand.stand(styled)["cal"] as JsonObject)["extra"].toString().trim('"'))
+        assertEquals(1.3f, DeviceStand.zoomY(styled) ?: 0f, 0.0001f)
+
+        // Reglergrenzen wie im Web: Breite 60–120, Höhe 60–200.
+        val resized = CalendarSettings.withHeight(
+            CalendarSettings.withWidth(styled, 150),
+            40,
+        )
+        assertEquals("ring", CalendarSettings.read(resized).style)
+        assertEquals(120, CalendarSettings.read(resized).width)
+        assertEquals(60, CalendarSettings.read(resized).height)
+        assertTrue(CalendarSettings.read(resized).fold)
+        assertEquals("bleibt", (DeviceStand.stand(resized)["cal"] as JsonObject)["extra"].toString().trim('"'))
+
+        val reset = CalendarSettings.reset(resized)
+        val afterReset = CalendarSettings.read(reset)
+        assertEquals("bar", afterReset.style)
+        assertEquals(100, afterReset.width)
+        assertEquals(100, afterReset.height)
+        assertFalse(afterReset.fold)
+        assertEquals("bleibt", (DeviceStand.stand(reset)["cal"] as JsonObject)["extra"].toString().trim('"'))
+    }
 }

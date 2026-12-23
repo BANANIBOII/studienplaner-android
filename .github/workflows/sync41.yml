@@ -1,0 +1,27 @@
+name: Sync Schritt 41
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Patch laden und anwenden
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://tmpfiles.org/dl/1798019825.415d7af81dc6486b/wbAT47uMxrzz/step41.diff" -o /tmp/step41.diff
+          echo "c9afa8a8f6e302afe55f7bf026fc2d52cba1c14af2498d1a382f46ec60c45ca4  /tmp/step41.diff" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/step41.diff
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "[skip ci] Schritt 41: Kartenabfrage im Lerncoach entfernt"
+          git push origin HEAD:main

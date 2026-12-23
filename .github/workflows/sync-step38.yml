@@ -11,12 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Overlay anwenden
         run: |
           set -euo pipefail
-          cat .sync/partw-* | tr -d '\r\n' | base64 -d | gunzip > /tmp/overlay.patch
+          curl -fsSL --retry 5 --retry-delay 3 -o /tmp/overlay.patch.xz "https://tmpfiles.org/dl/1797985482.e6bca8d200f8387c/wUAA4aUVin05/overlay-step38.patch.xz"
+          echo "622a57f44e8bc7372c11de51cf22dcb3aaf7d9d3918155f478c9622775f360d3  /tmp/overlay.patch.xz" | sha256sum -c -
+          xz -d /tmp/overlay.patch.xz
           git apply --whitespace=nowarn /tmp/overlay.patch
           rm -rf .sync
           git add -A

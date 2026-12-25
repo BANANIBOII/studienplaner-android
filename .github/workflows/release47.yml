@@ -1,0 +1,27 @@
+name: release47
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/BANANIBOII/studienplaner-updates.git /tmp/updates
+          cd /tmp/updates
+          cat > /tmp/check.py <<'EOF'
+          import json, os, hashlib
+          j = json.load(open("version.json"))
+          assert j["versionCode"] == 46, j
+          assert os.path.getsize("studienplaner.apk") == j["size"], j
+          assert hashlib.sha256(open("studienplaner.apk", "rb").read()).hexdigest() == j["sha256"], j
+          print("ok", j)
+          EOF
+          python3 /tmp/check.py
+          cp studienplaner.apk /tmp/studienplaner-1.0.0.apk
+          gh release upload v1.0.0 /tmp/studienplaner-1.0.0.apk --repo BANANIBOII/studienplaner-android --clobber

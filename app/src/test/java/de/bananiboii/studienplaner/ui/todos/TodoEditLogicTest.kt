@@ -19,6 +19,8 @@ class TodoEditLogicTest {
         assertEquals(TodoCategory.KLAUSUR, TodoEditLogic.categoryOf(" klausur "))
         assertEquals(TodoCategory.TODO, TodoEditLogic.categoryOf(null))
         assertEquals(TodoCategory.TODO, TodoEditLogic.categoryOf("etwas"))
+        // Reihenfolge im Formular wie im Web: To-Do, Klausur, Abgabe.
+        assertEquals(listOf("todo", "klausur", "abgabe"), TodoCategory.entries.map { it.value })
     }
 
     @Test
@@ -51,6 +53,10 @@ class TodoEditLogicTest {
         assertEquals(TodoCategory.TODO, draft.category)
         assertEquals("2026-12-22", draft.dateIso)
         assertNull(draft.module)
+        assertEquals("mittel", draft.priority)
+        assertEquals("", draft.endDateIso)
+        assertEquals("", draft.time)
+        assertEquals(60, draft.duration)
 
         val withModule = TodoEditLogic.validate(
             titleText = "Projekt",
@@ -92,34 +98,179 @@ class TodoEditLogicTest {
     }
 
     @Test
-    fun formatDateForInputPrefersEndDateWhenPresent() {
-        val withEnd = Todo(id = "t1", title = "Alt", date = "2026-12-22", endDate = "2026-12-24")
-        assertEquals("24.12.2026", TodoEditLogic.formatDateForInput(withEnd))
-        val withoutEnd = Todo(id = "t2", title = "Alt", date = "2026-12-22", endDate = "")
-        assertEquals("22.12.2026", TodoEditLogic.formatDateForInput(withoutEnd))
-        val invalid = Todo(id = "t3", title = "Alt", date = "kein Datum")
-        assertEquals("", TodoEditLogic.formatDateForInput(invalid))
+    fun validateAllowsEmptyDateAndChecksEndDateAndTime() {
+        // Datum ist im Web optional; leer ergibt "".
+        val noDate = TodoEditLogic.validate(
+            titleText = "Ohne Termin",
+            category = TodoCategory.KLAUSUR,
+            dateText = "   ",
+            module = "",
+            moduleOptions = emptyList(),
+        )
+        assertFalse(noDate.errors.hasErrors)
+        assertEquals("", noDate.draft!!.dateIso)
+
+        val badEnd = TodoEditLogic.validate(
+            titleText = "Klausur",
+            category = TodoCategory.KLAUSUR,
+            dateText = "20.01.2027",
+            module = "",
+            moduleOptions = emptyList(),
+            endDateText = "31.02.2027",
+            timeText = "25:99",
+        )
+        assertNull(badEnd.draft)
+        assertTrue(badEnd.errors.endDate)
+        assertTrue(badEnd.errors.time)
+        assertFalse(badEnd.errors.date)
     }
 
     @Test
-    fun buildTodoCreatesNewTodoAndPreservesOtherFieldsOnEdit() {
+    fun validateNormalizesPriorityEndDateTimeAndDuration() {
+        val full = TodoEditLogic.validate(
+            titleText = "Klausur Analysis",
+            category = TodoCategory.KLAUSUR,
+            dateText = "20.01.2027",
+            module = "Mathe",
+            moduleOptions = listOf("Mathe"),
+            priority = " HOCH ",
+            endDateText = "21.01.2027",
+            timeText = "9:05",
+            durationText = "90",
+        )
+        assertFalse(full.errors.hasErrors)
+        val draft = full.draft!!
+        assertEquals("hoch", draft.priority)
+        assertEquals("2027-01-20", draft.dateIso)
+        assertEquals("2027-01-21", draft.endDateIso)
+        assertEquals("09:05", draft.time)
+        assertEquals(90, draft.duration)
+
+        // „Bis“ nur speichern, wenn es nach „Datum“ liegt.
+        val endNotAfter = TodoEditLogic.validate(
+            titleText = "Klausur",
+            category = TodoCategory.KLAUSUR,
+            dateText = "20.01.2027",
+            module = "",
+            moduleOptions = emptyList(),
+            endDateText = "20.01.2027",
+        )
+        assertEquals("", endNotAfter.draft!!.endDateIso)
+        val endBefore = TodoEditLogic.validate(
+            titleText = "Klausur",
+            category = TodoCategory.KLAUSUR,
+            dateText = "20.01.2027",
+            module = "",
+            moduleOptions = emptyList(),
+            endDateText = "19.01.2027",
+        )
+        assertEquals("", endBefore.draft!!.endDateIso)
+
+        // Dauer: leer/0/Text → 60, unter 15 → 15 (wie Math.max(15, … || 60)).
+        listOf("", "0", "abc").forEach { text ->
+            val d = TodoEditLogic.validate(
+                titleText = "T",
+                category = TodoCategory.TODO,
+                dateText = "",
+                module = "",
+                moduleOptions = emptyList(),
+                durationText = text,
+            )
+            assertEquals(60, d.draft!!.duration)
+        }
+        val tooShort = TodoEditLogic.validate(
+            titleText = "T",
+            category = TodoCategory.TODO,
+            dateText = "",
+            module = "",
+            moduleOptions = emptyList(),
+            durationText = "10",
+        )
+        assertEquals(15, tooShort.draft!!.duration)
+
+        // Unbekannte Priorität wird „mittel“.
+        val fallbackPriority = TodoEditLogic.validate(
+            titleText = "T",
+            category = TodoCategory.TODO,
+            dateText = "",
+            module = "",
+            moduleOptions = emptyList(),
+            priority = "dringend",
+        )
+        assertEquals("mittel", fallbackPriority.draft!!.priority)
+    }
+
+    @Test
+    fun formatInputsUseStartDateEndDateTimeDurationAndPriority() {
+        val todo = Todo(
+            id = "t1",
+            title = "Klausur",
+            type = "klausur",
+            date = "2026-12-22",
+            endDate = "2026-12-24",
+            time = "9:05",
+            duration = 90,
+            priority = "hoch",
+        )
+        assertEquals("22.12.2026", TodoEditLogic.formatDateForInput(todo))
+        assertEquals("24.12.2026", TodoEditLogic.formatEndDateForInput(todo))
+        assertEquals("09:05", TodoEditLogic.formatTimeForInput(todo))
+        assertEquals("90", TodoEditLogic.formatDurationForInput(todo))
+        assertEquals("hoch", TodoEditLogic.formatPriorityForInput(todo))
+
+        val empty = Todo(id = "t2", title = "Alt", date = "", endDate = "", time = "", duration = 0, priority = null)
+        assertEquals("", TodoEditLogic.formatDateForInput(empty))
+        assertEquals("", TodoEditLogic.formatEndDateForInput(empty))
+        assertEquals("", TodoEditLogic.formatTimeForInput(empty))
+        assertEquals("60", TodoEditLogic.formatDurationForInput(empty))
+        assertEquals("mittel", TodoEditLogic.formatPriorityForInput(empty))
+
+        val invalidDate = Todo(id = "t3", title = "Alt", date = "kein Datum")
+        assertEquals("", TodoEditLogic.formatDateForInput(invalidDate))
+        assertEquals("60", TodoEditLogic.formatDurationForInput(null))
+        assertEquals("mittel", TodoEditLogic.formatPriorityForInput(null))
+    }
+
+    @Test
+    fun buildTodoCreatesNewEntryWithAllWebFields() {
+        val draft = TodoDraft(
+            title = "Klausur Analysis",
+            category = TodoCategory.KLAUSUR,
+            dateIso = "2027-01-20",
+            module = "Mathe",
+            priority = "hoch",
+            endDateIso = "",
+            time = "09:00",
+            duration = 90,
+        )
+
+        val created = TodoEditLogic.buildTodo(existing = null, draft = draft, newId = "todo-test")
+        assertEquals("todo-test", created.id)
+        assertEquals("Klausur Analysis", created.title)
+        assertEquals("klausur", created.type)
+        assertEquals("2027-01-20", created.date)
+        assertEquals("", created.endDate)
+        assertEquals("09:00", created.time)
+        assertEquals(90, created.duration)
+        assertEquals("hoch", created.priority)
+        assertEquals("Mathe", created.module)
+        assertFalse(created.done)
+        assertNull(created.doneAt)
+        assertTrue(TodoEditLogic.newTodoId().startsWith("todo-"))
+    }
+
+    @Test
+    fun buildTodoKeepsOtherFieldsOnEditAndAppliesFormValues() {
         val draft = TodoDraft(
             title = "Blatt 2",
             category = TodoCategory.ABGABE,
             dateIso = "2026-12-23",
             module = "Mathe",
+            priority = "niedrig",
+            endDateIso = "2026-12-27",
+            time = "14:30",
+            duration = 45,
         )
-
-        val created = TodoEditLogic.buildTodo(existing = null, draft = draft, newId = "todo-test")
-        assertEquals("todo-test", created.id)
-        assertEquals("Blatt 2", created.title)
-        assertEquals("abgabe", created.type)
-        assertEquals("2026-12-23", created.date)
-        assertEquals("Mathe", created.module)
-        assertFalse(created.done)
-        assertNull(created.doneAt)
-        assertTrue(TodoEditLogic.newTodoId().startsWith("todo-"))
-
         val existing = Todo(
             id = "t1",
             title = "Alt",
@@ -139,21 +290,64 @@ class TodoEditLogicTest {
         assertEquals("Blatt 2", edited.title)
         assertEquals("abgabe", edited.type)
         assertEquals("2026-12-23", edited.date)
-        assertEquals("2026-12-23", edited.endDate)
+        assertEquals("2026-12-27", edited.endDate)
+        assertEquals("14:30", edited.time)
+        assertEquals(45, edited.duration)
+        assertEquals("niedrig", edited.priority)
         assertEquals("Mathe", edited.module)
-        assertEquals("hoch", edited.priority)
-        assertEquals("10:00", edited.time)
-        assertEquals(90, edited.duration)
         assertTrue(edited.done)
         assertEquals("2026-12-20T10:00:00.000Z", edited.doneAt)
         assertEquals(listOf("s1"), edited.subs?.map { it.id })
 
-        val withoutEnd = existing.copy(endDate = null)
-        val editedWithoutEnd = TodoEditLogic.buildTodo(
-            existing = withoutEnd,
-            draft = draft.copy(module = null),
+        // Leeres Formularfeld löscht Modul und „Bis“ (Web schreibt dann "").
+        val cleared = TodoEditLogic.buildTodo(
+            existing = existing,
+            draft = draft.copy(module = null, endDateIso = "", dateIso = "", time = "", duration = 60),
         )
-        assertNull(editedWithoutEnd.endDate)
-        assertNull(editedWithoutEnd.module)
+        assertNull(cleared.module)
+        assertEquals("", cleared.endDate)
+        assertEquals("", cleared.date)
+        assertEquals("", cleared.time)
+        assertEquals(60, cleared.duration)
+    }
+
+    @Test
+    fun actionSubtitleMatchesWeb() {
+        val exam = Todo(
+            id = "k1",
+            title = "Klausur",
+            type = "klausur",
+            date = "2026-12-12",
+            time = "09:00",
+        )
+        assertEquals("Klausur · 12.12.2026 · 09:00", TodoEditLogic.actionSubtitle(exam))
+        assertEquals("To-Do · 09:00", TodoEditLogic.actionSubtitle(Todo(id = "t", type = "todo", time = "09:00")))
+        assertEquals("Abgabe", TodoEditLogic.actionSubtitle(Todo(id = "a", type = "abgabe", date = "")))
+        assertEquals("Aufgabe", TodoEditLogic.actionSubtitle(Todo(id = "x", type = "etwas")))
+    }
+
+    @Test
+    fun canCheckAllowsExamsOnlyFromExamDay() {
+        val today = "2026-12-25"
+        val examToday = Todo(id = "k1", type = "klausur", date = today)
+        val examPast = Todo(id = "k2", type = "klausur", date = "2026-12-20")
+        val examFuture = Todo(id = "k3", type = "klausur", date = "2026-12-26")
+        val examNoDate = Todo(id = "k4", type = "klausur", date = "")
+        assertTrue(TodoEditLogic.canCheck(examToday, today))
+        assertTrue(TodoEditLogic.canCheck(examPast, today))
+        assertFalse(TodoEditLogic.canCheck(examFuture, today))
+        assertFalse(TodoEditLogic.canCheck(examNoDate, today))
+        assertTrue(TodoEditLogic.canCheck(Todo(id = "t", type = "todo", done = false), today))
+        assertTrue(TodoEditLogic.canCheck(Todo(id = "a", type = "abgabe", date = "2027-01-01"), today))
+    }
+
+    @Test
+    fun newSubtaskTrimsLimitsTitleAndRejectsEmpty() {
+        assertNull(TodoEditLogic.newSubtask("   "))
+        val created = TodoEditLogic.newSubtask("  Kapitel 1  ", id = "s1")
+        assertEquals(Subtask(id = "s1", title = "Kapitel 1", done = false), created)
+        val long = TodoEditLogic.newSubtask("x".repeat(200), id = "s2")
+        assertEquals(TodoEditLogic.MAX_SUBTASK_TITLE, long!!.title.length)
+        assertTrue(TodoEditLogic.newSubtaskId().startsWith("sub-"))
     }
 }

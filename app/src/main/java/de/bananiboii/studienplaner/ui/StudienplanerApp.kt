@@ -142,6 +142,7 @@ import de.bananiboii.studienplaner.ui.theme.StudienplanerTheme
 import de.bananiboii.studienplaner.ui.today.DashCardSpec
 import de.bananiboii.studienplaner.ui.today.TodayLogic
 import de.bananiboii.studienplaner.ui.today.TodayScreen
+import de.bananiboii.studienplaner.ui.todos.TodoActionsDialog
 import de.bananiboii.studienplaner.ui.todos.TodoEditScreen
 import de.bananiboii.studienplaner.ui.trash.TrashScreen
 import de.bananiboii.studienplaner.ui.week.WeekLogic
@@ -227,6 +228,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var editingEventId by rememberSaveable { mutableStateOf<String?>(null) }
     var todoEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingTodoId by rememberSaveable { mutableStateOf<String?>(null) }
+    var todoActionsId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTrash by rememberSaveable { mutableStateOf(false) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var calendarTargetIso by rememberSaveable { mutableStateOf<String?>(null) }
@@ -634,7 +636,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                 val overlayOpen = showSettings || chatOpen || mensaOpen || modulesOpen ||
                     selectedModuleName != null || eventEditorOpen || todoEditorOpen || moduleEditorOpen ||
                     searchOpen || quickMenuOpen || quickReminderOpen || layoutOrderOpen ||
-                    layoutCardId != null || cardEditorOpen
+                    todoActionsId != null || layoutCardId != null || cardEditorOpen
                 val profileSync = when {
                     state.data.uploadFailed || state.data.error != null -> ProfileSync.ERROR
                     state.data.isLoading || state.data.pendingUpload -> ProfileSync.BUSY
@@ -677,6 +679,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     editingEventId = null
                     todoEditorOpen = false
                     editingTodoId = null
+                    todoActionsId = null
                     searchOpen = false
                     quickMenuOpen = false
                     quickReminderOpen = false
@@ -703,6 +706,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     editingEventId = null
                     todoEditorOpen = false
                     editingTodoId = null
+                    todoActionsId = null
                     searchOpen = false
                     quickMenuOpen = false
                     layoutOrderOpen = false
@@ -1035,6 +1039,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         editingTodoId = todoId
                                         todoEditorOpen = true
                                     },
+                                    onOpenTodoActions = { todoId -> todoActionsId = todoId },
+                                    onUpdateTodoInPlace = appViewModel::saveTodo,
                                     onNewTodo = {
                                         editingTodoId = null
                                         todoEditorOpen = true
@@ -1347,6 +1353,34 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     )
                 }
 
+                val actionsTodo = todoActionsId?.let { id -> state.data.doc?.todos?.firstOrNull { it.id == id } }
+                if (actionsTodo != null) {
+                    TodoActionsDialog(
+                        todo = actionsTodo,
+                        todayIso = WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()),
+                        onDismiss = { todoActionsId = null },
+                        onOpenCalendar = { dateIso ->
+                            todoActionsId = null
+                            calendarTargetIso = dateIso
+                            calendarTargetEvent += 1
+                            selectTab(AppTab.KALENDER)
+                        },
+                        onEdit = {
+                            todoActionsId = null
+                            editingTodoId = actionsTodo.id
+                            todoEditorOpen = true
+                        },
+                        onToggleDone = {
+                            appViewModel.toggleTodoDone(actionsTodo.id)
+                            todoActionsId = null
+                        },
+                        onDelete = {
+                            appViewModel.deleteTodo(actionsTodo.id)
+                            todoActionsId = null
+                        },
+                    )
+                }
+
                 if (quickReminderOpen) {
                     QuickReminderDialog(
                         onDismiss = { quickReminderOpen = false },
@@ -1633,6 +1667,8 @@ private fun DataContent(
     onRetry: () -> Unit,
     onToggleTodo: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
+    onOpenTodoActions: (String) -> Unit,
+    onUpdateTodoInPlace: (Todo) -> Unit,
     onNewTodo: () -> Unit,
     onSaveEvent: (Event) -> Unit,
     onDeleteEvent: (String) -> Unit,
@@ -1737,6 +1773,7 @@ private fun DataContent(
                     onSave = onSaveTodo,
                     onDelete = onDeleteTodo,
                     onBack = onCloseTodoEditor,
+                    onUpdateSubs = onUpdateTodoInPlace,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (moduleEditorOpen) {
@@ -1766,7 +1803,7 @@ private fun DataContent(
                         onZoomCommit = onZoomCommit,
                         compactHeader = doc.settings.planHead == "kompakt",
                         activeTapCount = activeTapCount,
-                        onOpenTodo = onOpenTodo,
+                        onOpenTodo = onOpenTodoActions,
                         onToggleTodo = onToggleTodo,
                         onPlanField = onPlanField,
                         onPlanLook = onPlanLook,
@@ -1812,7 +1849,7 @@ private fun DataContent(
                             staleMessage = staleMessage,
                             onRefresh = onRetry,
                             onToggleTodo = onToggleTodo,
-                            onOpenTodo = onOpenTodo,
+                            onOpenTodo = onOpenTodoActions,
                             onNewTodo = onNewTodo,
                             onOpenEvent = onOpenEvent,
                             onNewEvent = onOpenNewEvent,

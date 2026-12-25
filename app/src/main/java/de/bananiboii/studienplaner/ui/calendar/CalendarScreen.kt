@@ -1383,15 +1383,21 @@ private fun AllEntriesCard(
                 )
             }
             if (groups.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.calendar_overview_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = muted,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 14.dp),
-                    textAlign = TextAlign.Center,
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AppIconView(AppIcon.SPARK, modifier = Modifier.alpha(0.7f), size = 28.dp)
+                    Text(
+                        text = stringResource(R.string.calendar_overview_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = muted,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             } else {
                 groups.forEach { (type, arr) ->
                     val closed = collapsedGroups.contains(type)
@@ -1465,7 +1471,7 @@ private fun TodoOverviewRow(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = Color(item.colorArgb)
-    val editLabel = stringResource(R.string.todo_edit_title)
+    val editLabel = stringResource(R.string.todo_actions_edit)
     val expandLabel = stringResource(R.string.calendar_group_expand)
     val collapseLabel = stringResource(R.string.calendar_group_collapse)
     val termFollows = stringResource(R.string.calendar_hit_term_follows)
@@ -1552,12 +1558,29 @@ private fun TodoOverviewRow(
                 modifier = Modifier.alpha(0.7f),
             )
         }
+        // Prioritäts-Abzeichen wie `.prio` der Web-App: hoch rot, mittel amber, niedrig grau.
+        val priority = item.priorityLabel
+        val priorityBackground = when (priority) {
+            "hoch" -> Color(0x33EF4444)
+            "mittel" -> Color(0x33F59E0B)
+            "niedrig" -> MaterialTheme.colorScheme.outlineVariant
+            else -> Color.Transparent
+        }
+        val priorityTextColor = when (priority) {
+            "hoch" -> Color(0xFFF87171)
+            "mittel" -> Color(0xFFFBBF24)
+            else -> muted
+        }
         Text(
-            text = item.priorityLabel,
-            fontSize = 10.sp,
-            color = muted,
+            text = priority,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = priorityTextColor,
             maxLines = 1,
-            modifier = Modifier.padding(start = 4.dp, end = 2.dp),
+            modifier = Modifier
+                .padding(start = 4.dp, end = 2.dp)
+                .background(priorityBackground, RoundedCornerShape(999.dp))
+                .padding(horizontal = 10.dp, vertical = 3.dp),
         )
         Box(
             modifier = Modifier

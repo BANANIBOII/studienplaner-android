@@ -6,7 +6,9 @@
 
     <string name="theme_card_title">Darstellung</string>
     <string name="theme_card_text">Automatisch wie das System, immer hell oder immer dunkel.</string>
-    <string name="theme_system">System</string>
+    <string name="settings_theme_title">Hell oder dunkel</string>
+    <string name="settings_theme_hint">Gilt nur für dieses Gerät.</string>
+    <string name="theme_system">Wie Gerät</string>
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
 
@@ -649,14 +651,15 @@
     <string name="reminder_test_title">Test-Erinnerung</string>
     <string name="reminder_test_text">Erinnerungen funktionieren auf diesem Gerät.</string>
     <string name="module_reminders_title">Modul-Erinnerungen</string>
-    <string name="module_reminders_text">Vor jedem Termin kommt eine Nachricht mit Name, Uhrzeit und Raum. Vorlesungen sind standardmäßig an, Übungen und Tutorien aus.</string>
+    <string name="module_reminders_text">Vor jedem Termin kommt eine Nachricht mit Name, Uhrzeit, Raum und Dozent. Vorlesungen sind standardmäßig an, Übungen und Tutorien aus.</string>
+    <string name="module_reminders_per_module">Pro Modul: an/aus und eigene Vorwarnzeit (leer = die allgemeine Zeit).</string>
     <string name="module_reminders_lead_all">Vorwarnzeit für alle</string>
     <string name="module_reminders_lead_module">Eigene Vorwarnzeit</string>
     <string name="module_reminders_empty">Noch keine Module vorhanden.</string>
     <string name="module_reminders_default_lead">Standard (%1$d min)</string>
     <string name="module_reminders_minutes">%1$d min</string>
     <string name="fristen_title">Fristen am Morgen</string>
-    <string name="fristen_text">Jeden Tag um die gewählte Zeit alle offenen Fristen der Woche.</string>
+    <string name="fristen_text">an (jeden Tag, alle offenen Fristen der Woche)</string>
     <string name="fristen_time_label">Uhrzeit</string>
     <string name="fristen_time_picker_title">Uhrzeit für Fristen</string>
     <string name="notify_quiet_title">Ruhezeit</string>
@@ -664,17 +667,24 @@
     <string name="notify_quiet_text">Erinnerungen in der Ruhezeit werden an deren Ende verschoben.</string>
     <string name="notify_quiet_from">Von</string>
     <string name="notify_quiet_to">Bis</string>
+    <string name="notify_quiet_bis">bis</string>
     <string name="notify_quiet_from_picker">Beginn der Ruhezeit</string>
     <string name="notify_quiet_to_picker">Ende der Ruhezeit</string>
     <string name="notify_briefing_title">Tagesbriefing</string>
-    <string name="notify_briefing_switch">Jeden Tag ein Briefing schicken</string>
-    <string name="notify_briefing_text">Eine Nachricht pro Tag mit Terminen, offenen Aufgaben, Überfälligem und der nächsten Klausur.</string>
+    <string name="notify_briefing_switch">Jeden Morgen ein Briefing schicken</string>
+    <string name="notify_briefing_text">Termine des Tages, offene Aufgaben, nächste Klausur und fällige Auffrischungen. Der Text wird beim Öffnen der App für den nächsten Versand vorbereitet.</string>
     <string name="notify_briefing_time_label">Uhrzeit</string>
     <string name="notify_briefing_time_picker">Uhrzeit für das Tagesbriefing</string>
+    <string name="notify_briefing_preview_title">Vorschau für den nächsten Versand</string>
+    <string name="notify_briefing_off">Ausgeschaltet. Beim Einschalten wird das Briefing für den nächsten Morgen vorbereitet.</string>
+    <string name="notify_briefing_prepare">Jetzt vorbereiten</string>
+    <string name="notify_briefing_prepared">Briefing vorbereitet</string>
+    <string name="notify_test_text">Schickt sofort eine Beispielnachricht an dieses Gerät, damit du Knöpfe und Aktionen prüfen kannst.</string>
+    <string name="notify_test_send">Testnachricht senden</string>
     <string name="notify_custom_title">Feste Erinnerungen</string>
     <string name="notify_custom_text">Eine Nachricht zu einer festen Uhrzeit an den gewählten Tagen, zum Beispiel „Losgehen“ um 7:30.</string>
     <string name="notify_custom_empty">Noch keine feste Erinnerung.</string>
-    <string name="notify_custom_new">＋ Neue Erinnerung</string>
+    <string name="notify_custom_new">+ Neue Erinnerung</string>
     <string name="notify_custom_edit_title">Erinnerung bearbeiten</string>
     <string name="notify_custom_new_title">Neue Erinnerung</string>
     <string name="notify_custom_title_label">Titel</string>
@@ -729,7 +739,9 @@
     <string name="action_close">Schließen</string>
 
     <string name="design_title">Design</string>
-    <string name="design_hint">Gilt nur für dieses Gerät. Jedes Design hat eine helle und eine dunkle Variante.</string>
+    <string name="design_hint">Jedes Design hat eine helle und eine dunkle Variante. Die Auswahl gilt nur für dieses Gerät.</string>
+    <string name="design_device">Gilt nur für dieses Gerät</string>
+    <string name="design_auto_name">Automatisch · %1$s</string>
     <string name="design_look_glass">Glas</string>
     <string name="design_look_m3">Material 3</string>
     <string name="design_look_papier">Papier</string>
@@ -1016,6 +1028,9 @@
     <string name="coach_goal_title">Tagesziel</string>
     <string name="coach_goal_explain">Gezählt werden bewertete Auffrischungen und abgehakte Protokoll-Einträge. Der Fortschritt steht im Lerncoach-Reiter.</string>
     <string name="coach_goal_current">Aktuell: %1$s pro Tag.</string>
+    <string name="coach_goal_current_full">Aktuell: %1$s pro Tag. Das Ziel gilt auf allen Geräten.</string>
+    <string name="coach_goal_current_prefix">Aktuell: </string>
+    <string name="coach_goal_current_suffix"> pro Tag. Das Ziel gilt auf allen Geräten.</string>
     <plurals name="coach_goal_units">
         <item quantity="one">%1$d Einheit</item>
         <item quantity="other">%1$d Einheiten</item>
@@ -1175,6 +1190,16 @@
 
     <string name="settings_font_family_title">Schriftart</string>
     <string name="settings_font_family_hint">Nur auf diesem Gerät.</string>
+    <string name="settings_font_family_label">Schriftart (nur auf diesem Gerät)</string>
+    <string name="settings_back_page">‹ Zurück</string>
+    <string name="settings_tools_title">Werkzeuge</string>
+    <string name="settings_tools_sync">Sync: %1$s</string>
+    <string name="settings_tools_sync_local">lokal</string>
+    <string name="settings_trash_title">Papierkorb</string>
+    <string name="settings_trash_text">Gelöschte Einträge bleiben 30 Tage hier, danach werden sie automatisch endgültig gelöscht.</string>
+    <string name="settings_trash_empty">Der Papierkorb ist leer.</string>
+    <string name="settings_trash_open">Papierkorb öffnen</string>
+    <string name="settings_trash_count">%1$d im Papierkorb</string>
     <string name="settings_day_title">Automatisch nach Tageszeit</string>
     <string name="settings_day_toggle">Design je nach Uhrzeit wechseln</string>
     <string name="settings_day_hint">Gilt nur für dieses Gerät. Für jeden Abschnitt wählst du Design und Hell oder Dunkel.</string>
@@ -1247,8 +1272,8 @@
     <string name="settings_stands_restore">Wiederherstellen</string>
     <string name="settings_stands_confirm">Diesen lokalen Stand wiederherstellen? Der jetzige Stand bleibt als Rückgängig-Schritt erhalten.</string>
     <string name="settings_stands_ok">Wiederherstellen</string>
-    <string name="settings_ics_hint">Ersetzen lädt alle Termine aus einer ICS-Datei neu. Abgleichen aktualisiert anhand der UID und entfernt nur Termine derselben Kalenderdatei; von Hand angelegte Termine bleiben stehen.</string>
-    <string name="settings_ics_replace">Ersetzen (alle Termine aus der Datei)</string>
+    <string name="settings_ics_hint">„Ersetzen“ lädt den ganzen Stundenplan neu, „Abgleichen“ aktualisiert nur Termine aus derselben Kalenderdatei und lässt eigene Termine stehen.</string>
+    <string name="settings_ics_replace">Ersetzen</string>
     <string name="settings_ics_sync">Abgleichen (gleiche Datei erneut wählen)</string>
     <string name="settings_ics_last_sync">Zuletzt abgeglichen: %1$s · %2$s · %3$d neu, %4$d aktualisiert, %5$d entfernt</string>
 </resources>

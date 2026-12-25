@@ -21,7 +21,7 @@ enum class AppIcon {
     TODAY, WEEK, MODULES, SETTINGS, REFRESH, CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_DOWN, PLUS,
     CALENDAR, COACH, CHAT, MENSA, EDIT, DELETE,
     DASHBOARD, STUNDENPLAN, SPARK, GEAR, SWAP, LOGOUT, LAYOUT,
-    SEARCH, MORE, UNDO, REDO, CLOSE,
+    SEARCH, MORE, UNDO, REDO, CLOSE, BELL, LIST, PULSE, DATABASE, DEVICES,
 }
 
 /** Schlichte eigene Symbole, damit keine zusätzliche Icon-Bibliothek nötig ist. */
@@ -304,6 +304,91 @@ private fun DrawScope.drawIcon(icon: AppIcon, tint: Color) {
             drawLine(tint, p(16f, 19.5f), p(17f, 7f), stroke.width, StrokeCap.Round)
             drawLine(tint, p(10.5f, 10.5f), p(11f, 16f), stroke.width, StrokeCap.Round)
             drawLine(tint, p(13.5f, 10.5f), p(13f, 16f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.BELL -> {
+            drawArc(
+                color = tint,
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = p(6.5f, 8f),
+                size = Size(11f * u, 11f * u),
+                style = stroke,
+            )
+            drawLine(tint, p(6.5f, 13.5f), p(6.5f, 16f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(17.5f, 13.5f), p(17.5f, 16f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4.5f, 16.5f), p(19.5f, 16.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(12f, 5.5f), p(12f, 8f), stroke.width, StrokeCap.Round)
+            drawArc(
+                color = tint,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = p(9.5f, 15f),
+                size = Size(5f * u, 5f * u),
+                style = stroke,
+            )
+        }
+
+        AppIcon.LIST -> {
+            drawLine(tint, p(4f, 7f), p(20f, 7f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4f, 12f), p(14f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(4f, 17f), p(17f, 17f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.PULSE -> {
+            drawLine(tint, p(3f, 12f), p(7f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(7f, 12f), p(9.5f, 5.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(9.5f, 5.5f), p(13.5f, 18.5f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(13.5f, 18.5f), p(16f, 12f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(16f, 12f), p(21f, 12f), stroke.width, StrokeCap.Round)
+        }
+
+        AppIcon.DATABASE -> {
+            drawOval(
+                color = tint,
+                topLeft = p(4.5f, 5f),
+                size = Size(15f * u, 6f * u),
+                style = stroke,
+            )
+            drawLine(tint, p(4.5f, 8f), p(4.5f, 17f), stroke.width, StrokeCap.Round)
+            drawLine(tint, p(19.5f, 8f), p(19.5f, 17f), stroke.width, StrokeCap.Round)
+            drawArc(
+                color = tint,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = p(4.5f, 8.5f),
+                size = Size(15f * u, 6f * u),
+                style = stroke,
+            )
+            drawArc(
+                color = tint,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = p(4.5f, 13.5f),
+                size = Size(15f * u, 6f * u),
+                style = stroke,
+            )
+        }
+
+        AppIcon.DEVICES -> {
+            drawRoundRect(
+                color = tint,
+                topLeft = p(3f, 5f),
+                size = Size(13f * u, 14f * u),
+                cornerRadius = CornerRadius(2f * u, 2f * u),
+                style = stroke,
+            )
+            drawRoundRect(
+                color = tint,
+                topLeft = p(14f, 9f),
+                size = Size(7f * u, 10f * u),
+                cornerRadius = CornerRadius(1.5f * u, 1.5f * u),
+                style = stroke,
+            )
         }
     }
 }

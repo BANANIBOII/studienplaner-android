@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -50,22 +49,24 @@ import de.bananiboii.studienplaner.reminders.ReminderLogic
 import de.bananiboii.studienplaner.reminders.ReminderNotifications
 import de.bananiboii.studienplaner.reminders.ReminderSettings
 
+/**
+ * Gerät & Aktivierung wie `deviceNotifyUI` der Web-App: lokale Erinnerungen auf diesem Gerät
+ * an-/ausschalten, Berechtigung, Uhrzeit der festen Erinnerung und Vorwarnzeit.
+ */
 @Composable
 fun ReminderSettingsCard(
     settings: ReminderSettings,
     onEnabledChange: (Boolean) -> Unit,
     onTimeChange: (Int) -> Unit,
     onLeadChange: (ReminderLead) -> Unit,
-    onTestReminder: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    val testScheduledText = stringResource(R.string.reminders_test_scheduled)
     val timePickerTitle = stringResource(R.string.reminders_time_picker_title)
     var notificationsAllowed by remember { mutableStateOf(ReminderNotifications.areNotificationsAllowed(context)) }
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
-    var pendingTest by rememberSaveable { mutableStateOf(false) }
 
     val runtimePermissionMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         ContextCompat.checkSelfPermission(
@@ -79,14 +80,8 @@ fun ReminderSettingsCard(
         notificationsAllowed = ReminderNotifications.areNotificationsAllowed(context)
         if (granted) {
             permissionDenied = false
-            if (pendingTest) {
-                pendingTest = false
-                onTestReminder()
-                Toast.makeText(context, testScheduledText, Toast.LENGTH_SHORT).show()
-            }
         } else {
             permissionDenied = true
-            pendingTest = false
         }
     }
 
@@ -104,16 +99,13 @@ fun ReminderSettingsCard(
         }
     }
 
-    fun runTestReminder() {
-        onTestReminder()
-        Toast.makeText(context, testScheduledText, Toast.LENGTH_SHORT).show()
-    }
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionTitle(text = stringResource(R.string.reminders_title))
+        if (showTitle) {
+            SectionTitle(text = stringResource(R.string.reminders_title))
+        }
         AppCard {
             Column(
                 modifier = Modifier
@@ -148,7 +140,6 @@ fun ReminderSettingsCard(
                             if (checked && !notificationsAllowed &&
                                 runtimePermissionMissing && !permissionDenied
                             ) {
-                                pendingTest = false
                                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         },
@@ -175,7 +166,6 @@ fun ReminderSettingsCard(
                             TextButton(
                                 onClick = {
                                     if (runtimePermissionMissing && !permissionDenied) {
-                                        pendingTest = false
                                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
                                         ReminderNotifications.openNotificationSettings(context)
@@ -284,30 +274,6 @@ fun ReminderSettingsCard(
                             )
                         }
                     }
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        if (ReminderNotifications.areNotificationsAllowed(context)) {
-                            notificationsAllowed = true
-                            permissionDenied = false
-                            runTestReminder()
-                        } else {
-                            notificationsAllowed = false
-                            if (runtimePermissionMissing && !permissionDenied) {
-                                pendingTest = true
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                ReminderNotifications.openNotificationSettings(context)
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(AppSpacing.buttonHeight),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.reminders_test))
                 }
             }
         }

@@ -20,12 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.BuildConfig
 import de.bananiboii.studienplaner.R
@@ -37,11 +36,11 @@ import de.bananiboii.studienplaner.data.BackupParts
 import de.bananiboii.studienplaner.data.DaySlotSetting
 import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DeviceDesign
+import de.bananiboii.studienplaner.data.FontScale
 import de.bananiboii.studienplaner.data.LocalStand
+import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.SemesterSwitchOptions
 import de.bananiboii.studienplaner.data.SettingsEdits
-import de.bananiboii.studienplaner.data.FontScale
-import de.bananiboii.studienplaner.data.PlanZoom
 import de.bananiboii.studienplaner.data.ThemeMode
 import de.bananiboii.studienplaner.data.UpdateError
 import de.bananiboii.studienplaner.data.UpdatePhase
@@ -54,34 +53,50 @@ import de.bananiboii.studienplaner.reminders.NotifySettings
 import de.bananiboii.studienplaner.reminders.ReminderLead
 import de.bananiboii.studienplaner.reminders.ReminderSettings
 import de.bananiboii.studienplaner.ui.components.AppCard
+import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppSpacing
 import de.bananiboii.studienplaner.ui.components.AppearanceCard
 import de.bananiboii.studienplaner.ui.components.BackupCard
 import de.bananiboii.studienplaner.ui.components.BreaksCard
+import de.bananiboii.studienplaner.ui.components.BriefingBody
 import de.bananiboii.studienplaner.ui.components.CategoryColorsCard
 import de.bananiboii.studienplaner.ui.components.CloudCard
 import de.bananiboii.studienplaner.ui.components.CoachGoalCard
+import de.bananiboii.studienplaner.ui.components.CustomRemindersBody
+import de.bananiboii.studienplaner.ui.components.DayTimeCard
 import de.bananiboii.studienplaner.ui.components.DevicesCard
 import de.bananiboii.studienplaner.ui.components.DiagnoseCard
-import de.bananiboii.studienplaner.ui.components.DayTimeCard
-import de.bananiboii.studienplaner.ui.components.FontFamilyCard
-import de.bananiboii.studienplaner.ui.components.FontScaleCard
+import de.bananiboii.studienplaner.ui.components.FontDisplayCard
+import de.bananiboii.studienplaner.ui.components.FristenBody
 import de.bananiboii.studienplaner.ui.components.IcsExportCard
 import de.bananiboii.studienplaner.ui.components.KiKeyCard
 import de.bananiboii.studienplaner.ui.components.KindsCard
+import de.bananiboii.studienplaner.ui.components.KontoCard
 import de.bananiboii.studienplaner.ui.components.LocalStandsCard
-import de.bananiboii.studienplaner.ui.components.ModuleReminderSettingsCard
-import de.bananiboii.studienplaner.ui.components.NotifyExtrasCard
+import de.bananiboii.studienplaner.ui.components.ModuleRemindersBody
 import de.bananiboii.studienplaner.ui.components.NavigationCard
+import de.bananiboii.studienplaner.ui.components.NotifyListRow
 import de.bananiboii.studienplaner.ui.components.PlanDisplayCard
+import de.bananiboii.studienplaner.ui.components.QuietBody
 import de.bananiboii.studienplaner.ui.components.ReminderSettingsCard
 import de.bananiboii.studienplaner.ui.components.ResetAllCard
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.SemesterCard
 import de.bananiboii.studienplaner.ui.components.SemesterSwitchCard
+import de.bananiboii.studienplaner.ui.components.SettingsListDivider
+import de.bananiboii.studienplaner.ui.components.SettingsListRow
+import de.bananiboii.studienplaner.ui.components.SettingsPageHeader
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
+import de.bananiboii.studienplaner.ui.components.TestNotifyCard
 import de.bananiboii.studienplaner.ui.components.ThemeCard
+import de.bananiboii.studienplaner.ui.components.ThemeColorsCard
+import de.bananiboii.studienplaner.ui.components.ToolsCard
 import de.bananiboii.studienplaner.ui.components.TopLevelHeader
+import de.bananiboii.studienplaner.ui.components.TrashCard
+import de.bananiboii.studienplaner.ui.components.settingsSectionIcon
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -178,46 +193,54 @@ fun SettingsScreen(
     onRefreshDevices: () -> Unit = {},
     onSignOutDevice: (String) -> Unit = {},
     onResetAll: () -> Unit = {},
+    onEditLayout: (() -> Unit)? = null,
+    onSwitchBar: (() -> Unit)? = null,
+    onPrepareBriefing: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    if (onBack != null) {
-        BackHandler(onBack = onBack)
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var notifyPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+
+    fun sectionAvailable(key: String): Boolean = when (key) {
+        SettingsLogic.SECTION_SWITCH, SettingsLogic.SECTION_KINDS, SettingsLogic.SECTION_COACH -> backupDoc != null
+        SettingsLogic.SECTION_BACKUP -> backupDoc != null || session == null
+        else -> true
     }
 
-    var query by remember { mutableStateOf("") }
+    val currentPage = page?.takeIf { sectionAvailable(it) }
+    val notifyPages = SettingsLogic.notifyPages(notifySettings != null)
+    val currentNotifyPage = notifyPage?.takeIf { key -> notifyPages.any { it.key == key } }
+
+    fun goBack() {
+        when {
+            currentPage == SettingsLogic.SECTION_REMINDERS && currentNotifyPage != null -> notifyPage = null
+            currentPage != null -> {
+                page = null
+                notifyPage = null
+            }
+            else -> onBack?.invoke()
+        }
+    }
+
+    BackHandler(enabled = currentPage != null || onBack != null, onBack = ::goBack)
+
+    LaunchedEffect(currentPage, session?.userId) {
+        if (currentPage == SettingsLogic.SECTION_KI) onLoadKeyStatus()
+        if (currentPage == SettingsLogic.SECTION_DEVICES) onLoadDevices()
+    }
+
     val darkMode = when (themeMode) {
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
-    val showAccount = session != null && SettingsLogic.matches(query, SettingsLogic.SECTION_ACCOUNT)
-    val showAppearance = SettingsLogic.matches(query, SettingsLogic.SECTION_APPEARANCE)
-    val showSchedule = SettingsLogic.matches(query, SettingsLogic.SECTION_SCHEDULE)
-    val showSwitch = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_SWITCH)
-    val showKinds = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_KINDS)
-    val showNavigation = SettingsLogic.matches(query, SettingsLogic.SECTION_NAVIGATION)
-    val showCoach = backupDoc != null && SettingsLogic.matches(query, SettingsLogic.SECTION_COACH)
-    val showReminders = SettingsLogic.matches(query, SettingsLogic.SECTION_REMINDERS)
-    val showBackup = SettingsLogic.matches(query, SettingsLogic.SECTION_BACKUP) && (backupDoc != null || session == null)
-    val showKi = SettingsLogic.matches(query, SettingsLogic.SECTION_KI)
-    val showDevices = SettingsLogic.matches(query, SettingsLogic.SECTION_DEVICES)
-    val showDiagnose = SettingsLogic.matches(query, SettingsLogic.SECTION_DIAGNOSE)
-    val showUpdates = SettingsLogic.matches(query, SettingsLogic.SECTION_UPDATES)
-    val anything = showAccount || showAppearance || showSchedule || showSwitch || showKinds || showNavigation ||
-        showCoach || showReminders || showBackup || showKi || showDevices || showDiagnose || showUpdates
-
-    LaunchedEffect(showKi, session?.userId) {
-        if (showKi) onLoadKeyStatus()
-    }
-    LaunchedEffect(showDevices, session?.userId) {
-        if (showDevices) onLoadDevices()
     }
 
     Column(modifier = modifier.fillMaxSize()) {
         if (onBack != null) {
             SubScreenHeader(
                 title = stringResource(R.string.settings_title),
-                onBack = onBack,
+                onBack = ::goBack,
             )
         } else {
             TopLevelHeader(
@@ -236,297 +259,315 @@ fun SettingsScreen(
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (!anything) {
-                Text(
-                    text = stringResource(R.string.settings_search_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            val section = SettingsLogic.SECTIONS.firstOrNull { it.key == currentPage }
+            if (section == null) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.settings_search_placeholder)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-
-            if (showAppearance) {
-                ThemeCard(
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange,
-                )
-                AppearanceCard(
-                    darkMode = darkMode,
-                    look = design.look,
-                    colors = design.colors,
-                    customPresets = backupDoc?.settings?.presets.orEmpty(),
-                    onLookChange = onLookChange,
-                    onColorsChange = onColorsChange,
-                    onSavePreset = onSaveDesignPreset,
-                    onDeletePreset = onDeleteDesignPreset,
-                    onPresetApplied = onPresetApplied,
-                )
-                DayTimeCard(
-                    dynDay = dynDay,
-                    daySlots = daySlots,
-                    customPresets = backupDoc?.settings?.presets.orEmpty(),
-                    onDynDayChange = onDynDayChange,
-                    onSlotsChange = onDaySlotsChange,
-                )
-                FontFamilyCard(
-                    font = font,
-                    onFontChange = onFontChange,
-                )
-                FontScaleCard(
-                    fontScale = fontScale,
-                    onFontScaleChange = onFontScaleChange,
-                )
-                CategoryColorsCard(
-                    doc = backupDoc ?: UserData(),
-                    onCategoryColorChange = onCategoryColorChange,
-                )
-            }
-
-            if (showSchedule) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.settings_section_schedule))
-                    if (backupDoc != null) {
-                        SemesterCard(
-                            semester = backupDoc.settings.semester.orEmpty(),
-                            onSemesterChange = onSemesterChange,
-                        )
-                        BreaksCard(
-                            breaks = backupDoc.settings.breaks.orEmpty(),
-                            onAddBreak = onAddBreak,
-                            onRemoveBreak = onRemoveBreak,
-                        )
-                    }
-                    PlanDisplayCard(
-                        planHead = planHead,
-                        zoomValue = zoomValue,
-                        onPlanHeadChange = onPlanHeadChange,
-                        onZoomCommit = onZoomCommit,
+                val visible = SettingsLogic.visibleSections(query).filter { sectionAvailable(it) }
+                if (visible.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_search_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    IcsExportCard(
-                        doc = backupDoc,
-                        onExport = onExportIcs,
-                        onImportReplace = onImportIcsReplace,
-                        onSyncIcs = onSyncIcs,
-                    )
-                }
-            }
-
-            if (showSwitch && backupDoc != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.settings_switch_title))
-                    SemesterSwitchCard(doc = backupDoc, onApply = onApplySemesterSwitch)
-                }
-            }
-
-            if (showKinds && backupDoc != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.settings_kinds_title))
-                    KindsCard(
-                        kinds = remember(backupDoc.settings) { SettingsEdits.kindList(backupDoc.settings) },
-                        onRenameKind = onRenameKind,
-                        onDeleteKind = onDeleteKind,
-                        onAddKind = onAddKind,
-                    )
-                }
-            }
-
-            if (showNavigation) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.settings_navi_title))
-                    NavigationCard(
-                        startTab = startTab,
-                        navSide = navSide,
-                        checkSide = checkSide,
-                        onStartTabChange = onStartTabChange,
-                        onNavSideChange = onNavSideChange,
-                        onCheckSideChange = onCheckSideChange,
-                    )
-                }
-            }
-
-            if (showAccount) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.account_title))
+                } else {
                     AppCard {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(AppSpacing.cardPadding),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.account_signed_in_as),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = session?.email.orEmpty(),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            visible.forEachIndexed { index, key ->
+                                if (index > 0) SettingsListDivider()
+                                val row = SettingsLogic.SECTIONS.first { it.key == key }
+                                SettingsListRow(
+                                    section = row,
+                                    onClick = {
+                                        page = key
+                                        notifyPage = null
+                                    },
+                                )
+                            }
                         }
                     }
-                    OutlinedButton(
-                        onClick = onOpenAccount,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(AppSpacing.buttonHeight),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.settings_open_account))
+                }
+                if (onBack == null) {
+                    Text(
+                        text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else if (section.key == SettingsLogic.SECTION_REMINDERS && currentNotifyPage != null) {
+                val np = notifyPages.first { it.key == currentNotifyPage }
+                SettingsPageHeader(
+                    title = np.title,
+                    colorArgb = section.colorArgb,
+                    icon = AppIcon.BELL,
+                    onBack = ::goBack,
+                )
+                when (np.key) {
+                    SettingsLogic.NOTIFY_DEVICE -> ReminderSettingsCard(
+                        settings = reminderSettings,
+                        onEnabledChange = onRemindersEnabledChange,
+                        onTimeChange = onReminderTimeChange,
+                        onLeadChange = onReminderLeadChange,
+                        showTitle = false,
+                    )
+                    SettingsLogic.NOTIFY_TEST -> TestNotifyCard(onTestReminder = onTestReminder)
+                    SettingsLogic.NOTIFY_MODULES -> if (notifySettings != null) {
+                        ModuleRemindersBody(
+                            settings = notifySettings,
+                            modules = notifyModules,
+                            onGlobalLeadChange = onNotifyLeadChange,
+                            onModuleEnabledChange = onModuleNotifyEnabledChange,
+                            onModuleLeadChange = onModuleNotifyLeadChange,
+                        )
                     }
-                    OutlinedButton(
-                        onClick = onOpenTrash,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(AppSpacing.buttonHeight),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.settings_open_trash))
+                    SettingsLogic.NOTIFY_CUSTOM -> if (notifySettings != null) {
+                        CustomRemindersBody(
+                            settings = notifySettings,
+                            onCustomSave = onCustomReminderSave,
+                            onCustomEnabledChange = onCustomReminderEnabledChange,
+                            onCustomDelete = onCustomReminderDelete,
+                        )
                     }
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(AppSpacing.buttonHeight),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.action_sign_out))
+                    SettingsLogic.NOTIFY_FRISTEN -> if (notifySettings != null) {
+                        FristenBody(
+                            settings = notifySettings,
+                            onFristenEnabledChange = onFristenEnabledChange,
+                            onFristenTimeChange = onFristenTimeChange,
+                        )
+                    }
+                    SettingsLogic.NOTIFY_BRIEFING -> if (notifySettings != null) {
+                        val now = Calendar.getInstance()
+                        val nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+                        val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                        val todayIso = dayFormat.format(now.time)
+                        val tomorrow = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+                        val tomorrowIso = dayFormat.format(tomorrow.time)
+                        val preview = backupDoc?.let { doc ->
+                            SettingsLogic.briefingPreview(
+                                data = doc,
+                                timeMinutes = notifySettings.briefing.normalized().timeMinutes,
+                                nowMinutes = nowMinutes,
+                                todayIso = todayIso,
+                                tomorrowIso = tomorrowIso,
+                            ).takeIf { it.isNotBlank() }
+                        }
+                        BriefingBody(
+                            settings = notifySettings,
+                            preview = preview,
+                            onBriefingEnabledChange = onBriefingEnabledChange,
+                            onBriefingTimeChange = onBriefingTimeChange,
+                            onPrepareBriefing = onPrepareBriefing,
+                        )
+                    }
+                    SettingsLogic.NOTIFY_QUIET -> if (notifySettings != null) {
+                        QuietBody(
+                            settings = notifySettings,
+                            onQuietEnabledChange = onQuietEnabledChange,
+                            onQuietFromChange = onQuietFromChange,
+                            onQuietToChange = onQuietToChange,
+                        )
                     }
                 }
-            }
-
-            if (showCoach) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.settings_section_coach))
-                    CoachGoalCard(goal = coachGoal, onGoalChange = onCoachGoalChange)
-                }
-            }
-
-            if (showReminders) {
-                ReminderSettingsCard(
-                    settings = reminderSettings,
-                    onEnabledChange = onRemindersEnabledChange,
-                    onTimeChange = onReminderTimeChange,
-                    onLeadChange = onReminderLeadChange,
-                    onTestReminder = onTestReminder,
+            } else {
+                SettingsPageHeader(
+                    title = section.title,
+                    colorArgb = section.colorArgb,
+                    icon = settingsSectionIcon(section.key),
+                    onBack = ::goBack,
                 )
-                if (notifySettings != null) {
-                    ModuleReminderSettingsCard(
-                        settings = notifySettings,
-                        modules = notifyModules,
-                        onGlobalLeadChange = onNotifyLeadChange,
-                        onModuleEnabledChange = onModuleNotifyEnabledChange,
-                        onModuleLeadChange = onModuleNotifyLeadChange,
-                        onFristenEnabledChange = onFristenEnabledChange,
-                        onFristenTimeChange = onFristenTimeChange,
-                    )
-                    NotifyExtrasCard(
-                        settings = notifySettings,
-                        onQuietEnabledChange = onQuietEnabledChange,
-                        onQuietFromChange = onQuietFromChange,
-                        onQuietToChange = onQuietToChange,
-                        onBriefingEnabledChange = onBriefingEnabledChange,
-                        onBriefingTimeChange = onBriefingTimeChange,
-                        onCustomSave = onCustomReminderSave,
-                        onCustomEnabledChange = onCustomReminderEnabledChange,
-                        onCustomDelete = onCustomReminderDelete,
-                    )
+                when (section.key) {
+                    SettingsLogic.SECTION_APPEARANCE -> {
+                        ThemeCard(
+                            themeMode = themeMode,
+                            onThemeModeChange = onThemeModeChange,
+                        )
+                        AppearanceCard(
+                            darkMode = darkMode,
+                            look = design.look,
+                            colors = design.colors,
+                            customPresets = backupDoc?.settings?.presets.orEmpty(),
+                            dynDay = dynDay,
+                            onLookChange = onLookChange,
+                            onColorsChange = onColorsChange,
+                            onSavePreset = onSaveDesignPreset,
+                            onDeletePreset = onDeleteDesignPreset,
+                            onPresetApplied = onPresetApplied,
+                        )
+                        DayTimeCard(
+                            dynDay = dynDay,
+                            daySlots = daySlots,
+                            customPresets = backupDoc?.settings?.presets.orEmpty(),
+                            onDynDayChange = onDynDayChange,
+                            onSlotsChange = onDaySlotsChange,
+                        )
+                        FontDisplayCard(
+                            fontScale = fontScale,
+                            onFontScaleChange = onFontScaleChange,
+                            font = font,
+                            onFontChange = onFontChange,
+                        )
+                        ThemeColorsCard(
+                            darkMode = darkMode,
+                            colors = design.colors,
+                            onColorsChange = onColorsChange,
+                        )
+                        CategoryColorsCard(
+                            doc = backupDoc ?: UserData(),
+                            onCategoryColorChange = onCategoryColorChange,
+                        )
+                    }
+
+                    SettingsLogic.SECTION_SCHEDULE -> {
+                        if (backupDoc != null) {
+                            SemesterCard(
+                                semester = backupDoc.settings.semester.orEmpty(),
+                                onSemesterChange = onSemesterChange,
+                            )
+                            BreaksCard(
+                                breaks = backupDoc.settings.breaks.orEmpty(),
+                                onAddBreak = onAddBreak,
+                                onRemoveBreak = onRemoveBreak,
+                            )
+                        }
+                        IcsExportCard(
+                            doc = backupDoc,
+                            onExport = onExportIcs,
+                            onImportReplace = onImportIcsReplace,
+                            onSyncIcs = onSyncIcs,
+                        )
+                        PlanDisplayCard(
+                            planHead = planHead,
+                            zoomValue = zoomValue,
+                            onPlanHeadChange = onPlanHeadChange,
+                            onZoomCommit = onZoomCommit,
+                        )
+                    }
+
+                    SettingsLogic.SECTION_SWITCH -> if (backupDoc != null) {
+                        SemesterSwitchCard(doc = backupDoc, onApply = onApplySemesterSwitch)
+                    }
+
+                    SettingsLogic.SECTION_KINDS -> if (backupDoc != null) {
+                        KindsCard(
+                            kinds = SettingsEdits.kindList(backupDoc.settings),
+                            onRenameKind = onRenameKind,
+                            onDeleteKind = onDeleteKind,
+                            onAddKind = onAddKind,
+                        )
+                    }
+
+                    SettingsLogic.SECTION_COACH -> CoachGoalCard(goal = coachGoal, onGoalChange = onCoachGoalChange)
+
+                    SettingsLogic.SECTION_REMINDERS -> {
+                        AppCard {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                notifyPages.forEachIndexed { index, np ->
+                                    if (index > 0) SettingsListDivider()
+                                    NotifyListRow(page = np, onClick = { notifyPage = np.key })
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsLogic.SECTION_NAVIGATION -> {
+                        NavigationCard(
+                            startTab = startTab,
+                            navSide = navSide,
+                            checkSide = checkSide,
+                            onStartTabChange = onStartTabChange,
+                            onNavSideChange = onNavSideChange,
+                            onCheckSideChange = onCheckSideChange,
+                        )
+                        ToolsCard(
+                            onEditLayout = onEditLayout,
+                            onSwitchBar = onSwitchBar,
+                        )
+                    }
+
+                    SettingsLogic.SECTION_KI -> {
+                        KiKeyCard(
+                            signedIn = session != null,
+                            keyState = keyState,
+                            onSaveKey = onSaveKey,
+                            onDeleteKey = onDeleteKey,
+                        )
+                    }
+
+                    SettingsLogic.SECTION_DEVICES -> {
+                        DevicesCard(
+                            signedIn = session != null,
+                            devicesState = devicesState,
+                            onRefresh = onRefreshDevices,
+                            onSignOutDevice = onSignOutDevice,
+                        )
+                    }
+
+                    SettingsLogic.SECTION_DIAGNOSE -> {
+                        val snapshot = DiagnosticsLogic.snapshot(
+                            doc = backupDoc,
+                            signedIn = session != null,
+                            lastSyncAtMillis = lastSyncAtMillis,
+                            conflicts = conflicts,
+                            online = DeviceNetwork.isOnline(context),
+                            localKb = LocalStorageUsage.localKb(context),
+                            stands = localStandCount,
+                        )
+                        DiagnoseCard(
+                            snapshot = snapshot,
+                            syncError = syncError,
+                            onSyncNow = onSyncNow,
+                            onSaveStand = onSaveLocalStand,
+                            onReloadApp = onReloadApp,
+                        )
+                        UpdateSection(
+                            updateState = updateState,
+                            onCheckUpdate = onCheckUpdate,
+                            onDownloadUpdate = onDownloadUpdate,
+                            onInstallUpdate = onInstallUpdate,
+                            onOpenInstallSettings = onOpenInstallSettings,
+                        )
+                    }
+
+                    SettingsLogic.SECTION_BACKUP -> {
+                        if (session != null) {
+                            KontoCard(
+                                email = session.email,
+                                onOpenAccount = onOpenAccount,
+                                onSignOut = onSignOut,
+                            )
+                        }
+                        if (backupDoc != null) {
+                            BackupCard(
+                                doc = backupDoc,
+                                design = design,
+                                darkTheme = darkMode,
+                                onImport = onImportBackup,
+                            )
+                        }
+                        CloudCard(
+                            email = session?.email,
+                            isSigningIn = isSigningIn,
+                            authMessage = authMessage,
+                            onSignIn = onSignIn,
+                            onSyncNow = onSyncNow,
+                            onSignOut = onSignOut,
+                        )
+                        if (backupDoc != null) {
+                            LocalStandsCard(stands = localStands, onRestore = onRestoreLocalStand)
+                            TrashCard(
+                                trashCount = backupDoc.trash.size,
+                                onOpenTrash = onOpenTrash,
+                            )
+                            ResetAllCard(onResetAll = onResetAll)
+                        }
+                    }
                 }
-            }
-
-            if (showBackup) {
-                if (backupDoc != null) {
-                    BackupCard(
-                        doc = backupDoc,
-                        design = design,
-                        darkTheme = darkMode,
-                        onImport = onImportBackup,
-                    )
-                }
-                CloudCard(
-                    email = session?.email,
-                    isSigningIn = isSigningIn,
-                    authMessage = authMessage,
-                    onSignIn = onSignIn,
-                    onSyncNow = onSyncNow,
-                    onSignOut = onSignOut,
-                )
-                if (backupDoc != null) {
-                    LocalStandsCard(stands = localStands, onRestore = onRestoreLocalStand)
-                    ResetAllCard(onResetAll = onResetAll)
-                }
-            }
-
-            if (showKi) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.settings_section_ki))
-                    KiKeyCard(
-                        signedIn = session != null,
-                        keyState = keyState,
-                        onSaveKey = onSaveKey,
-                        onDeleteKey = onDeleteKey,
-                    )
-                }
-            }
-
-            if (showDevices) {
-                DevicesCard(
-                    signedIn = session != null,
-                    devicesState = devicesState,
-                    onRefresh = onRefreshDevices,
-                    onSignOutDevice = onSignOutDevice,
-                )
-            }
-
-            if (showDiagnose) {
-                val snapshot = DiagnosticsLogic.snapshot(
-                    doc = backupDoc,
-                    signedIn = session != null,
-                    lastSyncAtMillis = lastSyncAtMillis,
-                    conflicts = conflicts,
-                    online = DeviceNetwork.isOnline(context),
-                    localKb = LocalStorageUsage.localKb(context),
-                    stands = localStandCount,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(text = stringResource(R.string.settings_section_diagnose))
-                    DiagnoseCard(
-                        snapshot = snapshot,
-                        syncError = syncError,
-                        onSyncNow = onSyncNow,
-                        onSaveStand = onSaveLocalStand,
-                        onReloadApp = onReloadApp,
-                    )
-                }
-            }
-
-            if (showUpdates) {
-                UpdateSection(
-                    updateState = updateState,
-                    onCheckUpdate = onCheckUpdate,
-                    onDownloadUpdate = onDownloadUpdate,
-                    onInstallUpdate = onInstallUpdate,
-                    onOpenInstallSettings = onOpenInstallSettings,
-                )
-            }
-
-            if (onBack == null) {
-                Text(
-                    text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

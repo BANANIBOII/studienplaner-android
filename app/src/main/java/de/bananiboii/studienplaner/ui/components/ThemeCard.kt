@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.ThemeMode
 
+/** „Hell oder dunkel“ wie `seiteDarstUI` der Web-App: Hell, Dunkel, Wie Gerät. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeCard(
@@ -24,46 +25,45 @@ fun ThemeCard(
     onThemeModeChange: (ThemeMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SectionTitle(text = stringResource(R.string.theme_card_title))
-        AppCard {
-            Column(
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_theme_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.settings_theme_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.theme_card_text),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ThemeOptionChip(
+                    label = stringResource(R.string.theme_light),
+                    selected = themeMode == ThemeMode.LIGHT,
+                    onClick = { onThemeModeChange(ThemeMode.LIGHT) },
                 )
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemeOptionChip(
-                        label = stringResource(R.string.theme_system),
-                        selected = themeMode == ThemeMode.SYSTEM,
-                        onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
-                    )
-                    ThemeOptionChip(
-                        label = stringResource(R.string.theme_light),
-                        selected = themeMode == ThemeMode.LIGHT,
-                        onClick = { onThemeModeChange(ThemeMode.LIGHT) },
-                    )
-                    ThemeOptionChip(
-                        label = stringResource(R.string.theme_dark),
-                        selected = themeMode == ThemeMode.DARK,
-                        onClick = { onThemeModeChange(ThemeMode.DARK) },
-                    )
-                }
+                ThemeOptionChip(
+                    label = stringResource(R.string.theme_dark),
+                    selected = themeMode == ThemeMode.DARK,
+                    onClick = { onThemeModeChange(ThemeMode.DARK) },
+                )
+                ThemeOptionChip(
+                    label = stringResource(R.string.theme_system),
+                    selected = themeMode == ThemeMode.SYSTEM,
+                    onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
+                )
             }
         }
     }

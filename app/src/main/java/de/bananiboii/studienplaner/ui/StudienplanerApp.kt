@@ -619,6 +619,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         onRefreshDevices = { appViewModel.loadDevices(force = true) },
                         onSignOutDevice = appViewModel::signOutDevice,
                         onResetAll = appViewModel::resetAllData,
+                        onPrepareBriefing = appViewModel::prepareBriefing,
                         onBack = { showLoginSettings = false },
                         modifier = Modifier
                             .fillMaxSize()
@@ -975,6 +976,12 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                             onSignOutDevice = appViewModel::signOutDevice,
                                             onResetAll = appViewModel::resetAllData,
                                             onSignOut = signOut,
+                                            onEditLayout = {
+                                                showSettings = false
+                                                layoutEdit = !layoutEdit
+                                            },
+                                            onSwitchBar = { appViewModel.toggleNavSide() },
+                                            onPrepareBriefing = appViewModel::prepareBriefing,
                                             onBack = { showSettings = false },
                                             modifier = Modifier.fillMaxSize(),
                                         )

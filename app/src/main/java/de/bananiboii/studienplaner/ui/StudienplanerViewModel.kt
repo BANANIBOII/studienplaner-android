@@ -1422,6 +1422,12 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
         applyLocalEdit { doc, now -> BackupJson.applyToDoc(doc, parts, chosen, now) }
     }
 
+    /** Bereitet das Tagesbriefing sofort für den nächsten Versand vor („Jetzt vorbereiten“). */
+    fun prepareBriefing() {
+        scheduleRemindersFromState()
+        Toast.makeText(app, R.string.notify_briefing_prepared, Toast.LENGTH_SHORT).show()
+    }
+
     /** Plant eine Test-Erinnerung in etwa einer Minute. */
     fun scheduleTestReminder() {
         val app = getApplication<Application>()

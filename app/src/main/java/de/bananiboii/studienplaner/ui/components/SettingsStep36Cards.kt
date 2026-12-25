@@ -2,6 +2,8 @@ package de.bananiboii.studienplaner.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.AccountDevice
+import de.bananiboii.studienplaner.data.AppFont
 import de.bananiboii.studienplaner.data.AuthFailure
 import de.bananiboii.studienplaner.data.FontScale
 import de.bananiboii.studienplaner.data.PlanSettings
@@ -43,10 +46,14 @@ import de.bananiboii.studienplaner.ui.KeyUiState
 import de.bananiboii.studienplaner.ui.messageRes
 import kotlin.math.roundToInt
 
+/** „Schrift & Anzeige“ wie `seiteDarstUI` der Web-App: Schriftgröße, Schriftart, (Scrollbalken nur im Browser). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FontScaleCard(
+fun FontDisplayCard(
     fontScale: Int,
     onFontScaleChange: (Int) -> Unit,
+    font: AppFont,
+    onFontChange: (AppFont) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var sliderValue by remember(fontScale) { mutableStateOf(FontScale.normalize(fontScale).toFloat()) }
@@ -79,6 +86,26 @@ fun FontScaleCard(
                     onFontScaleChange(next)
                 },
             )
+            Text(
+                text = stringResource(R.string.settings_font_family_label),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AppFont.entries.forEach { entry ->
+                    FilterChip(
+                        selected = font == entry,
+                        onClick = { onFontChange(entry) },
+                        label = { Text(entry.label) },
+                        shape = MaterialTheme.shapes.small,
+                    )
+                }
+            }
         }
     }
 }

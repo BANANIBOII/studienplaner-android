@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui.components
 
 import android.app.TimePickerDialog
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -35,166 +37,182 @@ import de.bananiboii.studienplaner.reminders.NotifySettings
 import de.bananiboii.studienplaner.reminders.ReminderLogic
 
 /**
- * Modul-Erinnerungen und Fristen am Morgen wie in der Web-App.
- * Die Werte liegen in `settings.notify` und werden mit der Cloud geteilt.
+ * Modul-Erinnerungen wie `modNotifyUI` der Web-App: Vorwarnzeit für alle und je Modul an/aus
+ * mit eigener Vorwarnzeit. Die Werte liegen in `settings.notify` und werden mit der Cloud geteilt.
  */
 @Composable
-fun ModuleReminderSettingsCard(
+fun ModuleRemindersBody(
     settings: NotifySettings,
     modules: List<NotifyModuleOption>,
     onGlobalLeadChange: (Int) -> Unit,
     onModuleEnabledChange: (String, Boolean) -> Unit,
     onModuleLeadChange: (String, Int?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.module_reminders_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.module_reminders_text),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.module_reminders_lead_all),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                LeadDropdown(
+                    current = settings.lead,
+                    defaultLead = null,
+                    onSelect = { value -> if (value != null) onGlobalLeadChange(value) },
+                )
+            }
+            Text(
+                text = stringResource(R.string.module_reminders_per_module),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            if (modules.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.module_reminders_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                modules.forEachIndexed { index, module ->
+                    if (index > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = module.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Switch(
+                                checked = module.on,
+                                onCheckedChange = { checked -> onModuleEnabledChange(module.name, checked) },
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.module_reminders_lead_module),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            LeadDropdown(
+                                current = module.lead,
+                                defaultLead = settings.lead,
+                                onSelect = { value -> onModuleLeadChange(module.name, value) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Fristen am Morgen wie `fristenNotifyUI` der Web-App. */
+@Composable
+fun FristenBody(
+    settings: NotifySettings,
     onFristenEnabledChange: (Boolean) -> Unit,
     onFristenTimeChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val fristenTimePickerTitle = stringResource(R.string.fristen_time_picker_title)
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SectionTitle(text = stringResource(R.string.module_reminders_title))
-        AppCard {
-            Column(
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.fristen_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .clickable { onFristenEnabledChange(!settings.fristenOn) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Checkbox(
+                    checked = settings.fristenOn,
+                    onCheckedChange = onFristenEnabledChange,
+                )
+                Text(
+                    text = stringResource(R.string.fristen_text),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.module_reminders_text),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = stringResource(R.string.fristen_time_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                Spacer(Modifier.width(12.dp))
+                val normalized = settings.fristenTimeMinutes.coerceIn(0, 23 * 60 + 59)
+                OutlinedButton(
+                    onClick = {
+                        val dialog = TimePickerDialog(
+                            context,
+                            { _, selectedHour, selectedMinute ->
+                                onFristenTimeChange(selectedHour * 60 + selectedMinute)
+                            },
+                            normalized / 60,
+                            normalized % 60,
+                            true,
+                        )
+                        dialog.setTitle(fristenTimePickerTitle)
+                        dialog.show()
+                    },
+                    enabled = settings.fristenOn,
+                    modifier = Modifier.height(AppSpacing.buttonHeight),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
-                    Text(
-                        text = stringResource(R.string.module_reminders_lead_all),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    LeadDropdown(
-                        current = settings.lead,
-                        defaultLead = null,
-                        onSelect = { value -> if (value != null) onGlobalLeadChange(value) },
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                if (modules.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.module_reminders_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    modules.forEachIndexed { index, module ->
-                        if (index > 0) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = module.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Switch(
-                                    checked = module.on,
-                                    onCheckedChange = { checked -> onModuleEnabledChange(module.name, checked) },
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.module_reminders_lead_module),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                LeadDropdown(
-                                    current = module.lead,
-                                    defaultLead = settings.lead,
-                                    onSelect = { value -> onModuleLeadChange(module.name, value) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        SectionTitle(text = stringResource(R.string.fristen_title))
-        AppCard {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.fristen_text),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Switch(
-                        checked = settings.fristenOn,
-                        onCheckedChange = onFristenEnabledChange,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.fristen_time_label),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    val normalized = settings.fristenTimeMinutes.coerceIn(0, 23 * 60 + 59)
-                    OutlinedButton(
-                        onClick = {
-                            val dialog = TimePickerDialog(
-                                context,
-                                { _, selectedHour, selectedMinute ->
-                                    onFristenTimeChange(selectedHour * 60 + selectedMinute)
-                                },
-                                normalized / 60,
-                                normalized % 60,
-                                true,
-                            )
-                            dialog.setTitle(fristenTimePickerTitle)
-                            dialog.show()
-                        },
-                        enabled = settings.fristenOn,
-                        modifier = Modifier.height(AppSpacing.buttonHeight),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(ReminderLogic.formatClock(settings.fristenTimeMinutes))
-                    }
+                    Text(ReminderLogic.formatClock(settings.fristenTimeMinutes))
                 }
             }
         }

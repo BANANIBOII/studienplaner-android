@@ -15,6 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 
@@ -79,17 +83,16 @@ fun CoachGoalCard(
                     }
                 }
             }
+            val units = pluralStringResource(R.plurals.coach_goal_units, current, current)
+            val prefix = stringResource(R.string.coach_goal_current_prefix)
+            val suffix = stringResource(R.string.coach_goal_current_suffix)
             Text(
-                text = stringResource(
-                    R.string.coach_goal_current,
-                    pluralStringResource(R.plurals.coach_goal_units, current, current),
-                ),
+                text = buildAnnotatedString {
+                    append(prefix)
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(units) }
+                    append(suffix)
+                },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.coach_goal_sync),
-                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

@@ -37,15 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.AppLook
+import de.bananiboii.studienplaner.data.DayTimeDesign
 import de.bananiboii.studienplaner.data.DesignColors
 import de.bananiboii.studienplaner.data.DesignPresets
 import de.bananiboii.studienplaner.data.Preset
 import de.bananiboii.studienplaner.data.ThemeColors
 import de.bananiboii.studienplaner.data.parseHexColor
+import java.util.Calendar
 
 private val ColorPalette = listOf(
     "#2dd4bf", "#14b8a6", "#0f766e", "#38bdf8", "#2563eb", "#60a5fa", "#6366f1", "#7c3aed", "#a78bfa",
@@ -64,14 +67,18 @@ private fun presetMatches(p: Preset, current: DesignColors): Boolean {
     return c.dark.toMap() == current.dark.toMap() && c.light.toMap() == current.light.toMap()
 }
 
-/** Design-Auswahl der Web-App: Glas, Material 3, Papier und Expressiv, Vorlagen und Farbwahl. */
+/**
+ * Design-Karte wie `viewDesignCardUI` der Web-App: Glas, Material 3, Papier und Expressiv,
+ * aktuelles Design mit Vorschau, alle Vorlagen und „Aktuelles Design speichern“.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceCard(
-    darkMode: Boolean,
     look: AppLook,
     colors: DesignColors,
     customPresets: List<Preset>,
+    darkMode: Boolean = false,
+    dynDay: Boolean = false,
     onLookChange: (AppLook) -> Unit,
     onColorsChange: (DesignColors) -> Unit,
     onSavePreset: (String) -> Unit,
@@ -79,141 +86,110 @@ fun AppearanceCard(
     onPresetApplied: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var colorKey by remember { mutableStateOf<String?>(null) }
     var saveDialog by remember { mutableStateOf(false) }
     var deleteCandidate by remember { mutableStateOf<Preset?>(null) }
 
-    val activeName = DesignPresets.BUILTIN.firstOrNull { it.isActive(colors) }?.name
-        ?: customPresets.firstOrNull { presetMatches(it, colors) }?.name?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.design_custom_name)
+    val activeName = if (dynDay) {
+        val slot = DayTimeDesign.SLOTS[DayTimeDesign.slotIndex(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))]
+        stringResource(R.string.design_auto_name, slot.label)
+    } else {
+        DesignPresets.BUILTIN.firstOrNull { it.isActive(colors) }?.name
+            ?: customPresets.firstOrNull { presetMatches(it, colors) }?.name?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.design_custom_name)
+    }
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AppSpacing.section)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle(text = stringResource(R.string.design_title))
-            AppCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(AppSpacing.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.design_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.design_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AppLook.entries.forEach { entry ->
+                    FilterChip(
+                        selected = look == entry,
+                        onClick = { onLookChange(entry) },
+                        label = { Text(lookLabel(entry), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        shape = MaterialTheme.shapes.small,
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AppLook.entries.forEach { entry ->
-                            FilterChip(
-                                selected = look == entry,
-                                onClick = { onLookChange(entry) },
-                                label = { Text(lookLabel(entry), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                shape = MaterialTheme.shapes.small,
-                            )
-                        }
-                    }
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = stringResource(R.string.design_current, activeName),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = activeName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = stringResource(R.string.design_presets_title),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = stringResource(R.string.design_device),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DesignPresets.BUILTIN.forEach { preset ->
-                        PresetRow(
-                            name = preset.name,
-                            colors = preset.colors,
-                            active = preset.isActive(colors),
-                            onApply = {
-                                onColorsChange(preset.colors)
-                                onPresetApplied()
-                            },
-                        )
-                    }
-                    customPresets.forEach { p ->
-                        val pc = presetColors(p)
-                        if (pc != null) {
-                            PresetRow(
-                                name = p.name.orEmpty(),
-                                colors = pc,
-                                active = presetMatches(p, colors),
-                                onApply = {
-                                    onColorsChange(pc)
-                                    onPresetApplied()
-                                },
-                                onDelete = if (!p.id.isNullOrBlank()) ({ deleteCandidate = p }) else null,
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = { saveDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(AppSpacing.buttonHeight),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.design_save_current))
-                    }
                 }
+                PresetPreview(
+                    colors = colors.forMode(darkMode).mergedWithDefaults(darkMode),
+                    dark = darkMode,
+                )
             }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val modeName = stringResource(if (darkMode) R.string.colors_mode_dark else R.string.colors_mode_light)
-            SectionTitle(text = stringResource(R.string.colors_title_mode, modeName))
-            AppCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(AppSpacing.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.colors_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(
+                text = stringResource(R.string.design_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DesignPresets.BUILTIN.forEach { preset ->
+                PresetRow(
+                    name = preset.name,
+                    colors = preset.colors,
+                    active = !dynDay && preset.isActive(colors),
+                    onApply = {
+                        onColorsChange(preset.colors)
+                        onPresetApplied()
+                    },
+                )
+            }
+            customPresets.forEach { p ->
+                val pc = presetColors(p)
+                if (pc != null) {
+                    PresetRow(
+                        name = p.name.orEmpty(),
+                        colors = pc,
+                        active = !dynDay && presetMatches(p, colors),
+                        onApply = {
+                            onColorsChange(pc)
+                            onPresetApplied()
+                        },
+                        onDelete = if (!p.id.isNullOrBlank()) ({ deleteCandidate = p }) else null,
                     )
-                    val effective = colors.forMode(darkMode).mergedWithDefaults(darkMode)
-                    ThemeColors.EDITABLE_KEYS.forEach { key ->
-                        ColorRow(
-                            label = colorLabel(key),
-                            value = effective.value(key).orEmpty(),
-                            onClick = { colorKey = key },
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { onColorsChange(colors.withMode(darkMode, ThemeColors())) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(AppSpacing.buttonHeight),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.colors_reset))
-                    }
                 }
             }
+            OutlinedButton(
+                onClick = { saveDialog = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(AppSpacing.buttonHeight),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.design_save_current))
+            }
         }
-    }
-
-    val editingKey = colorKey
-    if (editingKey != null) {
-        ColorPickerDialog(
-            title = stringResource(R.string.color_picker_title, colorLabel(editingKey)),
-            current = colors.forMode(darkMode).value(editingKey),
-            onPick = { picked ->
-                val modeColors = colors.forMode(darkMode).with(editingKey, picked)
-                onColorsChange(colors.withMode(darkMode, modeColors))
-                colorKey = null
-            },
-            onDismiss = { colorKey = null },
-        )
     }
 
     if (saveDialog) {
@@ -283,6 +259,69 @@ fun AppearanceCard(
                     Text(stringResource(R.string.event_cancel))
                 }
             },
+        )
+    }
+}
+
+/** Farben-Karte wie `seiteDarstUI` der Web-App: „Farben (Hell-Modus)“ mit eigenen Farben je Modus. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemeColorsCard(
+    darkMode: Boolean,
+    colors: DesignColors,
+    onColorsChange: (DesignColors) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var colorKey by remember { mutableStateOf<String?>(null) }
+    val modeName = stringResource(if (darkMode) R.string.colors_mode_dark else R.string.colors_mode_light)
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.colors_title_mode, modeName),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.colors_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val effective = colors.forMode(darkMode).mergedWithDefaults(darkMode)
+            ThemeColors.EDITABLE_KEYS.forEach { key ->
+                ColorRow(
+                    label = colorLabel(key),
+                    value = effective.value(key).orEmpty(),
+                    onClick = { colorKey = key },
+                )
+            }
+            OutlinedButton(
+                onClick = { onColorsChange(colors.withMode(darkMode, ThemeColors())) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(AppSpacing.buttonHeight),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.colors_reset))
+            }
+        }
+    }
+
+    val editingKey = colorKey
+    if (editingKey != null) {
+        ColorPickerDialog(
+            title = stringResource(R.string.color_picker_title, colorLabel(editingKey)),
+            current = colors.forMode(darkMode).value(editingKey),
+            onPick = { picked ->
+                val modeColors = colors.forMode(darkMode).with(editingKey, picked)
+                onColorsChange(colors.withMode(darkMode, modeColors))
+                colorKey = null
+            },
+            onDismiss = { colorKey = null },
         )
     }
 }

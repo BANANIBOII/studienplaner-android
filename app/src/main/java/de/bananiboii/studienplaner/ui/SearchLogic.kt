@@ -22,14 +22,6 @@ data class SearchGroup(val title: String, val results: List<SearchResult>)
 object SearchLogic {
     const val MAX_PER_GROUP = 12
 
-    private val SETTINGS_TITLES = listOf(
-        SettingsLogic.SECTION_ACCOUNT to "Konto & Papierkorb",
-        SettingsLogic.SECTION_APPEARANCE to "Darstellung",
-        SettingsLogic.SECTION_REMINDERS to "Erinnerungen",
-        SettingsLogic.SECTION_BACKUP to "Sicherung",
-        SettingsLogic.SECTION_UPDATES to "Updates",
-    )
-
     fun search(data: UserData, rawQuery: String): List<SearchGroup> {
         val q = rawQuery.trim().lowercase()
         if (q.isEmpty()) return emptyList()
@@ -112,10 +104,9 @@ object SearchLogic {
             }
         }
 
-        val settings = SETTINGS_TITLES.mapNotNull { (key, title) ->
-            val section = SettingsLogic.SECTIONS.firstOrNull { it.key == key } ?: return@mapNotNull null
-            if (hit(title, section.keywords)) {
-                SearchResult(SearchKind.SETTINGS, title, "Einstellungen", key)
+        val settings = SettingsLogic.SECTIONS.mapNotNull { section ->
+            if (hit(section.title, section.description, section.keywords)) {
+                SearchResult(SearchKind.SETTINGS, section.title, section.description, section.key)
             } else {
                 null
             }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,70 +47,72 @@ private val JS_DAY_SHORT = mapOf(1 to "Mo", 2 to "Di", 3 to "Mi", 4 to "Do", 5 t
 private val WORKDAYS = setOf(1, 2, 3, 4, 5)
 
 /**
- * Benachrichtigungen wie in der Web-App: Ruhezeit, Tagesbriefing und feste Erinnerungen.
+ * Ruhezeit, Tagesbriefing und feste Erinnerungen wie `notifyDetailsUI` der Web-App.
  * Die Werte liegen in `settings.notify` (Web-Format) und werden mit der Cloud geteilt.
  */
 @Composable
-fun NotifyExtrasCard(
+fun QuietBody(
     settings: NotifySettings,
     onQuietEnabledChange: (Boolean) -> Unit,
     onQuietFromChange: (Int) -> Unit,
     onQuietToChange: (Int) -> Unit,
-    onBriefingEnabledChange: (Boolean) -> Unit,
-    onBriefingTimeChange: (Int) -> Unit,
-    onCustomSave: (CustomReminder) -> Unit,
-    onCustomEnabledChange: (String, Boolean) -> Unit,
-    onCustomDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    var editingCustom by remember { mutableStateOf<CustomReminder?>(null) }
-    var customDialogOpen by remember { mutableStateOf(false) }
     val quiet = settings.quiet.normalized()
-    val briefing = settings.briefing.normalized()
-    val customItems = settings.custom.filter { !it.briefing }
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SectionTitle(text = stringResource(R.string.notify_quiet_title))
-        AppCard {
-            Column(
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.notify_quiet_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .clickable { onQuietEnabledChange(!quiet.on) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Checkbox(checked = quiet.on, onCheckedChange = onQuietEnabledChange)
+                Text(
+                    text = stringResource(R.string.notify_quiet_switch),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = stringResource(R.string.notify_quiet_text),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (quiet.on) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.notify_quiet_switch),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.notify_quiet_text),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = quiet.on, onCheckedChange = onQuietEnabledChange)
-                }
-                if (quiet.on) {
-                    TimeRow(
-                        label = stringResource(R.string.notify_quiet_from),
+                    Text(
+                        text = stringResource(R.string.notify_quiet_from),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    TimeButton(
                         minutes = quiet.fromMinutes,
                         enabled = true,
                         pickerTitle = stringResource(R.string.notify_quiet_from_picker),
                         onPick = onQuietFromChange,
                     )
-                    TimeRow(
-                        label = stringResource(R.string.notify_quiet_to),
+                    Text(
+                        text = stringResource(R.string.notify_quiet_bis),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    TimeButton(
                         minutes = quiet.toMinutes,
                         enabled = true,
                         pickerTitle = stringResource(R.string.notify_quiet_to_picker),
@@ -118,85 +121,150 @@ fun NotifyExtrasCard(
                 }
             }
         }
+    }
+}
 
-        SectionTitle(text = stringResource(R.string.notify_briefing_title))
-        AppCard {
-            Column(
+@Composable
+fun BriefingBody(
+    settings: NotifySettings,
+    preview: String?,
+    onBriefingEnabledChange: (Boolean) -> Unit,
+    onBriefingTimeChange: (Int) -> Unit,
+    onPrepareBriefing: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val briefing = settings.briefing.normalized()
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .clickable { onBriefingEnabledChange(!briefing.on) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
+                Checkbox(checked = briefing.on, onCheckedChange = onBriefingEnabledChange)
+                Text(
+                    text = stringResource(R.string.notify_briefing_switch),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            TimeRow(
+                label = stringResource(R.string.notify_briefing_time_label),
+                minutes = briefing.timeMinutes,
+                enabled = briefing.on,
+                pickerTitle = stringResource(R.string.notify_briefing_time_picker),
+                onPick = onBriefingTimeChange,
+            )
+            Text(
+                text = stringResource(R.string.notify_briefing_text),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (briefing.on && preview != null) {
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
-                            text = stringResource(R.string.notify_briefing_switch),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = stringResource(R.string.notify_briefing_preview_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = stringResource(R.string.notify_briefing_text),
+                            text = preview,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = briefing.on, onCheckedChange = onBriefingEnabledChange)
                 }
-                TimeRow(
-                    label = stringResource(R.string.notify_briefing_time_label),
-                    minutes = briefing.timeMinutes,
-                    enabled = briefing.on,
-                    pickerTitle = stringResource(R.string.notify_briefing_time_picker),
-                    onPick = onBriefingTimeChange,
-                )
-            }
-        }
-
-        SectionTitle(text = stringResource(R.string.notify_custom_title))
-        AppCard {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(AppSpacing.cardPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            } else if (!briefing.on) {
                 Text(
-                    text = stringResource(R.string.notify_custom_text),
+                    text = stringResource(R.string.notify_briefing_off),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (customItems.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.notify_custom_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+            OutlinedButton(
+                onClick = onPrepareBriefing,
+                modifier = Modifier.height(AppSpacing.buttonHeight),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.notify_briefing_prepare))
+            }
+        }
+    }
+}
+
+@Composable
+fun CustomRemindersBody(
+    settings: NotifySettings,
+    onCustomSave: (CustomReminder) -> Unit,
+    onCustomEnabledChange: (String, Boolean) -> Unit,
+    onCustomDelete: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var editingCustom by remember { mutableStateOf<CustomReminder?>(null) }
+    var customDialogOpen by remember { mutableStateOf(false) }
+    val customItems = settings.custom.filter { !it.briefing }
+    AppCard(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(AppSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.notify_custom_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.notify_custom_text),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (customItems.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.notify_custom_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                customItems.forEach { item ->
+                    CustomReminderRow(
+                        item = item,
+                        onEnabledChange = { on -> onCustomEnabledChange(item.id, on) },
+                        onEdit = {
+                            editingCustom = item
+                            customDialogOpen = true
+                        },
                     )
-                } else {
-                    customItems.forEach { item ->
-                        CustomReminderRow(
-                            item = item,
-                            onEnabledChange = { on -> onCustomEnabledChange(item.id, on) },
-                            onEdit = {
-                                editingCustom = item
-                                customDialogOpen = true
-                            },
-                        )
-                    }
                 }
-                OutlinedButton(
-                    onClick = {
-                        editingCustom = null
-                        customDialogOpen = true
-                    },
-                    modifier = Modifier.height(AppSpacing.buttonHeight),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Text(stringResource(R.string.notify_custom_new))
-                }
+            }
+            OutlinedButton(
+                onClick = {
+                    editingCustom = null
+                    customDialogOpen = true
+                },
+                modifier = Modifier.height(AppSpacing.buttonHeight),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Text(stringResource(R.string.notify_custom_new))
             }
         }
     }
@@ -214,6 +282,37 @@ fun NotifyExtrasCard(
                 customDialogOpen = false
             },
         )
+    }
+}
+
+@Composable
+private fun TimeButton(
+    minutes: Int,
+    enabled: Boolean,
+    pickerTitle: String,
+    onPick: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val normalized = minutes.coerceIn(0, 23 * 60 + 59)
+    OutlinedButton(
+        onClick = {
+            val dialog = TimePickerDialog(
+                context,
+                { _, selectedHour, selectedMinute ->
+                    onPick(selectedHour * 60 + selectedMinute)
+                },
+                normalized / 60,
+                normalized % 60,
+                true,
+            )
+            dialog.setTitle(pickerTitle)
+            dialog.show()
+        },
+        enabled = enabled,
+        modifier = Modifier.height(AppSpacing.buttonHeight),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Text(NotifySettings.formatClock(normalized))
     }
 }
 

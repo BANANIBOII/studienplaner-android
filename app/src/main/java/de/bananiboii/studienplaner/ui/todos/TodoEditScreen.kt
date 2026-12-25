@@ -59,6 +59,7 @@ import de.bananiboii.studienplaner.ui.components.EditorDeleteButton
 import de.bananiboii.studienplaner.ui.components.NotFoundScreen
 import de.bananiboii.studienplaner.ui.components.SegmentedOptionRow
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
+import de.bananiboii.studienplaner.ui.events.EventEditLogic
 
 /**
  * Formular zum Anlegen und Ändern eines Eintrags wie `todoFormUI` der Web-App: Titel, Modul
@@ -77,6 +78,7 @@ fun TodoEditScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onUpdateSubs: ((Todo) -> Unit)? = null,
+    initialDateIso: String? = null,
 ) {
     BackHandler(onBack = onBack)
     val title = stringResource(if (isNew) R.string.todo_new_title else R.string.todo_edit_title)
@@ -102,7 +104,16 @@ fun TodoEditScreen(
     var priorityName by rememberSaveable {
         mutableStateOf(TodoEditLogic.formatPriorityForInput(existing))
     }
-    var dateText by rememberSaveable { mutableStateOf(TodoEditLogic.formatDateForInput(existing)) }
+    // Neue Einträge aus dem Kalender übernehmen den gewählten Tag (Web: `openTodoModal(null, date)`).
+    var dateText by rememberSaveable {
+        mutableStateOf(
+            if (existing == null && initialDateIso != null) {
+                EventEditLogic.formatDateForInput(initialDateIso)
+            } else {
+                TodoEditLogic.formatDateForInput(existing)
+            },
+        )
+    }
     var endDateText by rememberSaveable { mutableStateOf(TodoEditLogic.formatEndDateForInput(existing)) }
     var timeText by rememberSaveable { mutableStateOf(TodoEditLogic.formatTimeForInput(existing)) }
     var durationText by rememberSaveable { mutableStateOf(TodoEditLogic.formatDurationForInput(existing)) }

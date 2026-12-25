@@ -275,6 +275,26 @@ object WeekLogic {
     fun weekOffsetForDayOffset(dayOffset: Int, todayWeekdayIndex: Int): Int =
         Math.floorDiv(dayOffset + todayWeekdayIndex, 7)
 
+    /** Tagesversatz von heute zu einem ISO-Datum, z. B. für „Im Stundenplan“ aus dem Kalender. */
+    fun dayOffsetForIso(todayMillis: Long, iso: String, timeZone: TimeZone = TimeZone.getDefault()): Int {
+        val parts = iso.trim().split("-")
+        if (parts.size != 3) return 0
+        val year = parts[0].toIntOrNull() ?: return 0
+        val month = parts[1].toIntOrNull() ?: return 0
+        val day = parts[2].toIntOrNull() ?: return 0
+        if (month !in 1..12 || day !in 1..31) return 0
+        val cal = Calendar.getInstance(timeZone).apply {
+            clear()
+            set(year, month - 1, day, 12, 0, 0)
+        }
+        val valid = cal.get(Calendar.YEAR) == year &&
+            cal.get(Calendar.MONTH) == month - 1 &&
+            cal.get(Calendar.DAY_OF_MONTH) == day
+        if (!valid) return 0
+        val todayCal = calendarAtNoon(todayMillis, timeZone)
+        return Math.round((cal.timeInMillis - todayCal.timeInMillis) / 86_400_000.0).toInt()
+    }
+
     /** Überschrift der Tagesansicht, z. B. `Dienstag, 22.12.`. */
     fun formatDayTitle(day: WeekDayInfo): String =
         String.format(

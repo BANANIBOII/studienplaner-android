@@ -35,15 +35,22 @@ class CalendarLogicTest {
         assertEquals(12, month.month)
         assertEquals("Dezember 2026", month.label)
         assertEquals(31, month.days.size)
-        assertEquals(5, month.weeks.size)
-        assertTrue(month.weeks.all { it.size == 7 })
+        // Wie im Web: immer 42 Zellen (6 Wochen), Tage der Nachbarmonate gehören dazu.
+        assertEquals(6, month.weeks.size)
+        assertTrue(month.weeks.all { row -> row.size == 7 && row.all { it != null } })
 
         val firstRow = month.weeks.first()
-        assertNull(firstRow[0])
+        assertEquals("2026-11-30", firstRow[0]?.iso)
+        assertFalse(firstRow[0]?.inMonth ?: true)
         assertEquals("2026-12-01", firstRow[1]?.iso)
+        assertTrue(firstRow[1]?.inMonth ?: false)
         assertEquals(1, firstRow[1]?.weekdayIndex)
         assertEquals("2026-12-06", firstRow[6]?.iso)
-        assertEquals("2026-12-31", month.weeks.last()[3]?.iso)
+        assertEquals("2026-12-31", month.weeks[4][3]?.iso)
+        assertTrue(month.weeks[4][3]?.inMonth ?: false)
+        assertEquals("2027-01-01", month.weeks[4][4]?.iso)
+        assertFalse(month.weeks[4][4]?.inMonth ?: true)
+        assertEquals("2027-01-10", month.weeks.last()[6]?.iso)
 
         assertTrue(month.days.first { it.dayOfMonth == 22 }.isToday)
         assertFalse(month.days.first { it.dayOfMonth == 21 }.isToday)
@@ -59,7 +66,8 @@ class CalendarLogicTest {
         assertEquals(2027, next.year)
         assertEquals(1, next.month)
         assertEquals("Januar 2027", next.label)
-        assertEquals(4, next.weeks.first().indexOfFirst { it != null })
+        assertEquals(4, next.weeks.first().indexOfFirst { it?.inMonth == true })
+        assertEquals("2026-12-28", next.weeks.first()[0]?.iso)
         assertEquals("2027-01-01", next.days.first().iso)
 
         val previous = CalendarLogic.monthForOffset(today, -1, UserData(), utc)
@@ -318,6 +326,73 @@ class CalendarLogicTest {
         assertNull(CalendarLogic.addDaysIso("kein Datum", 7))
         assertEquals(1, CalendarLogic.monthOffsetForIso(today, "2027-01-05", utc))
         assertEquals(-1, CalendarLogic.monthOffsetForIso(today, "2026-11-30", utc))
+    }
+
+    @Test
+    fun adjacentMonthCellsShowEntriesButStayOutOfMonthDays() {
+        val today = millis(2026, 12, 22)
+        val data = UserData(
+            events = listOf(Event(id = "e1", name = "Mathe", date = "2027-01-02", start = 480, end = 540)),
+        )
+        val month = CalendarLogic.monthForOffset(today, 0, data, utc)
+        val cell = month.weeks.flatten().filterNotNull().first { it.iso == "2027-01-02" }
+        assertFalse(cell.inMonth)
+        assertEquals(1, cell.entryCount)
+        assertTrue(month.days.none { it.iso == "2027-01-02" })
+        assertTrue(month.weeks.flatten().filterNotNull().first { it.iso == "2026-12-22" }.isToday)
+    }
+
+    @Test
+    fun dayPanelListsEventsOpenTodosByTimeAndDoneLast() {
+        val data = UserData(
+            modules = mapOf("Mathe" to Module(color = "#a78bfa")),
+            events = listOf(
+                Event(id = "e2", name = "Physik", date = "2026-12-22", start = 600, end = 660, room = "B2"),
+                Event(id = "e1", name = "Mathe", date = "2026-12-22", start = 480, end = 570, room = "A1"),
+            ),
+            todos = listOf(
+                Todo(id = "t1", title = "Ohne Zeit", type = "todo", date = "2026-12-22"),
+                Todo(id = "t2", title = "Abends", type = "abgabe", module = "Mathe", date = "2026-12-22", time = "23:59"),
+                Todo(id = "t3", title = "Klausur morgen", type = "klausur", date = "2026-12-23"),
+                Todo(id = "t4", title = "Erledigt", type = "todo", date = "2026-12-22", time = "08:00", done = true),
+                Todo(id = "t5", title = "Frueh", type = "todo", date = "2026-12-23", time = "07:00"),
+                Todo(id = "t6", title = "Zeitraum", type = "todo", date = "2026-12-20", endDate = "2026-12-23", time = "12:00"),
+            ),
+        )
+        val panel = CalendarLogic.dayPanel(data, todayIso = "2026-12-22", iso = "2026-12-22")
+        assertFalse(panel.isEmpty)
+        assertEquals(listOf("e1", "e2"), panel.events.map { it.id })
+        assertEquals("08:00–09:30", panel.events[0].timeLabel)
+        assertEquals("A1", panel.events[0].subtitle)
+        assertEquals(0xFFA78BFAL, panel.events[0].colorArgb)
+        // Offene Aufgaben nach Uhrzeit (ohne Uhrzeit zuerst), Zeitraum-Aufgaben zählen mit.
+        assertEquals(listOf("t1", "t6", "t2"), panel.openTodos.map { it.todo.id })
+        assertEquals(listOf("t4"), panel.doneTodos.map { it.todo.id })
+        val t2 = panel.openTodos[2]
+        assertEquals("Abgabe", t2.typeLabel)
+        assertEquals(0xFFA78BFAL, t2.moduleColorArgb)
+        assertTrue(t2.canCheck)
+
+        // Am 23.12.: Klausur dieses Tages (ohne Uhrzeit zuerst), dann 07:00 und der Zeitraum bis 12:00.
+        val next = CalendarLogic.dayPanel(data, todayIso = "2026-12-22", iso = "2026-12-23")
+        assertEquals(listOf("t3", "t5", "t6"), next.openTodos.map { it.todo.id })
+        assertFalse(next.openTodos.first().canCheck)
+        assertTrue(next.openTodos.last().canCheck)
+        assertTrue(next.doneTodos.isEmpty())
+
+        val empty = CalendarLogic.dayPanel(data, todayIso = "2026-12-22", iso = "2026-12-25")
+        assertTrue(empty.isEmpty)
+        assertTrue(empty.events.isEmpty() && empty.openTodos.isEmpty() && empty.doneTodos.isEmpty())
+        assertTrue(CalendarLogic.dayPanel(data, todayIso = "2026-12-22", iso = "kein Datum").isEmpty)
+    }
+
+    @Test
+    fun rowDoubleTapNeedsSameRowWithin450Ms() {
+        assertTrue(CalendarLogic.isRowDoubleTap("t1", 1000L, "t1", 1450L))
+        assertFalse(CalendarLogic.isRowDoubleTap("t1", 1000L, "t1", 1451L))
+        assertFalse(CalendarLogic.isRowDoubleTap("t1", 1000L, "t2", 1100L))
+        assertFalse(CalendarLogic.isRowDoubleTap(null, 0L, "t1", 10L))
+        assertFalse(CalendarLogic.isRowDoubleTap("t1", 1000L, "t1", 900L))
     }
 
     @Test

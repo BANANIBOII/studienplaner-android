@@ -118,6 +118,12 @@
     <string name="calendar_hit_term_follows">Termin folgt</string>
     <string name="calendar_group_expand">Ausklappen</string>
     <string name="calendar_group_collapse">Einklappen</string>
+    <string name="calendar_new_entry">Neuer Eintrag</string>
+    <string name="calendar_new_entry_button">+ Eintrag</string>
+    <string name="calendar_new_task_button">+ Aufgabe anlegen</string>
+    <string name="calendar_go_week">Im Stundenplan</string>
+    <string name="calendar_day_empty">Nichts an diesem Tag.</string>
+    <string name="calendar_close">Schließen</string>
 
     <string name="coach_title">Lerncoach</string>
     <string name="coach_open">Lerncoach öffnen</string>

@@ -464,6 +464,17 @@ class WeekLogicTest {
     }
 
     @Test
+    fun dayOffsetForIsoCountsDaysFromToday() {
+        val today = millis(2026, 12, 22)
+        assertEquals(0, WeekLogic.dayOffsetForIso(today, "2026-12-22", utc))
+        assertEquals(3, WeekLogic.dayOffsetForIso(today, "2026-12-25", utc))
+        assertEquals(-1, WeekLogic.dayOffsetForIso(today, "2026-12-21", utc))
+        assertEquals(40, WeekLogic.dayOffsetForIso(today, "2027-01-31", utc))
+        assertEquals(0, WeekLogic.dayOffsetForIso(today, "kein Datum", utc))
+        assertEquals(0, WeekLogic.dayOffsetForIso(today, "2026-02-30", utc))
+    }
+
+    @Test
     fun weekdayTapOpensDayAndDayHeadGoesBackToItsWeek() {
         // heute = Dienstag (Index 1)
         val todayWeekday = 1

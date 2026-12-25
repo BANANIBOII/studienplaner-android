@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,6 +87,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -110,7 +114,6 @@ import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.AppSpacing
-import de.bananiboii.studienplaner.ui.components.HintCard
 import de.bananiboii.studienplaner.ui.components.RefreshIconButton
 import de.bananiboii.studienplaner.ui.components.SectionTitle
 import de.bananiboii.studienplaner.ui.components.StaleDataBanner
@@ -153,6 +156,9 @@ fun CalendarScreen(
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
     onToggleTodo: (String) -> Unit = {},
+    onOpenModule: (String) -> Unit = {},
+    onNewTodoForDate: (String) -> Unit = {},
+    onOpenWeekDay: (String) -> Unit = {},
     onToggleFold: () -> Unit = {},
     onDropTodoOnDate: (String, String) -> Unit = { _, _ -> },
     onSetCalendarStyle: (String) -> Unit = {},
@@ -186,6 +192,7 @@ fun CalendarScreen(
     val weekPagerState = rememberPagerState(initialPage = START_PAGE, pageCount = { PAGE_COUNT })
     val scope = rememberCoroutineScope()
     var selectedIso by rememberSaveable { mutableStateOf<String?>(todayIso) }
+    var dayDialogIso by rememberSaveable { mutableStateOf<String?>(null) }
     var foldedBaseIso by rememberSaveable { mutableStateOf(CalendarLogic.mondayIso(todayIso)) }
     var handledWeekPage by rememberSaveable { mutableIntStateOf(START_PAGE) }
     var weekNavReady by remember { mutableStateOf(!folded) }
@@ -200,13 +207,13 @@ fun CalendarScreen(
         CalendarLogic.weekForDate(weekStartIso, todayMillis, data, timeZone)
     }
     val gridTitle = if (folded) foldedWeek.label else month.label
+    // Wie im Web: Auch die Tage der Nachbarmonate im 42-Zellen-Raster sind wählbar.
+    val monthGridIsos = remember(month) { month.weeks.flatten().filterNotNull().map { it.iso }.toSet() }
     val activeSelectedIso = if (folded) {
         selectedIso?.takeIf { iso -> foldedWeek.days.any { it.iso == iso } }
     } else {
-        selectedIso?.takeIf { iso -> month.days.any { it.iso == iso } }
+        selectedIso?.takeIf { iso -> iso in monthGridIsos }
     }
-    val entriesByDate = remember(data) { CalendarLogic.entriesByDate(data) }
-    val entries = activeSelectedIso?.let { iso -> entriesByDate[iso].orEmpty() }.orEmpty()
     val entriesScroll = rememberScrollState()
     var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
 
@@ -318,7 +325,8 @@ fun CalendarScreen(
         }
     }
 
-    // Tipp auf den aktiven Reiter wie `calActiveTap` der Web-App: anderer Monat/Tag → heute, sonst nach oben.
+    // Tipp auf den aktiven Reiter wie `calActiveTap` der Web-App: anderer Monat/Tag → heute,
+    // sonst offene Suche/Filter schließen, sonst nach oben.
     LaunchedEffect(activeTapCount) {
         if (activeTapCount > handledTap) {
             val notAtToday = if (folded) {
@@ -328,6 +336,9 @@ fun CalendarScreen(
             }
             if (notAtToday) {
                 goToday()
+            } else if (filtering || calFilterOpen) {
+                clearSearchFilters()
+                calFilterOpen = false
             } else {
                 entriesScroll.animateScrollTo(0)
             }
@@ -339,7 +350,7 @@ fun CalendarScreen(
     var dragState by remember { mutableStateOf<TodoDragUi?>(null) }
     val dayBounds = remember { mutableMapOf<String, Rect>() }
     val haptic = LocalHapticFeedback.current
-    val targetIsos = if (folded) foldedWeek.days.map { it.iso }.toSet() else month.days.map { it.iso }.toSet()
+    val targetIsos = if (folded) foldedWeek.days.map { it.iso }.toSet() else monthGridIsos
     val findDropTarget: (Offset) -> String? = { point ->
         targetIsos.firstOrNull { iso ->
             val rect = dayBounds[iso]
@@ -513,7 +524,10 @@ fun CalendarScreen(
                                 calStyle = calStyle,
                                 dropTargetIso = dragState?.targetIso,
                                 onDayPlaced = { iso, rect -> dayBounds[iso] = rect },
-                                onSelectDay = { iso -> selectedIso = iso },
+                                onSelectDay = { iso ->
+                                    selectedIso = iso
+                                    dayDialogIso = iso
+                                },
                             )
                         }
                     } else {
@@ -532,7 +546,10 @@ fun CalendarScreen(
                                 calStyle = calStyle,
                                 dropTargetIso = dragState?.targetIso,
                                 onDayPlaced = { iso, rect -> dayBounds[iso] = rect },
-                                onSelectDay = { iso -> selectedIso = iso },
+                                onSelectDay = { iso ->
+                                    selectedIso = iso
+                                    dayDialogIso = iso
+                                },
                             )
                         }
                     }
@@ -566,16 +583,6 @@ fun CalendarScreen(
                         },
                     )
                 } else {
-                    DayEntriesContent(
-                        selectedIso = activeSelectedIso,
-                        entries = entries,
-                        onOpenEvent = onOpenEvent,
-                        onOpenTodo = onOpenTodo,
-                        onTodoDragStart = startTodoDrag,
-                        onTodoDragMove = moveTodoDrag,
-                        onTodoDragEnd = endTodoDrag,
-                        onTodoDragCancel = cancelTodoDrag,
-                    )
                     AllEntriesCard(
                         items = overviewItems,
                         openCount = openTodoCount,
@@ -650,6 +657,21 @@ fun CalendarScreen(
                 )
             }
         }
+
+        // „+“ unten rechts wie `#calFab` im Web: legt einen neuen Eintrag am gewählten Tag an.
+        val newEntryLabel = stringResource(R.string.calendar_new_entry)
+        SmallFloatingActionButton(
+            onClick = { onNewTodoForDate(selectedIso ?: todayIso) },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(14.dp)
+                .semantics { contentDescription = newEntryLabel },
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ) {
+            AppIconView(AppIcon.PLUS, size = 22.dp)
+        }
     }
 
     if (showCalMenu) {
@@ -660,6 +682,32 @@ fun CalendarScreen(
             onHeight = onSetCalendarHeight,
             onReset = onResetCalendarSettings,
             onDismiss = { showCalMenu = false },
+        )
+    }
+
+    // Tagesfenster wie `dayModalUI` der Web-App: Öffnet sich beim Antippen eines Tages.
+    dayDialogIso?.let { iso ->
+        val panel = remember(data, todayIso, iso) { CalendarLogic.dayPanel(data, todayIso, iso) }
+        DayPanelDialog(
+            iso = iso,
+            panel = panel,
+            collapsedTodoIds = collapsedTodoIds,
+            onToggleTodoCollapsed = onToggleTodoCollapsed,
+            onDismiss = { dayDialogIso = null },
+            onOpenEvent = onOpenModule,
+            onOpenTodo = { id ->
+                dayDialogIso = null
+                onOpenTodo(id)
+            },
+            onToggleTodo = onToggleTodo,
+            onNewTodoForDate = { dateIso ->
+                dayDialogIso = null
+                onNewTodoForDate(dateIso)
+            },
+            onOpenWeekDay = { dateIso ->
+                dayDialogIso = null
+                onOpenWeekDay(dateIso)
+            },
         )
     }
 }
@@ -1131,147 +1179,220 @@ private fun CalendarTypeIcon(kind: CalendarEntryKind, color: Color, size: Dp) {
     }
 }
 
+/** Tagesfenster wie `dayModalUI` der Web-App: Datum, Einträge, „Im Stundenplan“ und „+ Eintrag“. */
 @Composable
-private fun DayEntriesContent(
-    selectedIso: String?,
-    entries: List<CalendarEntry>,
+private fun DayPanelDialog(
+    iso: String,
+    panel: CalendarDayPanel,
+    collapsedTodoIds: List<String>,
+    onToggleTodoCollapsed: (String) -> Unit,
+    onDismiss: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
-    onTodoDragStart: TodoDragStart,
-    onTodoDragMove: TodoDragMove,
-    onTodoDragEnd: () -> Unit,
-    onTodoDragCancel: () -> Unit,
+    onToggleTodo: (String) -> Unit,
+    onNewTodoForDate: (String) -> Unit,
+    onOpenWeekDay: (String) -> Unit,
 ) {
-    if (selectedIso == null) {
-        HintCard(text = stringResource(R.string.calendar_select_day))
-        return
-    }
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val closeLabel = stringResource(R.string.calendar_close)
+    val emptyText = stringResource(R.string.calendar_day_empty)
+    val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
+    val buttonShape = RoundedCornerShape(14.dp)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        SectionTitle(
-            text = CalendarLogic.dayLabel(selectedIso),
-            count = entries.size.takeIf { it > 0 },
-        )
-        if (entries.isEmpty()) {
-            HintCard(text = stringResource(R.string.calendar_no_entries))
-        } else {
-            entries.forEach { entry ->
-                CalendarEntryRow(
-                    entry = entry,
-                    onClick = {
-                        if (entry.kind == CalendarEntryKind.EVENT) {
-                            onOpenEvent(entry.id)
-                        } else {
-                            onOpenTodo(entry.id)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 16.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = CalendarLogic.formatDotDate(iso),
+                            color = onSurface,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.semantics { contentDescription = closeLabel },
+                        ) {
+                            AppIconView(AppIcon.CLOSE, size = 20.dp)
                         }
-                    },
-                    onTodoDragStart = onTodoDragStart,
-                    onTodoDragMove = onTodoDragMove,
-                    onTodoDragEnd = onTodoDragEnd,
-                    onTodoDragCancel = onTodoDragCancel,
-                )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxListHeight)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (panel.isEmpty) {
+                            // `.empty-day`: Text und „+ Aufgabe anlegen“ für diesen Tag.
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(text = emptyText, color = muted, fontSize = 14.sp)
+                                OutlinedButton(
+                                    onClick = { onNewTodoForDate(iso) },
+                                    shape = buttonShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(stringResource(R.string.calendar_new_task_button), fontSize = 13.sp)
+                                }
+                            }
+                        }
+                        panel.events.forEach { entry ->
+                            DayEventRow(entry = entry, onClick = { onOpenEvent(entry.title) })
+                        }
+                        panel.openTodos.forEach { item ->
+                            DayPanelTodoRow(
+                                item = item,
+                                collapsed = collapsedTodoIds.contains(item.todo.id),
+                                onToggleCollapsed = { onToggleTodoCollapsed(item.todo.id) },
+                                onOpenTodo = onOpenTodo,
+                                onToggleTodo = onToggleTodo,
+                            )
+                        }
+                        if (panel.isEmpty) {
+                            // `.empty` mit Funken wie im Web (gleicher Text).
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                AppIconView(AppIcon.SPARK, modifier = Modifier.alpha(0.7f), size = 28.dp)
+                                Text(
+                                    text = emptyText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                        panel.doneTodos.forEach { item ->
+                            DayPanelTodoRow(
+                                item = item,
+                                collapsed = collapsedTodoIds.contains(item.todo.id),
+                                onToggleCollapsed = { onToggleTodoCollapsed(item.todo.id) },
+                                onOpenTodo = onOpenTodo,
+                                onToggleTodo = onToggleTodo,
+                            )
+                        }
+                    }
+                    // `sheet-actions`: links „Im Stundenplan“, rechts „+ Eintrag“.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = { onOpenWeekDay(iso) },
+                            shape = buttonShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(stringResource(R.string.calendar_go_week), fontSize = 14.sp)
+                        }
+                        Button(
+                            onClick = { onNewTodoForDate(iso) },
+                            shape = buttonShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(stringResource(R.string.calendar_new_entry_button), fontSize = 14.sp)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+/** Zeile im Tagesfenster: ein Tipp öffnet direkt den Editor (wie `#modalRoot` im Web). */
 @Composable
-private fun CalendarEntryRow(
-    entry: CalendarEntry,
-    onClick: () -> Unit,
-    onTodoDragStart: TodoDragStart,
-    onTodoDragMove: TodoDragMove,
-    onTodoDragEnd: () -> Unit,
-    onTodoDragCancel: () -> Unit,
+private fun DayPanelTodoRow(
+    item: CalendarOverviewItem,
+    collapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    onOpenTodo: (String) -> Unit,
+    onToggleTodo: (String) -> Unit,
 ) {
-    // Wie `colorOf`/`catColor` im Web: rohe Modul- oder Kategoriefarbe, ohne Kontrast-Verschiebung.
-    val accent = Color(entry.colorArgb)
-    val kindLabel = stringResource(
-        when (entry.kind) {
-            CalendarEntryKind.EVENT -> R.string.calendar_kind_event
-            CalendarEntryKind.TODO -> R.string.calendar_kind_todo
-            CalendarEntryKind.ABGABE -> R.string.calendar_kind_abgabe
-            CalendarEntryKind.KLAUSUR -> R.string.calendar_kind_klausur
-        },
+    TodoOverviewRow(
+        item = item,
+        collapsed = collapsed,
+        onToggleCollapsed = onToggleCollapsed,
+        onOpen = { onOpenTodo(item.todo.id) },
+        onToggleDone = { onToggleTodo(item.todo.id) },
+        onRowTap = { onOpenTodo(item.todo.id) },
+        enableDrag = false,
     )
-    val dragModifier = if (entry.kind == CalendarEntryKind.EVENT) {
-        Modifier
-    } else {
-        Modifier.todoDragSource(
-            todoId = entry.id,
-            title = entry.title,
-            onDragStart = onTodoDragStart,
-            onDragMove = onTodoDragMove,
-            onDragEnd = onTodoDragEnd,
-            onDragCancel = onTodoDragCancel,
-        )
-    }
+}
 
-    AppCard(onClick = onClick, modifier = dragModifier) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = AppSpacing.rowHorizontal,
-                vertical = AppSpacing.rowVertical,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accent),
+/** Vorlesungszeile im Tagesfenster wie `.listrow` mit `.pdot` der Web-App (Tippen öffnet das Modul). */
+@Composable
+private fun DayEventRow(entry: CalendarEntry, onClick: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val subtitle = listOfNotNull(
+        entry.timeLabel,
+        entry.subtitle?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .background(Color(entry.colorArgb), CircleShape),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val timeLabel = entry.timeLabel
-                    if (timeLabel != null) {
-                        Text(
-                            text = timeLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent,
-                        )
-                        Text(
-                            text = kindLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Text(
-                            text = kindLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent,
-                        )
-                    }
-                }
+            if (subtitle.isNotEmpty()) {
                 Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textDecoration = if (entry.done || entry.cancelled) TextDecoration.LineThrough else null,
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = entry.subtitle
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = entry.subtitleColorArgb?.let { Color(it) }
-                            ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
     }
@@ -1297,6 +1418,22 @@ private fun AllEntriesCard(
     onTodoDragCancel: () -> Unit,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val haptic = LocalHapticFeedback.current
+    var lastTapId by remember { mutableStateOf<String?>(null) }
+    var lastTapAt by remember { mutableStateOf(0L) }
+    // Doppeltippen auf eine Zeile öffnet den Editor; ein einfacher Tipp tut nichts wie im Web.
+    val onRowTap: (String) -> Unit = { id ->
+        val now = System.currentTimeMillis()
+        if (CalendarLogic.isRowDoubleTap(lastTapId, lastTapAt, id, now)) {
+            lastTapId = null
+            lastTapAt = 0L
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onOpenTodo(id)
+        } else {
+            lastTapId = id
+            lastTapAt = now
+        }
+    }
     val chipDefs = listOf(
         "alle" to stringResource(R.string.calendar_filter_chip_all),
         "klausur" to stringResource(R.string.calendar_filter_chip_exams),
@@ -1436,6 +1573,7 @@ private fun AllEntriesCard(
                                 onToggleCollapsed = { onToggleTodoCollapsed(item.todo.id) },
                                 onOpen = { onOpenTodo(item.todo.id) },
                                 onToggleDone = { onToggleTodo(item.todo.id) },
+                                onRowTap = { onRowTap(item.todo.id) },
                                 onTodoDragStart = onTodoDragStart,
                                 onTodoDragMove = onTodoDragMove,
                                 onTodoDragEnd = onTodoDragEnd,
@@ -1464,10 +1602,12 @@ private fun TodoOverviewRow(
     onToggleCollapsed: () -> Unit,
     onOpen: () -> Unit,
     onToggleDone: () -> Unit,
-    onTodoDragStart: TodoDragStart,
-    onTodoDragMove: TodoDragMove,
-    onTodoDragEnd: () -> Unit,
-    onTodoDragCancel: () -> Unit,
+    onRowTap: (() -> Unit)? = null,
+    enableDrag: Boolean = true,
+    onTodoDragStart: TodoDragStart = { _, _, _ -> },
+    onTodoDragMove: TodoDragMove = { _ -> },
+    onTodoDragEnd: () -> Unit = {},
+    onTodoDragCancel: () -> Unit = {},
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = Color(item.colorArgb)
@@ -1485,21 +1625,28 @@ private fun TodoOverviewRow(
         }
         val module = item.todo.module?.takeIf { it.isNotBlank() }
         if (module != null) {
-            append("  ")
+            // `.modtag` im Web: Trennpunkt gedämpft, Modulname in Modulfarbe und halbfett.
+            append(" · ")
             val moduleColor = item.moduleColorArgb?.let { Color(it) } ?: muted
-            withStyle(SpanStyle(color = moduleColor)) { append(module) }
+            withStyle(SpanStyle(color = moduleColor, fontWeight = FontWeight.SemiBold)) { append(module) }
         }
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .todoDragSource(
-                todoId = item.todo.id,
-                title = item.todo.title.trim().ifEmpty { "Ohne Titel" },
-                onDragStart = onTodoDragStart,
-                onDragMove = onTodoDragMove,
-                onDragEnd = onTodoDragEnd,
-                onDragCancel = onTodoDragCancel,
+            .then(
+                if (enableDrag) {
+                    Modifier.todoDragSource(
+                        todoId = item.todo.id,
+                        title = item.todo.title.trim().ifEmpty { "Ohne Titel" },
+                        onDragStart = onTodoDragStart,
+                        onDragMove = onTodoDragMove,
+                        onDragEnd = onTodoDragEnd,
+                        onDragCancel = onTodoDragCancel,
+                    )
+                } else {
+                    Modifier
+                },
             )
             .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1509,8 +1656,17 @@ private fun TodoOverviewRow(
             enabled = item.canCheck,
             onCheckedChange = { onToggleDone() },
         )
+        val currentRowTap = rememberUpdatedState(onRowTap)
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = if (onRowTap != null) {
+                Modifier
+                    .weight(1f)
+                    .pointerInput(item.todo.id) {
+                        detectTapGestures(onTap = { currentRowTap.value?.invoke() })
+                    }
+            } else {
+                Modifier.weight(1f)
+            },
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             Text(

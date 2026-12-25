@@ -233,6 +233,9 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var calendarTargetIso by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarTargetEvent by rememberSaveable { mutableStateOf(0) }
+    var newTodoDateIso by rememberSaveable { mutableStateOf<String?>(null) }
+    var weekTargetIso by rememberSaveable { mutableStateOf<String?>(null) }
+    var weekTargetEvent by rememberSaveable { mutableStateOf(0) }
     var calCollapsedTodoIds by rememberSaveable { mutableStateOf(listOf<String>()) }
     var mensaOpen by rememberSaveable { mutableStateOf(false) }
     var moduleEditorOpen by rememberSaveable { mutableStateOf(false) }
@@ -679,6 +682,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     editingEventId = null
                     todoEditorOpen = false
                     editingTodoId = null
+                    newTodoDateIso = null
+                    weekTargetIso = null
                     todoActionsId = null
                     searchOpen = false
                     quickMenuOpen = false
@@ -706,6 +711,8 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                     editingEventId = null
                     todoEditorOpen = false
                     editingTodoId = null
+                    newTodoDateIso = null
+                    weekTargetIso = null
                     todoActionsId = null
                     searchOpen = false
                     quickMenuOpen = false
@@ -1037,12 +1044,14 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onToggleTodo = appViewModel::toggleTodoDone,
                                     onOpenTodo = { todoId ->
                                         editingTodoId = todoId
+                                        newTodoDateIso = null
                                         todoEditorOpen = true
                                     },
                                     onOpenTodoActions = { todoId -> todoActionsId = todoId },
                                     onUpdateTodoInPlace = appViewModel::saveTodo,
                                     onNewTodo = {
                                         editingTodoId = null
+                                        newTodoDateIso = null
                                         todoEditorOpen = true
                                     },
                                     onSaveEvent = { event ->
@@ -1066,12 +1075,14 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         appViewModel.saveTodo(todo)
                                         todoEditorOpen = false
                                         editingTodoId = null
+                                        newTodoDateIso = null
                                     },
                                     onQuickAddTodo = appViewModel::addQuickTodo,
                                     onDeleteTodo = { todoId ->
                                         appViewModel.deleteTodo(todoId)
                                         todoEditorOpen = false
                                         editingTodoId = null
+                                        newTodoDateIso = null
                                     },
                                     onPlanSubtitle = { planSubtitle = it },
                                     onCalendarSubtitle = { calendarSubtitle = it },
@@ -1080,6 +1091,20 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onSetCalendarWidth = appViewModel::setCalendarWidth,
                                     onSetCalendarHeight = appViewModel::setCalendarHeight,
                                     onResetCalendarSettings = appViewModel::resetCalendarSettings,
+                                    onCalendarNewTodo = { dateIso ->
+                                        editingTodoId = null
+                                        newTodoDateIso = dateIso
+                                        todoEditorOpen = true
+                                    },
+                                    newTodoDateIso = newTodoDateIso,
+                                    onOpenWeekDay = { dateIso ->
+                                        weekTargetIso = dateIso
+                                        weekTargetEvent += 1
+                                        selectTab(AppTab.STUNDENPLAN)
+                                    },
+                                    weekTargetIso = weekTargetIso,
+                                    weekTargetEvent = weekTargetEvent,
+                                    onWeekTargetConsumed = { weekTargetIso = null },
                                     collapsedTodoIds = calCollapsedTodoIds,
                                     onToggleTodoCollapsed = { id ->
                                         calCollapsedTodoIds = if (calCollapsedTodoIds.contains(id)) {
@@ -1151,6 +1176,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                     onCloseTodoEditor = {
                                         todoEditorOpen = false
                                         editingTodoId = null
+                                        newTodoDateIso = null
                                     },
                                     dashCards = dashCards,
                                     layoutEdit = layoutEdit,
@@ -1368,6 +1394,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                         onEdit = {
                             todoActionsId = null
                             editingTodoId = actionsTodo.id
+                            newTodoDateIso = null
                             todoEditorOpen = true
                         },
                         onToggleDone = {
@@ -1685,6 +1712,12 @@ private fun DataContent(
     onSetCalendarWidth: (Int) -> Unit,
     onSetCalendarHeight: (Int) -> Unit,
     onResetCalendarSettings: () -> Unit,
+    onCalendarNewTodo: (String) -> Unit,
+    newTodoDateIso: String?,
+    onOpenWeekDay: (String) -> Unit,
+    weekTargetIso: String?,
+    weekTargetEvent: Int,
+    onWeekTargetConsumed: () -> Unit,
     collapsedTodoIds: List<String>,
     onToggleTodoCollapsed: (String) -> Unit,
     chatOpen: Boolean,
@@ -1774,6 +1807,7 @@ private fun DataContent(
                     onDelete = onDeleteTodo,
                     onBack = onCloseTodoEditor,
                     onUpdateSubs = onUpdateTodoInPlace,
+                    initialDateIso = if (editingTodoId == null) newTodoDateIso else null,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (moduleEditorOpen) {
@@ -1803,6 +1837,9 @@ private fun DataContent(
                         onZoomCommit = onZoomCommit,
                         compactHeader = doc.settings.planHead == "kompakt",
                         activeTapCount = activeTapCount,
+                        openDayIso = weekTargetIso,
+                        openDayEvent = weekTargetEvent,
+                        onOpenDayConsumed = onWeekTargetConsumed,
                         onOpenTodo = onOpenTodoActions,
                         onToggleTodo = onToggleTodo,
                         onPlanField = onPlanField,
@@ -1883,6 +1920,9 @@ private fun DataContent(
                         onOpenEvent = onOpenEvent,
                         onOpenTodo = onOpenTodo,
                         onToggleTodo = onToggleTodo,
+                        onOpenModule = onOpenModuleProtocol,
+                        onNewTodoForDate = onCalendarNewTodo,
+                        onOpenWeekDay = onOpenWeekDay,
                         onToggleFold = onToggleCalendarFold,
                         onDropTodoOnDate = onDropTodoOnDate,
                         onSetCalendarStyle = onSetCalendarStyle,

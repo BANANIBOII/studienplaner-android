@@ -130,6 +130,14 @@ data class CalendarSearchResult(
     val total: Int get() = todoHits.size + eventHits.size
 }
 
+/** Inhalt des Tagesfensters wie `dayPanelDaten`/`dayPanelUI` der Web-App. */
+data class CalendarDayPanel(
+    val events: List<CalendarEntry>,
+    val openTodos: List<CalendarOverviewItem>,
+    val doneTodos: List<CalendarOverviewItem>,
+    val isEmpty: Boolean,
+)
+
 /** Eine Zeile in „Alle Einträge“ wie `todoRow` der Web-App. */
 data class CalendarOverviewItem(
     val todo: Todo,
@@ -151,6 +159,9 @@ data class CalendarOverviewItem(
 object CalendarLogic {
 
     const val EVENT_FALLBACK_ARGB = 0xFF64748BL
+
+    /** Zeitfenster für das Doppeltippen einer Zeile in „Alle Einträge“ wie im Web. */
+    const val DOUBLE_TAP_MS = 450L
     private val SHORT_MONTHS = arrayOf(
         "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez",
     )
@@ -253,10 +264,30 @@ object CalendarLogic {
                 breaks = breaks,
             )
         }
-        val cells: List<CalendarDay?> = List(firstWeekdayIndex) { null } + days
-        val weeks = cells.chunked(7).map { row ->
-            if (row.size == 7) row else row + List(7 - row.size) { null }
+        // Wie im Web: immer 42 Zellen (6 Wochen) einschließlich der Tage der Nachbarmonate (`other`).
+        val gridStart = (monthCal.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_MONTH, -firstWeekdayIndex)
         }
+        val gridDays: List<CalendarDay?> = (0 until 42).map { index ->
+            val cal = (gridStart.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, index) }
+            val cellYear = cal.get(Calendar.YEAR)
+            val cellMonth = cal.get(Calendar.MONTH) + 1
+            val cellDay = cal.get(Calendar.DAY_OF_MONTH)
+            val iso = formatIso(cellYear, cellMonth, cellDay)
+            buildDay(
+                iso = iso,
+                dayOfMonth = cellDay,
+                weekdayIndex = index % 7,
+                todayIso = todayIso,
+                entries = entriesByDate[iso].orEmpty(),
+                todoMarks = marksByDate[iso].orEmpty(),
+                spans = spansByDate[iso].orEmpty(),
+                options = options,
+                inMonth = cellYear == year && cellMonth == month,
+                breaks = breaks,
+            )
+        }
+        val weeks = gridDays.chunked(7)
         val labelFormat = SimpleDateFormat("MMMM yyyy", Locale.GERMANY).apply {
             this.timeZone = timeZone
         }
@@ -638,22 +669,53 @@ object CalendarLogic {
                 (filterType == "alle" || todo.type == filterType) && (showDone || !todo.done)
             }
             .sortedWith(TODO_SORT)
-            .map { todo ->
-                val kind = todoKind(todo.type)
-                val module = todo.module?.takeIf { it.isNotBlank() }
-                CalendarOverviewItem(
-                    todo = todo,
-                    kind = kind,
-                    colorArgb = options.categoryColor(categoryKey(kind)),
-                    moduleColorArgb = module?.let {
-                        PlanSettings.parseHexArgb(data.modules[it]?.color) ?: EVENT_FALLBACK_ARGB
-                    },
-                    typeLabel = TYPE_LABELS[todo.type] ?: "To-Do",
-                    priorityLabel = todo.priority?.takeIf { it.isNotBlank() } ?: "mittel",
-                    canCheck = todo.type != "klausur" || (!todo.date.isNullOrEmpty() && todo.date <= todayIso),
-                )
-            }
+            .map { todo -> overviewItem(todo, options, data, todayIso) }
     }
+
+    private fun overviewItem(
+        todo: Todo,
+        options: PlanOptions,
+        data: UserData,
+        todayIso: String,
+    ): CalendarOverviewItem {
+        val kind = todoKind(todo.type)
+        val module = todo.module?.takeIf { it.isNotBlank() }
+        return CalendarOverviewItem(
+            todo = todo,
+            kind = kind,
+            colorArgb = options.categoryColor(categoryKey(kind)),
+            moduleColorArgb = module?.let {
+                PlanSettings.parseHexArgb(data.modules[it]?.color) ?: EVENT_FALLBACK_ARGB
+            },
+            typeLabel = TYPE_LABELS[todo.type] ?: "To-Do",
+            priorityLabel = todo.priority?.takeIf { it.isNotBlank() } ?: "mittel",
+            canCheck = todo.type != "klausur" || (!todo.date.isNullOrEmpty() && todo.date <= todayIso),
+        )
+    }
+
+    /**
+     * Inhalt des Tagesfensters wie `dayPanelDaten` der Web-App: Termine des Tages, offene Aufgaben
+     * (nach Uhrzeit, ohne Uhrzeit zuerst) und erledigte Aufgaben am Ende.
+     */
+    fun dayPanel(data: UserData, todayIso: String, iso: String): CalendarDayPanel {
+        val canonical = EventEditLogic.parseDate(iso)
+            ?: return CalendarDayPanel(emptyList(), emptyList(), emptyList(), isEmpty = true)
+        val options = PlanSettings.read(data)
+        val events = entriesByDate(data)[canonical].orEmpty().filter { it.kind == CalendarEntryKind.EVENT }
+        val allTodos = todosOn(data, canonical).sortedBy { it.time?.trim().orEmpty() }
+        val open = allTodos.filter { !it.done }.map { overviewItem(it, options, data, todayIso) }
+        val done = allTodos.filter { it.done }.map { overviewItem(it, options, data, todayIso) }
+        return CalendarDayPanel(
+            events = events,
+            openTodos = open,
+            doneTodos = done,
+            isEmpty = events.isEmpty() && open.isEmpty() && done.isEmpty(),
+        )
+    }
+
+    /** Doppeltipp-Regel für Zeilen in „Alle Einträge“ wie im Web: gleiche Zeile innerhalb von 450 ms. */
+    fun isRowDoubleTap(lastId: String?, lastAt: Long, id: String, now: Long): Boolean =
+        lastId == id && now - lastAt in 0..DOUBLE_TAP_MS
 
     /** Anzahl offener Aufgaben wie `openCount` im Web. */
     fun openTodoCount(data: UserData): Int = data.todos.count { !it.done }

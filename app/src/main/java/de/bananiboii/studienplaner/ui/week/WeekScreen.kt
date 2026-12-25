@@ -172,6 +172,9 @@ fun WeekScreen(
         { _, _, _, _, _, _, _ -> },
     onDeleteModuleNote: (String, String) -> Unit = { _, _ -> },
     onOpenModule: (String) -> Unit = {},
+    openDayIso: String? = null,
+    openDayEvent: Int = 0,
+    onOpenDayConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var zoom by remember { mutableStateOf(PlanZoom.normalize(zoomValue)) }
@@ -271,6 +274,17 @@ fun WeekScreen(
     }
     BackHandler(enabled = !isWeek) { backToWeek() }
     BackHandler(enabled = planEdit) { planEdit = false }
+
+    // „Im Stundenplan“ aus dem Kalender: Tagesansicht dieses Tages öffnen (Web: `daypopopen`).
+    LaunchedEffect(openDayEvent) {
+        val target = openDayIso ?: return@LaunchedEffect
+        val offset = WeekLogic.dayOffsetForIso(nowMillis, target, timeZone)
+        dayPagerState.scrollToPage((START_PAGE + offset).coerceIn(0, PAGE_COUNT - 1))
+        val targetWeek = WeekLogic.weekOffsetForDayOffset(offset, todayWeekday)
+        weekPagerState.scrollToPage((START_PAGE + targetWeek).coerceIn(0, PAGE_COUNT - 1))
+        viewModeName = WeekViewMode.DAY.name
+        onOpenDayConsumed()
+    }
 
     // Ablegen eines Termins: Dialog wie `openEventDrop` der Web-App öffnen.
     val onEventDropped: (String, String, Int) -> Unit = { eventId, dateIso, startMin ->

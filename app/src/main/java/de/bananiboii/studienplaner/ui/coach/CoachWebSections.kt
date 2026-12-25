@@ -177,7 +177,18 @@ fun CoachBarsCard(stats: CoachStats, modifier: Modifier = Modifier) {
                 val weekday = weekdayFull.take(1)
                 val date = CoachLogic.formatShortDate(day.isoDate) ?: day.isoDate
                 val units = pluralStringResource(R.plurals.coach_units, day.total, day.total)
-                val description = stringResource(R.string.coach_history_bar_description, weekdayFull, date, units)
+                val breakdown = if (day.learned > 0) {
+                    stringResource(
+                        R.string.coach_history_bar_breakdown,
+                        day.checked,
+                        day.reviewed,
+                        day.learned,
+                    )
+                } else {
+                    stringResource(R.string.coach_history_bar_breakdown_short, day.checked, day.reviewed)
+                }
+                val description = stringResource(R.string.coach_history_bar_description, weekdayFull, date, units) +
+                    " " + breakdown
                 val reachedGoal = day.total >= stats.goal
                 val barHeight = if (day.total <= 0) {
                     0.dp
@@ -249,10 +260,7 @@ fun CoachCard(
     val blocks = remember(data, todayIso, only) { CoachLogic.todayBlocks(data, todayIso, only) }
     val groups = remember(data, todayIso, only) { CoachLogic.practiceGroups(data, todayIso, only) }
     val question = remember(data, todayIso, only) { CoachLogic.todayQuestion(data, todayIso, only) }
-    val gapGroups = remember(data) { CoachLogic.gapGroups(data) }
-    val unclearGaps = remember(gapGroups, only) {
-        gapGroups.filter { only == null || it.module == only }.flatMap { it.gaps }
-    }
+    val unclearGaps = remember(data, only) { CoachLogic.unclearGaps(data, only) }
     val detailKey = "coach-detail-${only ?: "all"}"
     var detailsOpen by rememberSaveable(detailKey) { mutableStateOf(false) }
     var lernplanFor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -400,7 +408,10 @@ fun CoachCard(
                     if (focus != null) {
                         SmallGhostButton(
                             text = stringResource(R.string.coach_lernplan),
-                            onClick = { lernplanFor = focus.name },
+                            onClick = {
+                                val message = CoachLogic.lernplanMessage(data, focus.name)
+                                if (message != null) toast(context, message) else lernplanFor = focus.name
+                            },
                         )
                     }
                 }
@@ -557,7 +568,7 @@ fun CoachCard(
                                 copyText(
                                     context,
                                     CoachLogic.lernPromptText(data, focus.name, todayIso),
-                                    "Lern-Prompt kopiert",
+                                    "Stand kopiert – in NotebookLM einfügen",
                                 )
                                 openNotebookFor(context, data, focus.name, uriHandler)
                             },
@@ -723,11 +734,7 @@ private fun PracticeGroupBlock(
             }
             if (group.count > 3) {
                 Text(
-                    text = if (showMore) {
-                        stringResource(R.string.coach_show_less)
-                    } else {
-                        stringResource(R.string.coach_more_count, group.count - 3)
-                    },
+                    text = stringResource(R.string.coach_more_count, group.count - 3),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -1070,7 +1077,7 @@ fun CoachLernstandDialog(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     OutlinedButton(onClick = {
-                        copyText(context, CoachLogic.topicsCopyText(data, moduleName), "Aktuelle Themen kopiert")
+                        copyText(context, CoachLogic.topicsCopyText(data, moduleName), "Themen kopiert")
                     }) {
                         Text(stringResource(R.string.coach_lernstand_copy_topics))
                     }
@@ -1085,7 +1092,7 @@ fun CoachLernstandDialog(
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 5,
                         maxLines = 10,
-                        placeholder = { Text(stringResource(R.string.coach_lernstand_placeholder)) },
+                        placeholder = { Text(stringResource(R.string.coach_lernstand_block_placeholder)) },
                     )
                     TextButton(onClick = {
                         val pasted = clipboard.getText()?.text.orEmpty()
@@ -1299,7 +1306,7 @@ fun CoachThemenDialog(
                 )
                 OutlinedButton(
                     onClick = {
-                        copyText(context, CoachLogic.themenPromptText(moduleName), "Prompt kopiert")
+                        copyText(context, CoachLogic.themenPromptText(moduleName), "Themen-Prompt kopiert")
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {

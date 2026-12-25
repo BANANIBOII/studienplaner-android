@@ -147,6 +147,7 @@ fun TodayScreen(
     activeTapCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val nowMillis = remember { System.currentTimeMillis() }
     val timeZone = remember { TimeZone.getDefault() }
     val overview = remember(data, nowMillis, timeZone) {
@@ -328,7 +329,10 @@ fun TodayScreen(
                                     onSnoozeTopic = onSnoozeTopic,
                                     onApplyLernstand = onApplyLernstand,
                                     onWeekPlan = { weekPlanOpen = true },
-                                    onLernplan = { moduleName -> lernplanFor = moduleName },
+                                    onLernplan = { moduleName ->
+                                        val message = CoachLogic.lernplanMessage(data, moduleName)
+                                        if (message != null) toast(context, message) else lernplanFor = moduleName
+                                    },
                                 )
                             }
                         }
@@ -1490,7 +1494,11 @@ private fun DashboardCoachCard(
             }
             Button(
                 onClick = {
-                    copyText(context, CoachLogic.lernPromptText(data, now.module, todayIso), "Lern-Prompt kopiert")
+                    copyText(
+                        context,
+                        CoachLogic.lernPromptText(data, now.module, todayIso),
+                        "Stand kopiert – in NotebookLM einfügen",
+                    )
                     openNotebookFor(context, data, now.module, uriHandler)
                 },
                 enabled = !editMode,
@@ -1866,19 +1874,21 @@ private fun ReadyCard(
                         contentAlignment = Alignment.BottomCenter,
                     ) {
                         val fraction = (day.hours / 8f).coerceIn(0f, 1f)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(fraction.coerceAtLeast(0.08f))
-                                .background(
-                                    color = if (day.warn) {
-                                        AppColors.accent(0xFFF43F5EL, dark)
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                    shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
-                                ),
-                        )
+                        if (day.hours > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(fraction)
+                                    .background(
+                                        color = if (day.warn) {
+                                            AppColors.accent(0xFFF43F5EL, dark)
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+                                    ),
+                            )
+                        }
                     }
                     Text(
                         text = day.weekdayShort,

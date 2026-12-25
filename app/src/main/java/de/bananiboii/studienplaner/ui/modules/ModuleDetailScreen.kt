@@ -417,7 +417,11 @@ fun ModuleDetailScreen(
                     onOpenMenu = { notebookMenuOpen = true },
                     onOpenNotebook = { openNotebookFor(context, data, moduleName, uriHandler) },
                     onCopyPrompt = {
-                        copyText(context, CoachLogic.lernPromptText(data, moduleName, todayIso), "Lern-Prompt kopiert")
+                        copyText(
+                            context,
+                            CoachLogic.lernPromptText(data, moduleName, todayIso),
+                            "Stand kopiert – in NotebookLM einfügen",
+                        )
                         openNotebookFor(context, data, moduleName, uriHandler)
                     },
                     onPasteResult = { lernstandOpen = true },
@@ -449,7 +453,11 @@ fun ModuleDetailScreen(
                         notebookMenuOpen = false
                     },
                     onCopyPrompt = {
-                        copyText(context, CoachLogic.lernGrundprompt(), "Grundprompt kopiert")
+                        copyText(
+                            context,
+                            CoachLogic.lernGrundprompt(),
+                            "Grundprompt kopiert – in die Quellen des Notebooks legen",
+                        )
                     },
                     onExportMarkdown = {
                         val notes = module.notes
@@ -463,7 +471,8 @@ fun ModuleDetailScreen(
                     },
                     onLernplan = {
                         notebookMenuOpen = false
-                        lernplanOpen = true
+                        val message = CoachLogic.lernplanMessage(data, moduleName)
+                        if (message != null) toast(context, message) else lernplanOpen = true
                     },
                     onThemen = {
                         notebookMenuOpen = false

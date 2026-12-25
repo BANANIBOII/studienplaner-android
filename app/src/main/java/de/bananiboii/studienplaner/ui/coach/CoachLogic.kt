@@ -40,6 +40,7 @@ data class CoachGapItem(
     val module: String = "",
     val gapKey: String = "",
     val displayTitle: String = "",
+    val sortDate: String = "",
 )
 
 data class CoachGapGroup(
@@ -197,6 +198,16 @@ data class CoachModuleGroup(
     val modules: List<CoachModuleCard>,
 )
 
+/** Werte des Coach-Badges auf Modulkarten (`coachBadgeDaten`): Bereitschaft und Themen je Sicherheitsstufe. */
+data class CoachBadge(
+    val readiness: DashReadyItem,
+    val topics: Int,
+    val secure: Int,
+    val wobbly: Int,
+    val practice: Int,
+    val none: Int,
+)
+
 /** Ein Thema mit Stand, Sicherheit, Trefferquote und offener Lücke aus einem Lernstand-Block. */
 data class CoachLernstandEntry(
     val topicId: String,
@@ -313,6 +324,7 @@ object CoachLogic {
     const val APPOINTMENT_MINUTES: Int = 45
     val LERNPLAN_LENGTHS: List<Int> = listOf(30, 45, 60, 90)
     private const val DEFAULT_GOAL: Int = 3
+    const val LERNPLAN_EMPTY: String = "Alle Themen sind erledigt – nichts zu planen."
     private const val LERN_LOG_DAYS: Int = 60
     private const val DAY_MILLIS: Long = 86_400_000L
     private const val WDH_MAX: Int = 120
@@ -331,13 +343,20 @@ object CoachLogic {
                 val gaps = ModuleLogic.detail(name, module).gaps
                     .filter { !it.done }
                     .map { gap ->
+                        // Notiz-Lücke: Thema der Notiz wie in `notizTitel` der Web-App mitnehmen.
+                        val note = noteForGap(module, gap.id)
+                        val topicTitle = note?.topicId
+                            ?.let { topicId -> module.topics.firstOrNull { it.id == topicId }?.title?.trim() }
+                            ?.takeIf { it.isNotEmpty() }
                         val displayTitle = when (gap.sourceType) {
                             GapSource.MODULE -> "$name · offene Lücke"
                             GapSource.TOPIC -> "$name · ${gap.sourceTitle} · offene Lücke"
-                            GapSource.NOTE -> if (DATE_LABEL.matches(gap.sourceTitle)) {
-                                "$name · ${gap.sourceTitle}"
-                            } else {
-                                "$name · ${gap.sourceTitle} · offene Lücke"
+                            GapSource.NOTE -> when {
+                                topicTitle != null && DATE_LABEL.matches(gap.sourceTitle) ->
+                                    "$name · $topicTitle · ${gap.sourceTitle}"
+                                topicTitle != null -> "$name · $topicTitle · offene Lücke"
+                                DATE_LABEL.matches(gap.sourceTitle) -> "$name · ${gap.sourceTitle}"
+                                else -> "$name · ${gap.sourceTitle} · offene Lücke"
                             }
                         }
                         CoachGapItem(
@@ -348,6 +367,7 @@ object CoachLogic {
                             module = name,
                             gapKey = gap.id,
                             displayTitle = displayTitle,
+                            sortDate = note?.date?.let { normalizeIsoDate(it) }.orEmpty(),
                         )
                     }
                 if (gaps.isEmpty()) {
@@ -360,6 +380,25 @@ object CoachLogic {
                     )
                 }
             }
+
+    /**
+     * Offene Wissenslücken für das Coach-Details wie `unklarListe`: Notiz-Lücken zuerst
+     * (neueste zuerst), danach Thema- und Modul-Lücken. Mit `only` nur ein Modul.
+     */
+    fun unclearGaps(data: UserData, only: String? = null): List<CoachGapItem> =
+        gapGroups(data)
+            .filter { only == null || it.module == only }
+            .flatMap { it.gaps }
+            .sortedByDescending { it.sortDate }
+
+    private fun noteForGap(module: Module, gapKey: String): Note? {
+        val noteId = when {
+            gapKey.startsWith("note:") -> gapKey.split(":", limit = 3).getOrNull(1)
+            gapKey.startsWith("note-text:") -> gapKey.removePrefix("note-text:")
+            else -> null
+        } ?: return null
+        return module.notes.firstOrNull { it.id == noteId }
+    }
 
     /** Themen aller nicht archivierten Module, die Themen haben, nach Modulname sortiert. */
     fun topicModules(data: UserData, todayIso: String): List<CoachTopicModule> =
@@ -422,6 +461,23 @@ object CoachLogic {
     /** „Klausur-Bereitschaft“ wie `pruefungsreife`: dieselbe Rechnung wie das Dashboard-Cockpit. */
     fun readiness(data: UserData, todayIso: String): List<DashReadyItem> =
         TodayLogic.cockpit(data, todayIso)?.ready.orEmpty()
+
+    /** Coach-Badges der Modulkarten (`coachBadgeDaten`): nur Module mit offener Klausur, wie `pruefungsreife`. */
+    fun coachBadges(data: UserData, todayIso: String): Map<String, CoachBadge> {
+        val ready = readiness(data, todayIso).associateBy { it.name }
+        return data.modules.entries.mapNotNull { (name, module) ->
+            val item = ready[name] ?: return@mapNotNull null
+            val topics = module.topics
+            name to CoachBadge(
+                readiness = item,
+                topics = topics.size,
+                secure = topics.count { confidenceOf(it.sicher) == CoachConfidence.SECURE },
+                wobbly = topics.count { confidenceOf(it.sicher) == CoachConfidence.WOBBLY },
+                practice = topics.count { confidenceOf(it.sicher) == CoachConfidence.PRACTICE },
+                none = topics.count { confidenceOf(it.sicher) == null },
+            )
+        }.toMap()
+    }
 
     /**
      * Fokus heute wie `lernScores`: offene Themen geteilt durch Tage bis zur Klausur,
@@ -802,7 +858,7 @@ object CoachLogic {
         val cleanTime = if (TIME_RE.matches(time.trim())) time.trim() else "17:00"
         val open = module.topics.filter { !topicComplete(it) }
         if (open.isEmpty()) {
-            return CoachPlanResult(data, emptyList(), 0, "Alle Themen sind erledigt – nichts zu planen.")
+            return CoachPlanResult(data, emptyList(), 0, LERNPLAN_EMPTY)
         }
         val slots = lernplanSlots(data, moduleName, cleanTime, len, todayIso)
         if (slots.isEmpty()) {
@@ -1598,6 +1654,24 @@ object CoachLogic {
         CoachConfidence.PRACTICE -> 1
         CoachConfidence.WOBBLY -> 3
         CoachConfidence.SECURE -> if (confidenceOf(previousRaw) == CoachConfidence.SECURE) 21 else 7
+    }
+
+    /** Rückmeldung nach „Sicher/Wackelig/Üben“ wie `setzeGelernt` mit `wdhTxt` der Web-App. */
+    fun confidenceToast(confidence: CoachConfidence, previousRaw: String?): String {
+        val interval = intervalForConfidence(confidence, previousRaw)
+        val label = when (confidence) {
+            CoachConfidence.SECURE -> "Sicher"
+            CoachConfidence.WOBBLY -> "Wackelig"
+            CoachConfidence.PRACTICE -> "Üben"
+        }
+        val days = if (interval == 1) "1 Tag" else "$interval Tagen"
+        return "✓ $label · nächste Wiederholung in $days"
+    }
+
+    /** Hinweis wie `openLernplanModal`: ohne offene Themen wird kein Lernplan geöffnet. */
+    fun lernplanMessage(data: UserData, moduleName: String): String? {
+        val module = data.modules[moduleName] ?: return null
+        return if (module.topics.none { !topicComplete(it) }) LERNPLAN_EMPTY else null
     }
 
     private fun mapStand(value: String): String? = when (value) {

@@ -166,6 +166,8 @@
     </plurals>
     <string name="coach_history_restart">Neustart heute: 1 kleine Einheit reicht, um die Serie wieder zu starten.</string>
     <string name="coach_history_bar_description">%1$s, %2$s: %3$s</string>
+    <string name="coach_history_bar_breakdown_short">(%1$d abgehakt, %2$d aufgefrischt)</string>
+    <string name="coach_history_bar_breakdown">(%1$d abgehakt, %2$d aufgefrischt, %3$d gelernt)</string>
     <plurals name="coach_units">
         <item quantity="one">%1$d Einheit</item>
         <item quantity="other">%1$d Einheiten</item>
@@ -266,6 +268,7 @@
     <string name="coach_lernstand_copy_topics">Aktuelle Themen kopieren</string>
     <string name="coach_lernstand_step2">2. Den Block aus der Antwort (zwischen ===LERNSTAND=== und ===ENDE===) hier einfügen. Vorher siehst du eine Vorschau.</string>
     <string name="coach_lernstand_placeholder">Thema | sicher, wackelig oder üben | offene Lücke</string>
+    <string name="coach_lernstand_block_placeholder">1 | Thema A | dran | wackelig | Formel noch nicht hergeleitet</string>
     <string name="coach_lernstand_paste">Aus Zwischenablage einfügen</string>
     <string name="coach_lernstand_preview">Vorschau</string>
     <string name="coach_lernstand_preview_hint">Nur angehakte Zeilen werden übernommen.</string>

@@ -532,13 +532,12 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
     /** „Sicher“/„Wackelig“/„Üben“ an einem Thema wie `setzeGelernt` der Web-App. */
     fun setTopicConfidence(moduleName: String, topicId: String, confidence: CoachConfidence) {
         val current = _uiState.value.data.doc ?: return
-        val title = current.modules[moduleName]?.topics?.firstOrNull { it.id == topicId }?.title?.trim().orEmpty()
-        val label = when (confidence) {
-            CoachConfidence.SECURE -> "gut gelernt"
-            CoachConfidence.WOBBLY -> "geht so"
-            CoachConfidence.PRACTICE -> "noch nicht"
+        val topic = current.modules[moduleName]?.topics?.firstOrNull { it.id == topicId }
+        if (topic == null) {
+            Toast.makeText(app, "Das Thema gibt es nicht mehr", Toast.LENGTH_SHORT).show()
+            return
         }
-        Toast.makeText(app, "✓ $label · $title", Toast.LENGTH_SHORT).show()
+        Toast.makeText(app, CoachLogic.confidenceToast(confidence, topic.sicher), Toast.LENGTH_SHORT).show()
         applyLocalEdit { doc, now ->
             CoachLogic.setTopicConfidence(doc, moduleName, topicId, confidence, EventEditLogic.todayIso(now), now)
         }
@@ -546,6 +545,12 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     /** „Später“/„Heute nicht“ für ein Thema (`setzeSpaeter`). */
     fun snoozeTopic(moduleName: String, topicId: String) {
+        val current = _uiState.value.data.doc ?: return
+        val topic = current.modules[moduleName]?.topics?.firstOrNull { it.id == topicId }
+        if (topic == null) {
+            Toast.makeText(app, "Das Thema gibt es nicht mehr", Toast.LENGTH_SHORT).show()
+            return
+        }
         Toast.makeText(app, "Kommt in den nächsten Tagen öfter, bis du es gemacht hast", Toast.LENGTH_SHORT).show()
         applyLocalEdit { doc, now ->
             CoachLogic.snoozeTopic(doc, moduleName, topicId, EventEditLogic.todayIso(now), now)
@@ -585,10 +590,14 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     /** Hakt eine offene Wissenslücke im Coach ab. */
     fun completeCoachGap(moduleName: String, gapKey: String) {
-        applyLocalEdit { doc, now ->
-            CoachLogic.completeGap(doc, moduleName, gapKey, EventEditLogic.todayIso(now), now)
-        }
+        val current = _uiState.value.data.doc ?: return
+        val now = System.currentTimeMillis()
+        val updated = CoachLogic.completeGap(current, moduleName, gapKey, EventEditLogic.todayIso(now), now)
+        if (updated == current) return
         Toast.makeText(app, "✓ Abgehakt", Toast.LENGTH_SHORT).show()
+        applyLocalEdit { doc, nowMillis ->
+            CoachLogic.completeGap(doc, moduleName, gapKey, EventEditLogic.todayIso(nowMillis), nowMillis)
+        }
     }
 
     /** Legt den Lernplan eines Moduls als Lernblöcke im Kalender an. */

@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui.modules
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -31,13 +34,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.coach.CoachBadge
+import de.bananiboii.studienplaner.ui.coach.CoachLogic
 import de.bananiboii.studienplaner.ui.components.AddIconButton
 import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppSpacing
@@ -48,6 +55,8 @@ import de.bananiboii.studienplaner.ui.components.StaleDataBanner
 import de.bananiboii.studienplaner.ui.components.SubScreenHeader
 import de.bananiboii.studienplaner.ui.components.TopLevelHeader
 import de.bananiboii.studienplaner.ui.theme.AppColors
+import de.bananiboii.studienplaner.ui.week.WeekLogic
+import java.util.TimeZone
 
 @Composable
 fun ModulesScreen(
@@ -70,6 +79,8 @@ fun ModulesScreen(
     val allModules = data.modules
     val events = data.events
     val settings = data.settings
+    val todayIso = remember(data) { WeekLogic.isoDate(System.currentTimeMillis(), TimeZone.getDefault()) }
+    val coachBadges = remember(data, todayIso) { CoachLogic.coachBadges(data, todayIso) }
     val statusFilter = runCatching { ModuleStatusFilter.valueOf(statusFilterName) }
         .getOrDefault(ModuleStatusFilter.ALL)
     val archivedCount = remember(allModules) { ModuleLogic.archivedCount(allModules) }
@@ -300,6 +311,7 @@ fun ModulesScreen(
                     ModuleRow(
                         item = item,
                         goalHint = goalHints[item.name],
+                        badge = coachBadges[item.name],
                         onClick = { onOpenModule(item.name) },
                     )
                 }
@@ -324,6 +336,7 @@ fun ModulesScreen(
                     ModuleRow(
                         item = item,
                         goalHint = goalHints[item.name],
+                        badge = coachBadges[item.name],
                         onClick = { onOpenModule(item.name) },
                     )
                 }
@@ -333,6 +346,7 @@ fun ModulesScreen(
                         ModuleRow(
                             item = item,
                             goalHint = goalHints[item.name],
+                            badge = coachBadges[item.name],
                             onClick = { onOpenModule(item.name) },
                         )
                     }
@@ -454,7 +468,12 @@ private fun GradeOverviewCard(overview: ModuleOverview) {
 }
 
 @Composable
-private fun ModuleRow(item: ModuleListItem, goalHint: ModuleGoalHint?, onClick: () -> Unit) {
+private fun ModuleRow(
+    item: ModuleListItem,
+    goalHint: ModuleGoalHint?,
+    badge: CoachBadge?,
+    onClick: () -> Unit,
+) {
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
     val accent = AppColors.accent(item.colorArgb, dark)
     AppCard(onClick = onClick) {
@@ -510,6 +529,83 @@ private fun ModuleRow(item: ModuleListItem, goalHint: ModuleGoalHint?, onClick: 
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
+                    )
+                }
+                if (badge != null) {
+                    CoachBadgeRow(badge = badge, dark = dark)
+                }
+            }
+        }
+    }
+}
+
+/** Coach-Badge der Modulkarte wie `coachBadgeUI` der Web-App: Status, Bereitschaft und Sicherheitsbalken. */
+@Composable
+private fun CoachBadgeRow(badge: CoachBadge, dark: Boolean) {
+    val statusColor = AppColors.accent(badge.readiness.statusColorArgb, dark)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, statusColor),
+            ) {
+                Text(
+                    text = badge.readiness.status,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = statusColor,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+            Text(
+                text = stringResource(R.string.dash_ready_score, badge.readiness.score, badge.readiness.next),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (badge.topics > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+            ) {
+                if (badge.secure > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(badge.secure.toFloat())
+                            .fillMaxHeight()
+                            .background(AppColors.accent(0xFF22C55E, dark)),
+                    )
+                }
+                if (badge.wobbly > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(badge.wobbly.toFloat())
+                            .fillMaxHeight()
+                            .background(AppColors.accent(0xFFF59E0B, dark)),
+                    )
+                }
+                if (badge.practice > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(badge.practice.toFloat())
+                            .fillMaxHeight()
+                            .background(AppColors.accent(0xFFF43F5E, dark)),
+                    )
+                }
+                if (badge.none > 0) {
+                    Box(
+                        modifier = Modifier
+                            .weight(badge.none.toFloat())
+                            .fillMaxHeight()
+                            .background(AppColors.accent(0xFF64748B, dark)),
                     )
                 }
             }

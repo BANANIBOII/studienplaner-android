@@ -1,0 +1,26 @@
+name: Sync Schritt 45
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Patch anwenden und pushen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git clone -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+          curl -fsSL "https://tmpfiles.org/dl/1798227352.cf941dda90d9bed2/wbAPq6vxOejm/step45.diff" -o /tmp/step45.diff
+          echo "dbc682f9cfa340a5647921c0f28ef227b2f4e77ff32d03a6772e0c4ddb96e0b0  /tmp/step45.diff" | sha256sum -c -
+          git apply /tmp/step45.diff
+          git -c user.name="BANANIBOII" -c user.email="arman.kirici@gmail.com" add -A
+          git -c user.name="BANANIBOII" -c user.email="arman.kirici@gmail.com" commit -qm "[skip ci] Schritt 45: Kalender wie die Web-App (Tagesfenster, + Eintrag, Doppeltipp)"
+          git push -q origin HEAD:main
+          echo "Pushed $(git rev-parse HEAD)"

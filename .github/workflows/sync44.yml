@@ -1,0 +1,27 @@
+name: Sync Schritt 44
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Patch anwenden und pushen
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://tmpfiles.org/dl/1798226082.49805a9fb2849e5b/wlAKq4aLLlm3/step44.diff" -o /tmp/step44.diff
+          echo "2fcb6480748203ae38acd17a8751bdab1e4f383875e4a36e91d4fa0d8f13da28  /tmp/step44.diff" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/step44.diff
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "[skip ci] Schritt 44: Klausuren wie Web-App (Eintragsformular, Aktionsfenster, Anzeige)"
+          git push origin HEAD:main

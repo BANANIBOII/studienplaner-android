@@ -142,6 +142,74 @@ data class DashWeekReview(
     val eventsCount: Int,
 )
 
+/** Ein Textstück einer Begrüßungszeile; `bold` entspricht `<b>` im Web. */
+data class DashHeroPart(val text: String, val bold: Boolean = false)
+
+/** Begrüßung, Zeilen und Zähler der Dashboard-Karte oben wie `dashHeroUI`/`greetingInfo` der Web-App. */
+data class DashHero(
+    val dateLabel: String,
+    val hi: String,
+    val title: String,
+    val lines: List<List<DashHeroPart>>,
+    val eventsCount: Int,
+    val openCount: Int,
+    val hasProgress: Boolean,
+    val pastCount: Int,
+    val totalCount: Int,
+    val progressPct: Int,
+)
+
+/** Ein offener Eintrag in der To-Do-Karte „Anstehende To-Dos · diese Woche“ der Web-App. */
+data class DashOpenTodo(
+    val id: String,
+    val title: String,
+    val typeLabel: String,
+    val dueLabel: String,
+    val time: String?,
+    val subsText: String?,
+    val module: String?,
+    val moduleColorArgb: Long?,
+    val priority: String,
+    val canCheck: Boolean,
+)
+
+/** Nächster Werktag für den Knopf „Nächster Tag“ im Dashboard-Stundenplan wie `nextWorkday` im Web. */
+data class DashNextDay(val dateIso: String, val weekdayName: String)
+
+/** Eine erledigte Zeile im Fenster „Ganzer Rückblick“. */
+data class DashReviewDone(
+    val id: String,
+    val title: String,
+    val typeLabel: String,
+    val dateLabel: String,
+    val colorArgb: Long,
+)
+
+/** Ein Protokoll-Eintrag im Fenster „Ganzer Rückblick“. */
+data class DashReviewNote(
+    val module: String,
+    val dateLabel: String,
+    val text: String,
+    val todo: String?,
+)
+
+/** Ein Termin im Fenster „Ganzer Rückblick“. */
+data class DashReviewEvent(
+    val id: String,
+    val name: String,
+    val dateLabel: String,
+    val timeLabel: String,
+    val room: String?,
+    val colorArgb: Long,
+)
+
+/** Werte fürs Fenster „Ganzer Rückblick“ wie `rueckData`/`rueckblickUI` der Web-App. */
+data class DashReview(
+    val done: List<DashReviewDone>,
+    val notes: List<DashReviewNote>,
+    val events: List<DashReviewEvent>,
+)
+
 /**
  * Reine Rechenlogik für den Heute-Bildschirm: Termine des Tages in zeitlicher Reihenfolge,
  * nächster Termin, fällige Aufgaben der nächsten Tage (To-Do, Abgabe, Klausur).
@@ -164,27 +232,35 @@ object TodayLogic {
     const val DASH_COLS = 12
     const val CARD_PREFIX = "card-"
 
-    /**
-     * Vorhandene Dashboard-Abschnitte der App; sie bleiben immer im Raster. Der Countdown
-     * (`count`) steht wie in der Web-App am Handy standardmäßig mit im Dashboard.
-     */
-    val DASH_SECTIONS = listOf(SECTION_NOW, SECTION_EVENTS, SECTION_TASKS, SECTION_COUNT)
+    /** Abschnitts-Kennung der To-Do-Karte in der Web-App; in der App heißt derselbe Abschnitt `tasks`. */
+    const val WEB_SECTION_TODO = "todo"
 
-    /** Weitere Dashboard-Abschnitte der Web-App, die über „+ Karte“ hinzugefügt werden können. */
-    val DASH_ADDABLE_SECTIONS = listOf(
+    /**
+     * Vorhandene Dashboard-Abschnitte; sie bleiben immer im Raster. So wie am Handy in der Web-App:
+     * Jetzt, Stundenplan, To-Dos, Countdown, Nächste Frist, Klausur-Bereitschaft, Lerncoach und „Mehr“.
+     * Dazu kommt die eigene Karte „Termine heute“ der App.
+     */
+    val DASH_SECTIONS = listOf(
+        SECTION_NOW,
+        SECTION_EVENTS,
         SECTION_PLAN,
+        SECTION_TASKS,
+        SECTION_COUNT,
         SECTION_NEXT,
-        SECTION_COACH,
         SECTION_READY,
-        SECTION_MENSA,
-        SECTION_RUECK,
-        SECTION_LINKS,
+        SECTION_COACH,
         SECTION_MORE,
     )
 
+    /** Weitere Dashboard-Abschnitte der Web-App, die über „+ Karte“ hinzugefügt werden können. */
+    val DASH_ADDABLE_SECTIONS = listOf(SECTION_MENSA, SECTION_RUECK, SECTION_LINKS)
+
+    /** Web-Kennung `todo` auf den App-Abschnitt `tasks` abbilden; alle anderen Kennungen bleiben gleich. */
+    fun normalizeSectionId(id: String): String = if (id == WEB_SECTION_TODO) SECTION_TASKS else id
+
     /** Reihenfolge der Dashboard-Abschnitte wie `dashOrder` der Web-App: bekannte zuerst, fehlende hinten. */
     fun dashSectionOrder(raw: List<String>): List<String> {
-        val known = raw.filter { it in DASH_SECTIONS }.distinct()
+        val known = raw.map { normalizeSectionId(it) }.filter { it in DASH_SECTIONS }.distinct()
         return known + DASH_SECTIONS.filter { it !in known }
     }
 
@@ -225,7 +301,9 @@ object TodayLogic {
         savedOrder: List<String>,
         savedLayouts: Map<String, DashCardLayout>,
     ): List<String> {
-        val optional = DASH_ADDABLE_SECTIONS.filter { it in savedOrder || savedLayouts.containsKey(it) }
+        val order = savedOrder.map { normalizeSectionId(it) }
+        val layoutIds = savedLayouts.keys.map { normalizeSectionId(it) }
+        val optional = DASH_ADDABLE_SECTIONS.filter { it in order || it in layoutIds }
         val custom = data.cards
             .map { customCardId(it.id) }
             .filter { it.length > CARD_PREFIX.length }
@@ -243,16 +321,19 @@ object TodayLogic {
         savedOrder: List<String>,
         savedLayouts: Map<String, DashCardLayout>,
     ): List<DashCardSpec> {
-        val visible = dashVisibleCards(data, savedOrder, savedLayouts)
+        val orderIds = savedOrder.map { normalizeSectionId(it) }
+        val layouts = LinkedHashMap<String, DashCardLayout>()
+        savedLayouts.forEach { (key, value) -> layouts.putIfAbsent(normalizeSectionId(key), value) }
+        val visible = dashVisibleCards(data, orderIds, layouts)
         val known = visible.toSet()
-        val ordered = savedOrder.filter { it in known }.distinct()
+        val ordered = orderIds.filter { it in known }.distinct()
         val remaining = visible.filter { it !in ordered }
         val positioned = remaining
-            .filter { savedLayouts.containsKey(it) }
-            .sortedWith(compareBy({ savedLayouts[it]?.r ?: 1 }, { savedLayouts[it]?.c ?: 1 }))
-        val rest = remaining.filter { !savedLayouts.containsKey(it) }
+            .filter { layouts.containsKey(it) }
+            .sortedWith(compareBy({ layouts[it]?.r ?: 1 }, { layouts[it]?.c ?: 1 }))
+        val rest = remaining.filter { !layouts.containsKey(it) }
         val items = (ordered + positioned + rest).map { id ->
-            val saved = savedLayouts[id]
+            val saved = layouts[id]
             DashCardSpec(
                 id = id,
                 c = 1,
@@ -302,7 +383,7 @@ object TodayLogic {
     }
 
     /** „Nächste Frist“ wie im Web: offene Klausuren und Abgaben ab heute, nach Datum sortiert. */
-    fun nextDeadlines(data: UserData, todayIso: String, limit: Int = 3): List<DashDeadline> {
+    fun nextDeadlines(data: UserData, todayIso: String, limit: Int = Int.MAX_VALUE): List<DashDeadline> {
         val today = normalizeIsoDate(todayIso) ?: todayIso
         return data.todos.mapNotNull { todo ->
             if (todo.done) return@mapNotNull null
@@ -563,6 +644,9 @@ object TodayLogic {
         return ((to.timeInMillis - from.timeInMillis) / 86_400_000L).toInt()
     }
 
+    /** Tage zwischen zwei ISO-Daten (`to - from`); für den Tagesversatz im Dashboard-Stundenplan. */
+    fun dayOffset(fromIso: String, toIso: String): Int? = daysBetweenIso(fromIso, toIso)
+
     private fun formatDotDate(isoDate: String): String {
         val calendar = parseIsoToCalendar(isoDate)
         return if (calendar == null) {
@@ -652,6 +736,310 @@ object TodayLogic {
         val format = SimpleDateFormat("EEEE, d. MMMM yyyy", Locale.GERMANY)
         format.timeZone = timeZone
         return format.format(Date(millis))
+    }
+
+    private val MONTH_LONG = listOf(
+        "Januar", "Februar", "März", "April", "Mai", "Juni",
+        "Juli", "August", "September", "Oktober", "November", "Dezember",
+    )
+
+    /** Dauer als Text wie `durText` der Web-App: `45 Min`, `1 Std und 30 Min`, `2 Std`. */
+    fun durationText(minutes: Int): String {
+        val m = maxOf(0, minutes)
+        if (m < 60) return "$m Min"
+        val h = m / 60
+        val r = m % 60
+        return if (r != 0) "$h Std und $r Min" else "$h Std"
+    }
+
+    /** Uhrzeit als Minuten seit Mitternacht. */
+    fun minutesOfDay(nowMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): Int {
+        val cal = Calendar.getInstance(timeZone, Locale.GERMANY)
+        cal.timeInMillis = nowMillis
+        return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    }
+
+    /** Nächster Werktag wie `nextWorkday` im Web: morgen, am Wochenende weiter, wenn es ausgeblendet ist. */
+    fun nextWorkday(
+        nowMillis: Long,
+        weekendVisible: Boolean,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): DashNextDay {
+        val cal = Calendar.getInstance(timeZone, Locale.GERMANY)
+        cal.timeInMillis = nowMillis
+        cal.add(Calendar.DAY_OF_MONTH, 1)
+        while (!weekendVisible &&
+            (cal.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY || cal.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
+        ) {
+            cal.add(Calendar.DAY_OF_MONTH, 1)
+        }
+        val weekdayIndex = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        return DashNextDay(dateIso = formatIso(cal), weekdayName = WEEKDAY_LONG[weekdayIndex])
+    }
+
+    /**
+     * Begrüßung oben im Dashboard wie `dashHeroUI`/`greetingInfo` der Web-App: Datum, Gruß nach Tageszeit,
+     * Titel und Zeilen zu laufender/nächster Vorlesung und offenen Aufgaben, Zähler und Tagesfortschritt.
+     */
+    fun dashHero(
+        data: UserData,
+        nowMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): DashHero {
+        val todayIso = WeekLogic.isoDate(nowMillis, timeZone)
+        val nowCalendar = Calendar.getInstance(timeZone, Locale.GERMANY)
+        nowCalendar.timeInMillis = nowMillis
+        val nowMinutes = nowCalendar.get(Calendar.HOUR_OF_DAY) * 60 + nowCalendar.get(Calendar.MINUTE)
+        val hour = nowCalendar.get(Calendar.HOUR_OF_DAY)
+        val weekdayIndex = (nowCalendar.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        val monthIndex = nowCalendar.get(Calendar.MONTH).coerceIn(0, MONTH_LONG.lastIndex)
+        val hi = when {
+            hour < 5 -> "Gute Nacht!"
+            hour < 11 -> "Guten Morgen!"
+            hour < 17 -> "Hallo!"
+            else -> "Guten Abend!"
+        }
+        val todays = data.events
+            .filter { it.date == todayIso }
+            .sortedWith(compareBy<Event> { it.start }.thenBy { it.end }.thenBy { it.name })
+        val active = todays.filter { it.cancelled != true }
+        val running = active.firstOrNull { it.start <= nowMinutes && nowMinutes < it.end }
+        val upcoming = active.filter { it.start > nowMinutes }
+        val runningName = running?.name
+        val upcomingNames = upcoming.map { it.name }.filter { runningName == null || it != runningName }.distinct()
+        val todayOpen = data.todos.filter { !it.done && it.date?.trim() == todayIso }
+        val weekEnd = weekEndIso(todayIso)
+        val week = data.todos.mapNotNull { todo ->
+            if (todo.done) return@mapNotNull null
+            val date = todo.date?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            if (date < todayIso || date > weekEnd) return@mapNotNull null
+            todo
+        }.sortedWith(compareBy<Todo> { it.date?.trim().orEmpty() }.thenBy { todoOrder(it.priority) })
+
+        val title = when {
+            running != null -> "Du bist mitten in der Vorlesung."
+            upcoming.isNotEmpty() -> if (upcoming.size == 1) {
+                "Noch eine Vorlesung, dann bist du durch."
+            } else {
+                "Noch ${upcoming.size} Vorlesungen, dann bist du durch."
+            }
+            todayOpen.isNotEmpty() -> "Heute ist nur noch etwas offen."
+            else -> "Für heute fertig."
+        }
+
+        val lines = mutableListOf<List<DashHeroPart>>()
+        if (running != null) {
+            lines.add(
+                listOf(
+                    DashHeroPart("Gerade dran: "),
+                    DashHeroPart(eventName(running), bold = true),
+                    DashHeroPart("."),
+                ),
+            )
+        }
+        if (upcoming.isNotEmpty()) {
+            val next = upcoming.first()
+            lines.add(
+                listOf(
+                    DashHeroPart("Als Nächstes: "),
+                    DashHeroPart(eventName(next), bold = true),
+                    DashHeroPart(" um ${WeekLogic.formatTime(next.start)}."),
+                ),
+            )
+        }
+        if (upcomingNames.size >= 2) {
+            lines.add(listOf(DashHeroPart("Es stehen noch ${upcomingNames.size} Module für heute an.")))
+        }
+        if (week.isNotEmpty()) {
+            val first = week.first()
+            val date = first.date?.trim().orEmpty()
+            val whenText = if (date == todayIso) {
+                "heute"
+            } else {
+                "am ${WEEKDAY_LONG[weekdayIndexOf(date) ?: weekdayIndex]}"
+            }
+            val more = if (week.size > 1) " (und ${week.size - 1} weitere diese Woche)" else ""
+            lines.add(
+                listOf(
+                    DashHeroPart("Vergiss nicht: "),
+                    DashHeroPart(first.title.trim().ifEmpty { "Ohne Titel" }, bold = true),
+                    DashHeroPart(" $whenText$more."),
+                ),
+            )
+        }
+
+        val openCount = data.todos.count { todo ->
+            if (todo.done) return@count false
+            val date = todo.date?.trim()?.takeIf { it.isNotEmpty() } ?: return@count false
+            val due = normalizeIsoDate(date) ?: return@count false
+            due <= weekEnd
+        }
+        val past = todays.count { it.end <= nowMinutes }
+        val total = todays.size
+        val pct = if (total > 0) Math.round((past.toDouble() / total) * 100).toInt() else 0
+        return DashHero(
+            dateLabel = "${WEEKDAY_LONG[weekdayIndex]}, ${nowCalendar.get(Calendar.DAY_OF_MONTH)}. ${MONTH_LONG[monthIndex]}",
+            hi = hi,
+            title = title,
+            lines = lines,
+            eventsCount = total,
+            openCount = openCount,
+            hasProgress = total > 0,
+            pastCount = past,
+            totalCount = total,
+            progressPct = pct,
+        )
+    }
+
+    /** Offene To-Dos bis Sonntag dieser Woche (überfällige eingeschlossen) wie `dashDaten` der Web-App. */
+    fun dashOpenTodos(data: UserData, todayIso: String): List<DashOpenTodo> {
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        val weekEnd = weekEndIso(today)
+        return data.todos.mapNotNull { todo ->
+            if (todo.done) return@mapNotNull null
+            val raw = todo.date?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val due = normalizeIsoDate(raw) ?: return@mapNotNull null
+            if (due > weekEnd) return@mapNotNull null
+            val module = todo.module?.trim()?.takeIf { it.isNotEmpty() }
+            val subs = todo.subs.orEmpty()
+            due to DashOpenTodo(
+                id = todo.id,
+                title = todo.title.trim().ifEmpty { "Ohne Titel" },
+                typeLabel = typeLabel(todo.type),
+                dueLabel = todoDateText(todo, due),
+                time = todo.time?.trim()?.takeIf { it.isNotEmpty() },
+                subsText = if (subs.isNotEmpty()) "${subs.count { it.done }}/${subs.size} Unterpunkte" else null,
+                module = module,
+                moduleColorArgb = module?.let { WeekLogic.moduleColorArgb(it, data.modules) },
+                priority = todo.priority?.trim()?.takeIf { it.isNotEmpty() } ?: "mittel",
+                canCheck = canCheckTodo(todo, today),
+            )
+        }
+            .sortedWith(compareBy<Pair<String, DashOpenTodo>> { it.first }.thenBy { todoOrder(it.second.priority) })
+            .map { it.second }
+    }
+
+    /** Hinweis „… und N weitere im Kalender.“ wie in der Web-App (erst ab mehr als 8 offenen Einträgen). */
+    fun dashOpenTodoOverflow(openCount: Int): Int = if (openCount > 8) openCount - 8 else 0
+
+    /** Neue Aufgabe aus dem Schnell-Anlegen der To-Do-Karte wie `quicktodo` der Web-App. */
+    fun quickTodo(title: String, dateIso: String, id: String): Todo = Todo(
+        id = id,
+        title = title.trim(),
+        type = "todo",
+        priority = "mittel",
+        date = dateIso.trim(),
+        time = "",
+        duration = 60,
+        done = false,
+    )
+
+    /** Rückblick für einen Zeitraum (`woche`, `4wochen`, `alles`) wie `rueckData` der Web-App. */
+    fun review(data: UserData, range: String, todayIso: String): DashReview {
+        val today = normalizeIsoDate(todayIso) ?: todayIso
+        val from = when (range) {
+            "4wochen" -> addDaysIso(today, -27).orEmpty()
+            "alles" -> ""
+            else -> mondayIsoOf(today).orEmpty()
+        }
+        fun inRange(raw: String?): Boolean {
+            val value = raw?.trim().orEmpty()
+            return value.isNotEmpty() && value >= from && value <= today
+        }
+        fun doneDay(todo: Todo): String =
+            todo.doneAt?.trim()?.takeIf { it.isNotEmpty() } ?: todo.date?.trim().orEmpty()
+
+        val done = data.todos
+            .filter { it.done && inRange(doneDay(it)) }
+            .sortedByDescending { doneDay(it) }
+            .map { todo ->
+                val day = doneDay(todo)
+                DashReviewDone(
+                    id = todo.id,
+                    title = todo.title.trim().ifEmpty { "Ohne Titel" },
+                    typeLabel = reviewTypeLabel(todo.type),
+                    dateLabel = if (day.isNotEmpty()) formatDotDate(day) else "",
+                    colorArgb = groupColor(data.settings.plan, groupOf(todo.type)),
+                )
+            }
+
+        val noteRows = mutableListOf<Pair<String, DashReviewNote>>()
+        data.modules.forEach { (name, module) ->
+            module.notes.filter { inRange(it.date) }.forEach { note ->
+                val date = note.date.orEmpty().trim()
+                noteRows.add(
+                    date to DashReviewNote(
+                        module = name,
+                        dateLabel = formatDotDate(date),
+                        text = note.done.orEmpty(),
+                        todo = note.todo?.trim()?.takeIf { it.isNotEmpty() },
+                    ),
+                )
+            }
+        }
+        val notes = noteRows.sortedByDescending { it.first }.map { it.second }
+
+        val events = data.events
+            .filter { inRange(it.date) }
+            .sortedWith(compareByDescending<Event> { it.date }.thenByDescending { it.start })
+            .map { event ->
+                DashReviewEvent(
+                    id = event.id,
+                    name = eventName(event),
+                    dateLabel = formatDotDate(event.date),
+                    timeLabel = WeekLogic.formatTime(event.start),
+                    room = event.room?.trim()?.takeIf { it.isNotEmpty() },
+                    colorArgb = WeekLogic.moduleColorArgb(event.name, data.modules),
+                )
+            }
+        return DashReview(done = done, notes = notes, events = events)
+    }
+
+    private fun eventName(event: Event): String = event.name.trim().ifEmpty { "Ohne Titel" }
+
+    private fun typeLabel(type: String?): String = when (type?.trim()?.lowercase(Locale.ROOT)) {
+        "abgabe" -> "Abgabe"
+        "klausur" -> "Klausur"
+        else -> "To-Do"
+    }
+
+    private fun reviewTypeLabel(type: String?): String = when (type?.trim()?.lowercase(Locale.ROOT)) {
+        "todo" -> "To-Do"
+        "abgabe" -> "Abgabe"
+        "klausur" -> "Klausur"
+        else -> "Aufgabe"
+    }
+
+    private fun todoOrder(priority: String?): Int = when (priority?.trim()?.lowercase(Locale.ROOT)) {
+        "hoch" -> 0
+        "niedrig" -> 2
+        else -> 1
+    }
+
+    private fun canCheckTodo(todo: Todo, todayIso: String): Boolean =
+        groupOf(todo.type) != DueGroup.KLAUSUR ||
+            (!todo.date.isNullOrBlank() && todo.date.trim() <= todayIso)
+
+    private fun todoDateText(todo: Todo, dueIso: String): String {
+        val start = formatDotDate(dueIso)
+        val end = todo.endDate?.trim()?.takeIf { it.isNotEmpty() }?.let { normalizeIsoDate(it) }
+        return if (end != null && end > dueIso) "$start – ${formatDotDate(end)}" else start
+    }
+
+    private fun weekdayIndexOf(iso: String): Int? {
+        val cal = parseIsoToCalendar(iso) ?: return null
+        return (cal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+    }
+
+    private fun mondayIsoOf(iso: String): String? {
+        val cal = parseIsoToCalendar(iso) ?: return null
+        cal.add(Calendar.DAY_OF_MONTH, -((cal.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7))
+        return formatIso(cal)
+    }
+
+    private fun weekEndIso(todayIso: String): String {
+        val monday = mondayIsoOf(todayIso) ?: return todayIso
+        return addDaysIso(monday, 6) ?: todayIso
     }
 
     fun groupColor(plan: PlanColors?, group: DueGroup): Long {

@@ -3,6 +3,7 @@ package de.bananiboii.studienplaner.ui.today
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,21 +18,29 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,9 +56,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -57,16 +68,26 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import de.bananiboii.studienplaner.R
 import de.bananiboii.studienplaner.data.Card
 import de.bananiboii.studienplaner.data.MensaDish
+import de.bananiboii.studienplaner.data.Module
+import de.bananiboii.studienplaner.data.NoteGap
 import de.bananiboii.studienplaner.data.PlanColors
+import de.bananiboii.studienplaner.data.PlanSettings
 import de.bananiboii.studienplaner.data.UserData
+import de.bananiboii.studienplaner.ui.calendar.CalendarLogic
 import de.bananiboii.studienplaner.ui.coach.CoachLernplanDialog
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandDialog
 import de.bananiboii.studienplaner.ui.coach.CoachLernstandEntry
@@ -77,7 +98,6 @@ import de.bananiboii.studienplaner.ui.coach.copyText
 import de.bananiboii.studienplaner.ui.coach.openNotebookFor
 import de.bananiboii.studienplaner.ui.coach.toast
 import de.bananiboii.studienplaner.ui.components.AddIconButton
-import de.bananiboii.studienplaner.ui.components.AppCard
 import de.bananiboii.studienplaner.ui.components.AppIcon
 import de.bananiboii.studienplaner.ui.components.AppIconView
 import de.bananiboii.studienplaner.ui.components.AppSpacing
@@ -92,6 +112,7 @@ import de.bananiboii.studienplaner.ui.theme.AppColors
 import de.bananiboii.studienplaner.ui.week.GridRange
 import de.bananiboii.studienplaner.ui.week.PositionedEvent
 import de.bananiboii.studienplaner.ui.week.WeekLogic
+import de.bananiboii.studienplaner.ui.week.WeekNoteDialog
 import java.util.Locale
 import java.util.TimeZone
 
@@ -113,6 +134,10 @@ fun TodayScreen(
     onSnoozeTopic: (String, String) -> Unit = { _, _ -> },
     onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit = { _, _ -> },
     onWeekPlanApply: (List<CoachWeekPlanItem>) -> Unit = { _ -> },
+    onQuickAddTodo: (String, String) -> Unit = { _, _ -> },
+    onSaveWeekNote: (String, String?, String, String, String?, List<NoteGap>, String?) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteModuleNote: (String, String) -> Unit = { _, _ -> },
+    onOpenModuleProtocol: (String) -> Unit = {},
     dashCards: List<DashCardSpec> = TodayLogic.DASH_SECTIONS.map { TodayLogic.newDashCard(it) },
     mensaState: MensaUiState = MensaUiState(),
     onLoadMensa: () -> Unit = {},
@@ -127,12 +152,27 @@ fun TodayScreen(
     val overview = remember(data, nowMillis, timeZone) {
         TodayLogic.overview(data, nowMillis, timeZone)
     }
-    // Heutiger Stundenplan-Ausschnitt wie `todayPlanHTML` der Web-App: Termine, Aufgaben mit Uhrzeit
-    // und Erinnerungen, unabhängig vom Zeitraum der Stundenplan-Einstellungen.
-    val todayPlanItems = remember(data, nowMillis, timeZone) {
-        WeekLogic.scheduleForDay(data, nowMillis, 0, timeZone, rangeOverride = GridRange(0, 24 * 60)).events
-    }
     val todayIso = remember(nowMillis, timeZone) { WeekLogic.isoDate(nowMillis, timeZone) }
+    val nowMinutes = remember(nowMillis, timeZone) { TodayLogic.minutesOfDay(nowMillis, timeZone) }
+    // Begrüßung, Zeilen und Zähler wie `dashHeroUI`/`greetingInfo` der Web-App.
+    val hero = remember(data, nowMillis, timeZone) { TodayLogic.dashHero(data, nowMillis, timeZone) }
+    val openTodos = remember(data, todayIso) { TodayLogic.dashOpenTodos(data, todayIso) }
+    val openTodosOverflow = remember(openTodos) { TodayLogic.dashOpenTodoOverflow(openTodos.size) }
+    val todayHasRemaining = remember(data, todayIso, nowMinutes) {
+        data.events.any { it.date == todayIso && it.end > nowMinutes }
+    }
+    val nextPlanDay = remember(nowMillis, timeZone, data) {
+        TodayLogic.nextWorkday(nowMillis, PlanSettings.read(data).weekend, timeZone)
+    }
+    var planNextDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var planNextStamp by rememberSaveable { mutableStateOf<String?>(null) }
+    val planIso = planNextDate?.takeIf { planNextStamp == todayIso && it > todayIso } ?: todayIso
+    // Stundenplan-Ausschnitt wie `todayPlanHTML` der Web-App: Termine, Aufgaben mit Uhrzeit
+    // und Erinnerungen, unabhängig vom Zeitraum der Stundenplan-Einstellungen. „Nächster Tag“ zeigt einen anderen Tag.
+    val planItems = remember(data, nowMillis, timeZone, planIso) {
+        val offset = TodayLogic.dayOffset(todayIso, planIso) ?: 0
+        WeekLogic.scheduleForDay(data, nowMillis, offset, timeZone, rangeOverride = GridRange(0, 24 * 60)).events
+    }
     val deadlines = remember(data, todayIso) { TodayLogic.nextDeadlines(data, todayIso) }
     val countdown = remember(data, todayIso) { TodayLogic.countdownGroups(data, todayIso) }
     val coachStats = remember(data, todayIso) { CoachLogic.stats(data, todayIso) }
@@ -145,6 +185,10 @@ fun TodayScreen(
     var handledTap by rememberSaveable { mutableStateOf(activeTapCount) }
     var weekPlanOpen by rememberSaveable { mutableStateOf(false) }
     var lernplanFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var noteTargetModule by rememberSaveable { mutableStateOf<String?>(null) }
+    var noteTargetDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var rueckblickOpen by rememberSaveable { mutableStateOf(false) }
+    var rueckblickRange by rememberSaveable { mutableStateOf("woche") }
 
     // Tipp auf den aktiven Reiter wie `dashNextCard` der Web-App: zur nächsten Karte, sonst nach oben.
     LaunchedEffect(activeTapCount) {
@@ -222,6 +266,8 @@ fun TodayScreen(
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
         ) {
+            // Begrüßung oben wie `.hero` der Web-App: Datum, Gruß, Zeilen, Zähler und Tagesfortschritt.
+            DashboardHero(hero = hero)
             // 12-Spalten-Raster wie `.lay` der Web-App: Karten in gespeicherter Reihenfolge,
             // Breite in Spalten; Karten, die nicht mehr in die Zeile passen, beginnen eine neue.
             dashRows(visibleCards).forEach { row ->
@@ -257,7 +303,27 @@ fun TodayScreen(
                                     onOpenCoach = onOpenCoach,
                                     onEditCustomCard = onEditCustomCard,
                                     onLoadMensa = onLoadMensa,
-                                    todayPlanItems = todayPlanItems,
+                                    todayPlanItems = planItems,
+                                    openTodos = openTodos,
+                                    openTodosOverflow = openTodosOverflow,
+                                    nowMinutes = nowMinutes,
+                                    planIsToday = planIso == todayIso,
+                                    planHasRemainingToday = todayHasRemaining,
+                                    nextPlanDayLabel = nextPlanDay.weekdayName,
+                                    onNextPlanDay = {
+                                        planNextDate = nextPlanDay.dateIso
+                                        planNextStamp = todayIso
+                                    },
+                                    onBackToToday = {
+                                        planNextDate = null
+                                        planNextStamp = null
+                                    },
+                                    onQuickAddTodo = onQuickAddTodo,
+                                    onOpenNote = { moduleName, dateIso ->
+                                        noteTargetModule = moduleName
+                                        noteTargetDate = dateIso
+                                    },
+                                    onOpenRueckblick = { rueckblickOpen = true },
                                     coachFocusName = coachFocus?.name,
                                     onSnoozeTopic = onSnoozeTopic,
                                     onApplyLernstand = onApplyLernstand,
@@ -298,6 +364,41 @@ fun TodayScreen(
                 todayIso = todayIso,
                 onDismiss = { lernplanFor = null },
                 onPlan = { name, time, length -> onPlanLernblocks(name, time, length) },
+            )
+        }
+        if (rueckblickOpen) {
+            RueckblickDialog(
+                data = data,
+                range = rueckblickRange,
+                todayIso = todayIso,
+                onRangeChange = { rueckblickRange = it },
+                onDismiss = { rueckblickOpen = false },
+                onOpenTodo = onOpenTodo,
+                onOpenModule = onOpenModuleProtocol,
+            )
+        }
+        val noteModule = noteTargetModule
+        val noteDate = noteTargetDate
+        if (noteModule != null && noteDate != null) {
+            WeekNoteDialog(
+                moduleName = noteModule,
+                module = data.modules[noteModule] ?: Module(),
+                dateIso = noteDate,
+                onDismiss = {
+                    noteTargetModule = null
+                    noteTargetDate = null
+                },
+                onSave = { noteId, dateIso, text, topicId, gaps, newTopicTitle ->
+                    onSaveWeekNote(noteModule, noteId, dateIso, text, topicId, gaps, newTopicTitle)
+                    noteTargetModule = null
+                    noteTargetDate = null
+                },
+                onDelete = { noteId -> onDeleteModuleNote(noteModule, noteId) },
+                onOpenProtocol = {
+                    noteTargetModule = null
+                    noteTargetDate = null
+                    onOpenModuleProtocol(noteModule)
+                },
             )
         }
     }
@@ -381,13 +482,26 @@ private fun DashboardCardContent(
     onApplyLernstand: (String, List<CoachLernstandEntry>) -> Unit = { _, _ -> },
     onWeekPlan: () -> Unit = {},
     onLernplan: (String) -> Unit = {},
+    openTodos: List<DashOpenTodo> = emptyList(),
+    openTodosOverflow: Int = 0,
+    nowMinutes: Int = 0,
+    planIsToday: Boolean = true,
+    planHasRemainingToday: Boolean = true,
+    nextPlanDayLabel: String = "",
+    onNextPlanDay: () -> Unit = {},
+    onBackToToday: () -> Unit = {},
+    onQuickAddTodo: (String, String) -> Unit = { _, _ -> },
+    onOpenNote: (String, String) -> Unit = { _, _ -> },
+    onOpenRueckblick: () -> Unit = {},
 ) {
     when (card.id) {
         TodayLogic.SECTION_NOW -> {
             overview.nextEvent?.let { event ->
                 NextEventCard(
                     event = event,
+                    nowMinutes = nowMinutes,
                     onClick = { onOpenEvent(event.id) },
+                    onNote = { onOpenNote(event.title, todayIso) },
                     enabled = !editMode,
                 )
             }
@@ -399,16 +513,24 @@ private fun DashboardCardContent(
             onOpenEvent = onOpenEvent,
         )
 
-        TodayLogic.SECTION_TASKS -> TasksCard(
-            overview = overview,
+        TodayLogic.SECTION_TASKS -> OpenTodosCard(
+            todos = openTodos,
+            overflow = openTodosOverflow,
+            todayIso = todayIso,
             editMode = editMode,
+            onQuickAddTodo = onQuickAddTodo,
             onToggleTodo = onToggleTodo,
             onOpenTodo = onOpenTodo,
         )
 
         TodayLogic.SECTION_PLAN -> PlanCard(
             items = todayPlanItems,
+            isToday = planIsToday,
+            showNextDay = !planHasRemainingToday,
+            nextDayLabel = nextPlanDayLabel,
             editMode = editMode,
+            onNextDay = onNextPlanDay,
+            onBackToday = onBackToToday,
             onOpenEvent = onOpenEvent,
             onOpenTodo = onOpenTodo,
         )
@@ -459,6 +581,7 @@ private fun DashboardCardContent(
             review = weekReview,
             editMode = editMode,
             onOpenTodo = onOpenTodo,
+            onOpenRueckblick = onOpenRueckblick,
         )
 
         TodayLogic.SECTION_LINKS -> LinksCard(
@@ -474,6 +597,7 @@ private fun DashboardCardContent(
             cards = data.cards,
             editMode = editMode,
             onOpenTodo = onOpenTodo,
+            onOpenRueckblick = onOpenRueckblick,
             onEditCustomCard = onEditCustomCard,
             onReload = onLoadMensa,
         )
@@ -518,26 +642,376 @@ private fun EventsCard(
     }
 }
 
+/** Begrüßung oben wie `.hero` der Web-App: Datum, Gruß, Zeilen mit fetten Stellen, Zähler und Tagesfortschritt. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TasksCard(
-    overview: TodayOverview,
+private fun DashboardHero(hero: DashHero) {
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val tinted = lerp(card, accent, 0.22f)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = card,
+        contentColor = onSurface,
+    ) {
+        Column(
+            modifier = Modifier
+                .background(Brush.linearGradient(listOf(tinted, card)))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = hero.dateLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = muted,
+            )
+            Text(
+                text = "${hero.hi} ${hero.title}",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = onSurface,
+            )
+            hero.lines.forEach { parts ->
+                Text(
+                    text = buildAnnotatedString {
+                        parts.forEach { part ->
+                            if (part.bold) {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part.text) }
+                            } else {
+                                append(part.text)
+                            }
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                )
+            }
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HeroStat(
+                    count = hero.eventsCount,
+                    label = stringResource(
+                        if (hero.eventsCount == 1) R.string.dash_hero_event_one else R.string.dash_hero_event_many,
+                    ),
+                )
+                HeroStat(count = hero.openCount, label = stringResource(R.string.dash_hero_open))
+            }
+            if (hero.hasProgress) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dash_hero_progress, hero.pastCount, hero.totalCount),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = muted,
+                        )
+                        Text(
+                            text = stringResource(R.string.dash_hero_pct, hero.progressPct),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(lerp(card, MaterialTheme.colorScheme.outlineVariant, 0.4f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(hero.progressPct.coerceIn(0, 100) / 100f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    Brush.horizontalGradient(listOf(accent, lerp(accent, Color.White, 0.4f))),
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroStat(count: Int, label: String) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** „Anstehende To-Dos · diese Woche“ wie `todoCard`/`todoItemUI` der Web-App mit Schnell-Anlegen. */
+@Composable
+private fun OpenTodosCard(
+    todos: List<DashOpenTodo>,
+    overflow: Int,
+    todayIso: String,
     editMode: Boolean,
+    onQuickAddTodo: (String, String) -> Unit,
     onToggleTodo: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
 ) {
+    var quickTitle by rememberSaveable { mutableStateOf("") }
+    var quickDate by rememberSaveable(todayIso) { mutableStateOf(todayIso) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val addTodo: () -> Unit = {
+        val clean = quickTitle.trim()
+        if (!editMode && clean.isNotEmpty()) {
+            onQuickAddTodo(clean, quickDate)
+            quickTitle = ""
+            quickDate = todayIso
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(text = stringResource(R.string.today_tasks_title))
-        if (!overview.hasTasks) {
-            HintCard(text = stringResource(R.string.today_no_tasks))
+        Text(
+            text = stringResource(R.string.dash_todo_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        OutlinedTextField(
+            value = quickTitle,
+            onValueChange = { quickTitle = it },
+            enabled = !editMode,
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.dash_todo_placeholder), fontSize = 14.sp) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            textStyle = MaterialTheme.typography.bodyMedium,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { addTodo() }),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = { pickerOpen = true },
+                enabled = !editMode,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+                AppIconView(AppIcon.CALENDAR, size = 16.dp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (quickDate.isNotEmpty()) {
+                        WeekLogic.formatIsoDate(quickDate)
+                    } else {
+                        stringResource(R.string.dash_todo_date_empty)
+                    },
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                )
+            }
+            Button(
+                onClick = addTodo,
+                enabled = !editMode && quickTitle.isNotBlank(),
+                modifier = Modifier.height(44.dp),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            ) {
+                Text(stringResource(R.string.dash_todo_add), fontSize = 13.sp, maxLines = 1)
+            }
+        }
+        if (todos.isEmpty()) {
+            HintCard(text = stringResource(R.string.dash_todo_empty))
         } else {
-            overview.taskSections.filter { it.tasks.isNotEmpty() }.forEach { section ->
-                TaskGroupSection(
-                    section = section,
+            todos.take(5).forEach { todo ->
+                OpenTodoRow(
+                    todo = todo,
                     editMode = editMode,
                     onToggleTodo = onToggleTodo,
                     onOpenTodo = onOpenTodo,
                 )
             }
+        }
+        if (overflow > 0) {
+            Text(
+                text = stringResource(R.string.dash_todo_more, overflow),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (pickerOpen) {
+        TodoDatePickerDialog(
+            initialIso = quickDate,
+            onPick = { iso ->
+                quickDate = iso
+                pickerOpen = false
+            },
+            onClear = {
+                quickDate = ""
+                pickerOpen = false
+            },
+            onDismiss = { pickerOpen = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TodoDatePickerDialog(
+    initialIso: String,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = CalendarLogic.isoToUtcMillis(initialIso),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    state.selectedDateMillis?.let { millis -> onPick(CalendarLogic.utcMillisToIso(millis)) }
+                },
+                enabled = state.selectedDateMillis != null,
+            ) {
+                Text(stringResource(R.string.calendar_filter_date_ok))
+            }
+        },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (initialIso.isNotBlank()) {
+                    TextButton(onClick = onClear) {
+                        Text(stringResource(R.string.calendar_filter_date_clear))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.calendar_filter_date_cancel))
+                }
+            }
+        },
+    ) {
+        DatePicker(state = state, showModeToggle = false)
+    }
+}
+
+/** Zeile in der To-Do-Karte: Haken, Titel, Art · fällig … · Zeit · Unterpunkte und Modul-Kürzel. */
+@Composable
+private fun OpenTodoRow(
+    todo: DashOpenTodo,
+    editMode: Boolean,
+    onToggleTodo: (String) -> Unit,
+    onOpenTodo: (String) -> Unit,
+) {
+    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
+    val checkRight = de.bananiboii.studienplaner.ui.theme.LocalCheckRight.current
+    val due = stringResource(R.string.dash_todo_due, todo.dueLabel)
+    val meta = listOfNotNull(todo.typeLabel, due, todo.time, todo.subsText).joinToString(" · ")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !editMode) { onOpenTodo(todo.id) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (!checkRight) {
+            Checkbox(
+                checked = false,
+                onCheckedChange = { if (!editMode) onToggleTodo(todo.id) },
+                enabled = !editMode && todo.canCheck,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = todo.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                val module = todo.module
+                if (module != null) {
+                    val moduleColor = AppColors.accent(todo.moduleColorArgb ?: 0xFF64748BL, dark)
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .background(moduleColor, CircleShape),
+                    )
+                    Text(
+                        text = module,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
+        }
+        if (checkRight) {
+            Checkbox(
+                checked = false,
+                onCheckedChange = { if (!editMode) onToggleTodo(todo.id) },
+                enabled = !editMode && todo.canCheck,
+            )
         }
     }
 }
@@ -561,24 +1035,33 @@ private fun DashboardPanel(
     }
 }
 
-/** „Heute im Stundenplan“ wie die Stundenplan-Karte im Web-Raster: Termine, Aufgaben mit Uhrzeit und Erinnerungen. */
+/**
+ * „Heute im Stundenplan“ wie die Stundenplan-Karte im Web: Termine, Aufgaben mit Uhrzeit und Erinnerungen.
+ * Ist ein anderer Tag gewählt, heißt die Karte „Stundenplan“ mit „‹ Zurück zu heute“;
+ * ohne verbleibende Termine heute bietet sie „Nächster Tag: Wochentag ›“ an.
+ */
 @Composable
 private fun PlanCard(
     items: List<PositionedEvent>,
+    isToday: Boolean,
+    showNextDay: Boolean,
+    nextDayLabel: String,
     editMode: Boolean,
+    onNextDay: () -> Unit,
+    onBackToday: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onOpenTodo: (String) -> Unit,
 ) {
     DashboardPanel {
         Text(
-            text = stringResource(R.string.dash_plan_title),
+            text = stringResource(if (isToday) R.string.dash_plan_title else R.string.tab_stundenplan),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (items.isEmpty()) {
             Text(
-                text = stringResource(R.string.dash_plan_empty),
+                text = stringResource(if (isToday) R.string.dash_plan_empty else R.string.dash_plan_empty_day),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -590,6 +1073,25 @@ private fun PlanCard(
                     onOpenEvent = onOpenEvent,
                     onOpenTodo = onOpenTodo,
                 )
+            }
+        }
+        if (!isToday) {
+            OutlinedButton(
+                onClick = onBackToday,
+                enabled = !editMode,
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                Text(stringResource(R.string.dash_plan_back_today), fontSize = 13.sp)
+            }
+        } else if (showNextDay) {
+            OutlinedButton(
+                onClick = onNextDay,
+                enabled = !editMode,
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                Text(stringResource(R.string.dash_plan_next_day, nextDayLabel), fontSize = 13.sp)
             }
         }
     }
@@ -687,7 +1189,7 @@ private fun TodayPlanRow(
     }
 }
 
-/** „Nächste Frist“ wie `nextDeadlineUI` der Web-App: nächste offene Klausur oder Abgabe. */
+/** „Nächste Frist“ wie `nextDeadlineUI` der Web-App: seitlich blätterbare Karten mit großer Zahl links. */
 @Composable
 private fun NextDeadlineCard(
     deadlines: List<DashDeadline>,
@@ -700,7 +1202,18 @@ private fun NextDeadlineCard(
         return
     }
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val single = deadlines.size == 1
+    val scroll = rememberScrollState()
+    Row(
+        modifier = if (single) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(scroll)
+        },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         deadlines.forEach { deadline ->
             val accent = AppColors.accent(TodayLogic.groupColor(plan, deadline.group), dark)
             val container = AppColors.container(
@@ -709,12 +1222,13 @@ private fun NextDeadlineCard(
                 darkTheme = dark,
             )
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !editMode) { onOpenTodo(deadline.id) },
+                modifier = if (single) Modifier.weight(1f) else Modifier.width(300.dp),
+                onClick = { onOpenTodo(deadline.id) },
+                enabled = !editMode,
                 shape = MaterialTheme.shapes.large,
                 color = container,
                 contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, AppColors.border(TodayLogic.groupColor(plan, deadline.group), dark)),
             ) {
                 Row(
                     modifier = Modifier.height(IntrinsicSize.Min),
@@ -727,9 +1241,28 @@ private fun NextDeadlineCard(
                             .background(accent),
                     )
                     Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = deadline.big,
+                            color = accent,
+                            fontSize = if (deadline.days > 1) 30.sp else 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        if (deadline.days > 1) {
+                            Text(
+                                text = stringResource(R.string.dash_next_days),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
@@ -745,6 +1278,8 @@ private fun NextDeadlineCard(
                             text = deadline.title,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (deadline.time != null) {
@@ -755,27 +1290,6 @@ private fun NextDeadlineCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .width(72.dp)
-                            .padding(end = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = deadline.big,
-                            color = accent,
-                            fontSize = if (deadline.days > 1) 26.sp else 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                        if (deadline.days > 1) {
-                            Text(
-                                text = stringResource(R.string.dash_next_days),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
             }
@@ -1692,12 +2206,14 @@ private fun RueckblickCard(
     review: DashWeekReview,
     editMode: Boolean,
     onOpenTodo: (String) -> Unit,
+    onOpenRueckblick: () -> Unit,
 ) {
     DashboardPanel {
         RueckblickBody(
             review = review,
             editMode = editMode,
             onOpenTodo = onOpenTodo,
+            onOpenRueckblick = onOpenRueckblick,
             showTitle = true,
         )
     }
@@ -1708,16 +2224,33 @@ private fun RueckblickBody(
     review: DashWeekReview,
     editMode: Boolean,
     onOpenTodo: (String) -> Unit,
+    onOpenRueckblick: () -> Unit,
     showTitle: Boolean,
 ) {
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    if (showTitle) {
-        Text(
-            text = stringResource(R.string.dash_rueck_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showTitle) {
+            Text(
+                text = stringResource(R.string.dash_rueck_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        TextButton(
+            onClick = onOpenRueckblick,
+            enabled = !editMode,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+        ) {
+            Text(stringResource(R.string.dash_rueck_open), fontSize = 13.sp, maxLines = 1)
+        }
     }
     Text(
         text = stringResource(
@@ -1887,6 +2420,7 @@ private fun MoreCard(
     cards: List<Card>,
     editMode: Boolean,
     onOpenTodo: (String) -> Unit,
+    onOpenRueckblick: () -> Unit,
     onEditCustomCard: (String) -> Unit,
     onReload: () -> Unit,
 ) {
@@ -1911,6 +2445,7 @@ private fun MoreCard(
                 review = review,
                 editMode = editMode,
                 onOpenTodo = onOpenTodo,
+                onOpenRueckblick = onOpenRueckblick,
                 showTitle = false,
             )
         }
@@ -1960,8 +2495,15 @@ private fun MoreFold(title: String, content: @Composable () -> Unit) {
     }
 }
 
+/** „Läuft jetzt“/„Als Nächstes“ wie `nowLectureUI` der Web-App: Restzeit, Zeitraum · Raum und Knopf „Notiz“. */
 @Composable
-private fun NextEventCard(event: TodayEvent, onClick: () -> Unit, enabled: Boolean = true) {
+private fun NextEventCard(
+    event: TodayEvent,
+    nowMinutes: Int,
+    onClick: () -> Unit,
+    onNote: () -> Unit,
+    enabled: Boolean = true,
+) {
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
     val accent = AppColors.accent(event.colorArgb, dark)
     val container = AppColors.container(
@@ -1970,6 +2512,12 @@ private fun NextEventCard(event: TodayEvent, onClick: () -> Unit, enabled: Boole
         darkTheme = dark,
         strong = true,
     )
+    val minutes = if (event.isNow) event.endMin - nowMinutes else event.startMin - nowMinutes
+    val restLabel = stringResource(
+        if (event.isNow) R.string.dash_now_running else R.string.dash_now_next,
+        TodayLogic.durationText(minutes),
+    )
+    val sub = event.timeLabel + (event.room?.let { " · $it" } ?: "")
 
     Surface(
         onClick = onClick,
@@ -1980,62 +2528,60 @@ private fun NextEventCard(event: TodayEvent, onClick: () -> Unit, enabled: Boole
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, AppColors.border(event.colorArgb, dark)),
     ) {
-        Column(
-            modifier = Modifier.padding(AppSpacing.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .background(accent, CircleShape),
-                )
-                Text(
-                    text = stringResource(
-                        if (event.isNow) R.string.today_now else R.string.today_next_event,
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                if (event.cancelled) {
-                    Text(
-                        text = stringResource(R.string.today_event_cancelled),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(accent, CircleShape),
                     )
+                    Text(
+                        text = restLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (event.cancelled) {
+                        Text(
+                            text = stringResource(R.string.today_event_cancelled),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
-            }
-            Text(
-                text = event.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                textDecoration = if (event.cancelled) TextDecoration.LineThrough else null,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 Text(
-                    text = event.timeLabel,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    text = event.title,
+                    style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (event.cancelled) TextDecoration.LineThrough else null,
                 )
-                val room = event.room
-                if (room != null) {
-                    Text(
-                        text = stringResource(R.string.today_room, room),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
+                Text(
+                    text = sub,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Button(
+                onClick = onNote,
+                enabled = enabled,
+                modifier = Modifier.height(40.dp),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                Text(stringResource(R.string.dash_note), fontSize = 13.sp, maxLines = 1)
             }
         }
     }
@@ -2131,136 +2677,235 @@ private fun TodayEventRow(event: TodayEvent, onClick: () -> Unit, enabled: Boole
     }
 }
 
+/** „Ganzer Rückblick“ wie `rueckblickUI` der Web-App: Zeitraum, Erledigt, Protokolle und Termine. */
 @Composable
-private fun TaskGroupSection(
-    section: DueTaskSection,
-    editMode: Boolean,
-    onToggleTodo: (String) -> Unit,
+private fun RueckblickDialog(
+    data: UserData,
+    range: String,
+    todayIso: String,
+    onRangeChange: (String) -> Unit,
+    onDismiss: () -> Unit,
     onOpenTodo: (String) -> Unit,
+    onOpenModule: (String) -> Unit,
 ) {
+    val review = remember(data, range, todayIso) { TodayLogic.review(data, range, todayIso) }
     val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    val base = AppColors.accent(section.colorArgb, dark)
-    val label = when (section.group) {
-        DueGroup.TODO -> stringResource(R.string.task_group_todo)
-        DueGroup.ABGABE -> stringResource(R.string.task_group_abgabe)
-        DueGroup.KLAUSUR -> stringResource(R.string.task_group_klausur)
-    }
-
-    Column(
-        modifier = Modifier.padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val label = stringResource(
+        when (range) {
+            "4wochen" -> R.string.dash_review_range_label_4weeks
+            "alles" -> R.string.dash_review_range_label_all
+            else -> R.string.dash_review_range_label_week
+        },
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
+            Surface(
                 modifier = Modifier
-                    .size(10.dp)
-                    .background(base, CircleShape),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = section.tasks.size.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        section.tasks.forEach { task ->
-            TaskRow(
-                task = task,
-                editMode = editMode,
-                onToggleTodo = onToggleTodo,
-                onOpenTodo = onOpenTodo,
-            )
+                    .fillMaxWidth()
+                    .heightIn(max = 640.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 16.dp,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dash_review_title, label),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "woche" to R.string.dash_review_range_week,
+                            "4wochen" to R.string.dash_review_range_4weeks,
+                            "alles" to R.string.dash_review_range_all,
+                        ).forEach { (key, textRes) ->
+                            if (key == range) {
+                                Button(
+                                    onClick = { onRangeChange(key) },
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.height(36.dp),
+                                ) {
+                                    Text(stringResource(textRes), fontSize = 12.sp, maxLines = 1)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { onRangeChange(key) },
+                                    shape = RoundedCornerShape(999.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.height(36.dp),
+                                ) {
+                                    Text(stringResource(textRes), fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    ReviewSectionHeader(stringResource(R.string.dash_review_done), review.done.size)
+                    if (review.done.isEmpty()) {
+                        ReviewEmpty()
+                    } else {
+                        review.done.forEach { done ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOpenTodo(done.id) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(AppColors.accent(done.colorArgb, dark), CircleShape),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = done.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (done.dateLabel.isNotEmpty()) {
+                                            "${done.typeLabel} · ${done.dateLabel}"
+                                        } else {
+                                            done.typeLabel
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    ReviewSectionHeader(stringResource(R.string.dash_review_notes), review.notes.size)
+                    if (review.notes.isEmpty()) {
+                        ReviewEmpty()
+                    } else {
+                        review.notes.forEach { note ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = listOf(note.dateLabel, note.module).filter { it.isNotEmpty() }.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = note.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                note.todo?.let { todo ->
+                                    Text(
+                                        text = stringResource(R.string.dash_review_learn, todo),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    ReviewSectionHeader(stringResource(R.string.dash_review_events), review.events.size)
+                    if (review.events.isEmpty()) {
+                        ReviewEmpty()
+                    } else {
+                        review.events.forEach { event ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOpenModule(event.name) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .height(30.dp)
+                                        .background(
+                                            AppColors.accent(event.colorArgb, dark),
+                                            RoundedCornerShape(2.dp),
+                                        ),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = event.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = listOfNotNull(event.dateLabel, event.timeLabel, event.room).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.dash_review_close))
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TaskRow(
-    task: DueTask,
-    editMode: Boolean,
-    onToggleTodo: (String) -> Unit,
-    onOpenTodo: (String) -> Unit,
-) {
-    val dark = AppColors.isDark(MaterialTheme.colorScheme.surface)
-    val checkRight = de.bananiboii.studienplaner.ui.theme.LocalCheckRight.current
-    AppCard {
-        Row(
-            modifier = Modifier.padding(start = 4.dp, end = AppSpacing.rowHorizontal, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!checkRight) {
-                Checkbox(
-                    checked = task.done,
-                    onCheckedChange = { if (!editMode) onToggleTodo(task.id) },
-                    enabled = !editMode,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(enabled = !editMode) { onOpenTodo(task.id) }
-                    .padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = task.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (task.done) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    textDecoration = if (task.done) TextDecoration.LineThrough else null,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val time = task.time
-                    Text(
-                        text = if (time != null) {
-                            stringResource(R.string.today_due_with_time, task.dueLabel, time)
-                        } else {
-                            task.dueLabel
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    val module = task.module
-                    if (module != null) {
-                        val moduleColor = AppColors.accent(task.moduleColorArgb ?: 0xFF64748BL, dark)
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(moduleColor, CircleShape),
-                        )
-                        Text(
-                            text = module,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            if (checkRight) {
-                Checkbox(
-                    checked = task.done,
-                    onCheckedChange = { if (!editMode) onToggleTodo(task.id) },
-                    enabled = !editMode,
-                )
-            }
-        }
+private fun ReviewSectionHeader(title: String, count: Int) {
+    Row(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = "($count)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
+}
+
+@Composable
+private fun ReviewEmpty() {
+    Text(
+        text = stringResource(R.string.dash_review_empty),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

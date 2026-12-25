@@ -649,7 +649,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                 )
                 val timeZone = remember { TimeZone.getDefault() }
                 val dashboardSubtitle = remember {
-                    WeekLogic.dayTopbarSub(WeekLogic.dayInfo(System.currentTimeMillis(), 0, timeZone))
+                    WeekLogic.dashboardTopbarSub(System.currentTimeMillis(), timeZone)
                 }
                 val navLeft = state.data.doc?.let { DeviceStand.isNavLeft(it) } == true
                 val dashCards = remember(state.data.doc) {
@@ -1061,6 +1061,7 @@ fun StudienplanerApp(appViewModel: StudienplanerViewModel = viewModel()) {
                                         todoEditorOpen = false
                                         editingTodoId = null
                                     },
+                                    onQuickAddTodo = appViewModel::addQuickTodo,
                                     onDeleteTodo = { todoId ->
                                         appViewModel.deleteTodo(todoId)
                                         todoEditorOpen = false
@@ -1639,6 +1640,7 @@ private fun DataContent(
     onDropEvent: (String, String, Int, DropMode) -> Unit,
     onDropTodoOnDate: (String, String) -> Unit,
     onSaveTodo: (Todo) -> Unit,
+    onQuickAddTodo: (String, String) -> Unit,
     onDeleteTodo: (String) -> Unit,
     onPlanSubtitle: (String) -> Unit,
     onCalendarSubtitle: (String) -> Unit,
@@ -1821,6 +1823,10 @@ private fun DataContent(
                             onSnoozeTopic = onSnoozeTopic,
                             onApplyLernstand = onApplyLernstand,
                             onWeekPlanApply = onApplyWeekPlan,
+                            onQuickAddTodo = onQuickAddTodo,
+                            onSaveWeekNote = onSaveWeekNote,
+                            onDeleteModuleNote = onDeleteModuleNote,
+                            onOpenModuleProtocol = onOpenModuleProtocol,
                             dashCards = dashCards,
                             mensaState = mensaState,
                             onLoadMensa = onLoadMensa,

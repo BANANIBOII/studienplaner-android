@@ -87,6 +87,7 @@ import de.bananiboii.studienplaner.ui.mensa.MensaLogic
 import de.bananiboii.studienplaner.ui.mensa.MensaUiState
 import de.bananiboii.studienplaner.ui.today.DashCardSpec
 import de.bananiboii.studienplaner.ui.today.TodayLogic
+import de.bananiboii.studienplaner.ui.todos.TodoEditLogic
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -376,6 +377,14 @@ class StudienplanerViewModel(application: Application) : AndroidViewModel(applic
 
     /** Legt eine Aufgabe an oder ändert sie; die Änderung steht sofort lokal und wird dann hochgeladen. */
     fun saveTodo(todo: Todo) {
+        applyLocalEdit { doc, now -> UserDataEdits.upsertTodo(doc, todo, now) }
+    }
+
+    /** Schnell-Anlegen in der Dashboard-Karte „Anstehende To-Dos · diese Woche“ wie `quicktodo` im Web. */
+    fun addQuickTodo(title: String, dateIso: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val todo = TodayLogic.quickTodo(clean, dateIso, TodoEditLogic.newTodoId())
         applyLocalEdit { doc, now -> UserDataEdits.upsertTodo(doc, todo, now) }
     }
 

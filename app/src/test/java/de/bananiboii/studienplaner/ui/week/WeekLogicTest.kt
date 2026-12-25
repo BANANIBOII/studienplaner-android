@@ -456,6 +456,7 @@ class WeekLogicTest {
 
         assertEquals("KW 52 · 21.12. – 27.12.", WeekLogic.weekTopbarSub(week))
         assertEquals("KW 52 · 22.12.", WeekLogic.dayTopbarSub(day))
+        assertEquals("Dienstag, 22.12.2026", WeekLogic.dashboardTopbarSub(today, utc))
         assertEquals("21.12.", WeekLogic.formatShortDate(week.days.first()))
 
         val nextWeek = WeekLogic.weekInfo(today, 1, utc)

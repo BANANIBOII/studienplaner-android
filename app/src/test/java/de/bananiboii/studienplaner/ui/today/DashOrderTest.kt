@@ -17,30 +17,50 @@ import org.junit.Test
 
 class DashOrderTest {
 
+    private val defaultSections = listOf("now", "events", "plan", "tasks", "count", "next", "ready", "coach", "more")
+
     @Test
-    fun defaultOrderIsNowEventsTasksCountdown() {
-        assertEquals(listOf("now", "events", "tasks", "count"), TodayLogic.dashSectionOrder(emptyList()))
+    fun defaultOrderFollowsWebMobileSectionsPlusEvents() {
+        assertEquals(
+            listOf("now", "plan", "tasks", "count", "next", "ready", "coach", "more"),
+            TodayLogic.DASH_SECTIONS.filter { it != "events" },
+        )
+        assertEquals(defaultSections, TodayLogic.dashSectionOrder(emptyList()))
     }
 
     @Test
     fun savedOrderKeepsKnownSectionsAndAppendsMissingOnes() {
         assertEquals(
-            listOf("tasks", "now", "events", "count"),
+            listOf("tasks", "now", "events", "plan", "count", "next", "ready", "coach", "more"),
             TodayLogic.dashSectionOrder(listOf("tasks", "unbekannt", "tasks", "now")),
         )
         assertEquals(
-            listOf("events", "now", "tasks", "count"),
+            listOf("events", "now", "plan", "tasks", "count", "next", "ready", "coach", "more"),
             TodayLogic.dashSectionOrder(listOf("events")),
         )
     }
 
     @Test
+    fun webTodoSectionIsMappedToTasks() {
+        assertEquals(
+            listOf("tasks", "now", "events", "plan", "count", "next", "ready", "coach", "more"),
+            TodayLogic.dashSectionOrder(listOf("todo", "now")),
+        )
+        val layouts = mapOf("todo" to DashCardLayout(c = 1, r = 1, w = 6, h = 12))
+        val cards = TodayLogic.dashLayout(UserData(), listOf("now", "plan", "todo", "count", "next", "ready", "coach", "more"), layouts)
+        assertEquals("tasks", cards[2].id)
+        assertEquals(6, cards[2].w)
+        assertEquals(12, cards[2].h)
+        assertEquals(listOf("now", "plan", "tasks", "count", "next", "ready", "coach", "more", "events"), cards.map { it.id })
+    }
+
+    @Test
     fun oldSavedOrderWithoutWidthsKeepsWorking() {
         val cards = TodayLogic.dashLayout(UserData(), listOf("tasks", "unbekannt", "tasks", "now"), emptyMap())
-        assertEquals(listOf("tasks", "now", "events", "count"), cards.map { it.id })
+        assertEquals(listOf("tasks", "now") + defaultSections.filter { it != "tasks" && it != "now" }, cards.map { it.id })
         assertTrue(cards.all { it.w == 12 })
-        assertEquals(listOf(12, 12, 12, 12), cards.map { it.w })
-        assertEquals(8, cards.last().h)
+        assertEquals(8, cards.first { it.id == "count" }.h)
+        assertEquals(10, cards.last().h)
     }
 
     @Test
@@ -50,7 +70,7 @@ class DashOrderTest {
             "events" to DashCardLayout(c = 8, r = 1, w = 5, h = 8),
         )
         val cards = TodayLogic.dashLayout(UserData(), listOf("now", "events", "tasks"), layouts)
-        assertEquals(listOf("now", "events", "tasks", "count"), cards.map { it.id })
+        assertEquals(listOf("now", "events", "tasks", "plan", "count", "next", "ready", "coach", "more"), cards.map { it.id })
         assertEquals(7, cards[0].w)
         assertEquals(5, cards[1].w)
         assertEquals(1, cards[0].r)
@@ -58,8 +78,15 @@ class DashOrderTest {
         assertEquals(8, cards[1].c)
         assertEquals(9, cards[2].r)
         assertEquals(12, cards[2].w)
+        assertEquals("plan", cards[3].id)
         assertEquals(19, cards[3].r)
         assertEquals(12, cards[3].w)
+        assertEquals("count", cards[4].id)
+        assertEquals(39, cards[4].r)
+        assertEquals(1, cards[4].c)
+        assertEquals("next", cards[5].id)
+        assertEquals(47, cards[5].r)
+        assertEquals(12, cards[5].w)
     }
 
     @Test
@@ -69,7 +96,7 @@ class DashOrderTest {
             "events" to DashCardLayout(c = 1, r = 1, w = 12, h = 4),
         )
         val cards = TodayLogic.dashLayout(UserData(), emptyList(), layouts)
-        assertEquals(listOf("events", "tasks", "now", "count"), cards.map { it.id })
+        assertEquals(listOf("events", "tasks", "now", "plan", "count", "next", "ready", "coach", "more"), cards.map { it.id })
     }
 
     @Test
@@ -97,16 +124,18 @@ class DashOrderTest {
     }
 
     @Test
-    fun countdownIsAlwaysVisibleAndAddableWebSectionsAppearOnlyWhenSaved() {
+    fun countdownAndWebSectionsAreVisibleAndOnlyOptionalOnesAreAddable() {
         val hidden = TodayLogic.dashLayout(UserData(), emptyList(), emptyMap())
-        assertEquals(listOf("now", "events", "tasks", "count"), hidden.map { it.id })
+        assertEquals(defaultSections, hidden.map { it.id })
         // Auch eine gespeicherte Reihenfolge ohne Countdown blendet die Karte nicht aus (wie Web am Handy).
         val withoutCount = TodayLogic.dashLayout(UserData(), listOf("events", "now", "tasks"), emptyMap())
         assertTrue(withoutCount.any { it.id == "count" })
-        val addable = listOf("plan", "next", "coach", "ready", "mensa", "rueck", "links", "more")
+        val addable = listOf("mensa", "rueck", "links")
         for (id in addable) {
             val shown = TodayLogic.dashLayout(UserData(), listOf(id), emptyMap())
             assertTrue(shown.any { it.id == id })
+            val hiddenByDefault = TodayLogic.dashLayout(UserData(), emptyList(), emptyMap())
+            assertFalse(hiddenByDefault.any { it.id == id })
         }
         assertEquals(addable, TodayLogic.DASH_ADDABLE_SECTIONS)
         assertEquals(false, "count" in TodayLogic.DASH_ADDABLE_SECTIONS)
@@ -189,7 +218,10 @@ class DashOrderTest {
     fun customCardsAppearInGrid() {
         val data = UserData(cards = listOf(Card(id = "c1", title = "Moodle", url = "https://moodle.example")))
         val cards = TodayLogic.dashLayout(data, listOf("now", "events", "tasks"), emptyMap())
-        assertEquals(listOf("now", "events", "tasks", "count", "card-c1"), cards.map { it.id })
+        assertEquals(
+            listOf("now", "events", "tasks", "plan", "count", "next", "ready", "coach", "more", "card-c1"),
+            cards.map { it.id },
+        )
         assertEquals(12, cards.last().w)
         assertEquals("card-c1", TodayLogic.customCardId("c1"))
         assertTrue(TodayLogic.isCustomCardId("card-c1"))

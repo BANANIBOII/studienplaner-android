@@ -658,7 +658,7 @@ fun DashCardDialog(
 fun cardLabel(id: String, cardTitles: Map<String, String>): String = when (id) {
     TodayLogic.SECTION_NOW -> stringResource(R.string.dash_order_now)
     TodayLogic.SECTION_EVENTS -> stringResource(R.string.today_events_title)
-    TodayLogic.SECTION_TASKS -> stringResource(R.string.today_tasks_title)
+    TodayLogic.SECTION_TASKS -> stringResource(R.string.dash_card_todos)
     TodayLogic.SECTION_PLAN -> stringResource(R.string.tab_stundenplan)
     TodayLogic.SECTION_COUNT -> stringResource(R.string.dash_card_countdown)
     TodayLogic.SECTION_NEXT -> stringResource(R.string.dash_card_next_deadline)

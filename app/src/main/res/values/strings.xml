@@ -47,8 +47,8 @@
     <string name="week_day_empty">Keine Termine an diesem Tag.</string>
 
     <string name="today_title">Heute</string>
-    <string name="today_next_event">Nächster Termin</string>
-    <string name="today_now">Läuft gerade</string>
+    <string name="today_next_event">Als Nächstes</string>
+    <string name="today_now">Läuft jetzt</string>
     <string name="today_events_title">Termine heute</string>
     <string name="today_no_events">Heute stehen keine Termine an. Genieße den freien Tag.</string>
     <string name="today_tasks_title">Aufgaben der nächsten Tage</string>
@@ -806,6 +806,7 @@
     <string name="layout_card_width">Breite (Spalten)</string>
     <string name="layout_card_width_error">Bitte nur ganze Zahlen eingeben.</string>
     <string name="dash_card_countdown">Countdown</string>
+    <string name="dash_card_todos">To-Dos</string>
     <string name="dash_card_next_deadline">Nächste Frist</string>
     <string name="dash_card_own">Eigene Karte</string>
     <string name="dash_card_countdown_todos">To-Dos</string>
@@ -821,6 +822,24 @@
     <string name="dash_plan_empty">Heute keine Termine.</string>
     <string name="dash_next_empty">Keine Klausur oder Abgabe in Sicht.</string>
     <string name="dash_next_days">Tage</string>
+    <string name="dash_now_running">Läuft jetzt · noch %1$s</string>
+    <string name="dash_now_next">Als Nächstes · in %1$s</string>
+    <string name="dash_note">Notiz</string>
+    <string name="dash_hero_event_one">Termin heute</string>
+    <string name="dash_hero_event_many">Termine heute</string>
+    <string name="dash_hero_open">offen diese Woche</string>
+    <string name="dash_hero_progress">%1$d von %2$d Terminen vorbei</string>
+    <string name="dash_hero_pct">%1$d %%</string>
+    <string name="dash_todo_title">Anstehende To-Dos · diese Woche</string>
+    <string name="dash_todo_placeholder">Neue Aufgabe …</string>
+    <string name="dash_todo_date_empty">Datum</string>
+    <string name="dash_todo_add">Hinzufügen</string>
+    <string name="dash_todo_empty">Diese Woche ist nichts offen.</string>
+    <string name="dash_todo_more">… und %1$d weitere im Kalender.</string>
+    <string name="dash_todo_due">fällig %1$s</string>
+    <string name="dash_plan_empty_day">An diesem Tag keine Termine.</string>
+    <string name="dash_plan_next_day">Nächster Tag: %1$s ›</string>
+    <string name="dash_plan_back_today">‹ Zurück zu heute</string>
     <string name="coach_today_of_goal">%1$d von %2$d heute</string>
     <string name="coach_go">Zum Lerncoach</string>
     <string name="card_new_title">Neue Karte</string>
@@ -944,6 +963,20 @@
     <string name="dash_rueck_title">Diese Woche</string>
     <string name="dash_rueck_summary">%1$d erledigt · %2$d Protokoll-Einträge · %3$d Termine</string>
     <string name="dash_rueck_empty">Diese Woche noch nichts erledigt.</string>
+    <string name="dash_rueck_open">Ganzer Rückblick</string>
+    <string name="dash_review_title">Rückblick · %1$s</string>
+    <string name="dash_review_range_week">Diese Woche</string>
+    <string name="dash_review_range_4weeks">4 Wochen</string>
+    <string name="dash_review_range_all">Alles</string>
+    <string name="dash_review_range_label_week">Diese Woche</string>
+    <string name="dash_review_range_label_4weeks">Letzte 4 Wochen</string>
+    <string name="dash_review_range_label_all">Alles bisher</string>
+    <string name="dash_review_done">Erledigt</string>
+    <string name="dash_review_notes">Protokolle</string>
+    <string name="dash_review_events">Termine</string>
+    <string name="dash_review_empty">Keine Einträge.</string>
+    <string name="dash_review_learn">Noch zu lernen: %1$s</string>
+    <string name="dash_review_close">Schließen</string>
     <string name="dash_more_title">Mehr</string>
     <string name="dash_links_count">%1$d</string>
 

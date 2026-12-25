@@ -258,6 +258,12 @@ object WeekLogic {
     fun dayTopbarSub(info: DayInfo): String =
         "KW ${info.weekNumber} · ${formatShortDate(info.day)}"
 
+    /** Untertitel der Kopfzeile im Dashboard: `Freitag, 25.12.2026` (wie `topbarSub` im Web). */
+    fun dashboardTopbarSub(nowMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): String {
+        val info = dayInfo(nowMillis, 0, timeZone)
+        return "${WEEKDAY_LONG[info.day.weekdayIndex]}, ${formatDayDate(info.day)}"
+    }
+
     /**
      * Tagesversatz (relativ zu heute) für den Tipp auf den Wochentag [weekdayIndex] in der Woche
      * [weekOffset], z. B. Mittwoch in der aktuellen Woche bei heute = Dienstag → 1.

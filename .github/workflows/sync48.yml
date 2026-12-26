@@ -1,0 +1,27 @@
+name: Sync 48
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch anwenden
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/step48.diff "https://tmpfiles.org/dl/1798317699.c18073a9a2bda75a/w4AHNsrmpLxH/step48.diff"
+          echo "ef5db5a9f57cb476753964ea3c390f4ac9b3b7ff6fc8eb3e8ef1e94b0267c109  /tmp/step48.diff" | sha256sum -c -
+          git apply -p1 /tmp/step48.diff
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add STATUS.md app/src/main/java/de/bananiboii/studienplaner/ui/coach/CoachWebSections.kt app/src/main/java/de/bananiboii/studienplaner/ui/modules/ModuleDetailScreen.kt
+          git commit -m "Lerncoach-Modulansicht: kein senkrechter Text bei langen Titeln"
+          git pull --rebase origin main
+          git push origin HEAD:main

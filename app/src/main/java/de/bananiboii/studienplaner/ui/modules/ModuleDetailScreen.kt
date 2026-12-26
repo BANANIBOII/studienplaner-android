@@ -1150,13 +1150,16 @@ private fun NotebookLmCard(
                     text = stringResource(R.string.notebooklm_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     onClick = onOpenMenu,
                     modifier = Modifier.height(AppSpacing.buttonHeight),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
-                    Text(stringResource(R.string.notebooklm_more))
+                    Text(stringResource(R.string.notebooklm_more), maxLines = 1)
                 }
             }
             FlowRow(

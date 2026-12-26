@@ -476,6 +476,15 @@
 - [ ] Gerätetest: Liste mit 11 Bereichen, Suche, Unterseiten und „‹ Zurück“/System-Zurück, Erscheinungsbild (Hell/Dunkel/Wie Gerät, Look, Vorlagen, Farben zurücksetzen, Schriftart/-größe, Tageszeiten), Benachrichtigungs-Unterseiten (Berechtigung, Testnachricht, Module, eigene Erinnerungen, Fristen, Briefing-Vorschau/„Jetzt vorbereiten“, Ruhezeit), Werkzeuge, Diagnose/Updates, Konto/Papierkorb/Abmelden, Web-Gegenprobe; UI wurde nicht visuell geprüft
 - [ ] Offen: Briefing-Versand und -Vorschau über Cloud-Push gibt es in der APK nicht („Jetzt vorbereiten“ plant nur die lokalen Alarme neu und meldet „Briefing vorbereitet“); die Web-Liste „Vor Terminen“ (Event-Regeln) und die Seiten Vibration & Ton, Mensa, Vorschau, Verlauf sind nicht nachgebaut, ihre gespeicherten Werte bleiben aber erhalten
 
+## Schritt 48 – Lerncoach-Modulansicht: kein senkrechter Text mehr (erledigt)
+- [x] Web-Abgleich `07-lerncoach.js`/`02-ansichten.js`: „Was mache ich heute?“ (`.heute-frage`) setzt Titel und Zusatz wie im Web in einen gemeinsamen Textfluss, der bei Platzmangel in die nächste Zeile umbricht; die Coach-Karte im Modul-Detail (`coachCardUI`), „Lernstand der Themen“ (`modStandHTML`), NotebookLM-Karte (`notebookCardHTML`) und ihre Texte stimmen mit der Web-App überein
+- [x] Ursache: In der Coach-Karte standen Titel und Zusatz „· Modul · Uhrzeit“ bzw. „· Modul“ in einer `Row` ohne Gewichtung. Ein langer Titel (z. B. Thema in der Modul-Detailansicht) nahm die ganze Breite ein, der Zusatz bekam fast 0 dp und brach Zeichen für Zeichen von oben nach unten um
+- [x] Geändert: beide Zeilen in der Coach-Karte sind jetzt ein `FlowRow` (Titel und Zusatz laufen wie im Web nebeneinander und rutschen bei Platzmangel als Ganzes in die nächste Zeile; Zusatz höchstens 2 Zeilen mit „…“); Kopf der NotebookLM-Karte mit gewichtetem Titel (einzeilig mit „…“) und einzeiligem „Mehr“; keine Daten, Schlüssel oder anderen Bereiche geändert
+- [x] Unit-Tests unverändert grün (400 Tests, 0 Fehler)
+- [x] `versionCode` auf 47 erhöht (CI), Update-Repo und Release-Asset aktualisiert, Signaturprüfung grün (Signer-SHA-256 `10fd6133b103d0260658b9f407d809c7bdf6b0cae010b10971cdd3b5000f858f`)
+- [ ] Gerätetest: Lerncoach öffnen, Modul mit langen Themennamen antippen, „Was mache ich heute?“ (Titel + „· Modul“) und alle Karten der Modul-Detailansicht bei kleiner Schrift und großer Schrift prüfen, dass kein Text senkrecht steht und lange Titel sauber umbrechen; UI wurde nicht visuell geprüft
+- [ ] Offen: keine; die übrigen Bereiche der Modul-Detailansicht (Notizen, Themenliste, Wissenslücken, Links) bleiben in ihrem bisherigen Aufbau
+
 ## Später
 - Weitere Bildschirme (z. B. Kartenverwaltung), Konflikt-Auflösung in der Oberfläche
 - Navigation wie die Web-App: Kurzbefehle/Ziehen der Termine, echtes Ziehen der Rasterkarten per Geste (am Rand Breite, in der Mitte verschieben wie im Web) statt der Dialoge „Karte anpassen“/„Reihenfolge“

@@ -236,6 +236,7 @@ fun CoachBarsCard(stats: CoachStats, modifier: Modifier = Modifier) {
  * Klausur-Bereitschaft, Lernbalken, Fokus/Lücke, „Heute geplant“, „Heute üben“ und Details.
  * Mit `only` für die Modul-Detailansicht.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CoachCard(
     data: UserData,
@@ -281,9 +282,12 @@ fun CoachCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             when (question) {
-                is CoachTodayQuestion.Block -> Row(
-                    verticalAlignment = Alignment.Bottom,
+                // Wie `.heute-frage` im Web: Titel und Zusatz laufen im selben Textfluss und
+                // brechen bei Platzmangel in die nächste Zeile um, statt gequetscht zu werden.
+                is CoachTodayQuestion.Block -> FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                    itemVerticalAlignment = Alignment.Bottom,
                 ) {
                     Text(
                         text = question.block.title,
@@ -299,9 +303,10 @@ fun CoachCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                is CoachTodayQuestion.Topic -> Row(
-                    verticalAlignment = Alignment.Bottom,
+                is CoachTodayQuestion.Topic -> FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                    itemVerticalAlignment = Alignment.Bottom,
                 ) {
                     Text(
                         text = question.item.title,
@@ -313,6 +318,8 @@ fun CoachCard(
                         text = "· ${question.item.module}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 CoachTodayQuestion.None -> Text(

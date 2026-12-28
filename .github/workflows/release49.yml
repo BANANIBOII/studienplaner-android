@@ -1,0 +1,34 @@
+name: release49
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/studienplaner.apk "https://raw.githubusercontent.com/BANANIBOII/studienplaner-updates/main/studienplaner.apk"
+          curl -fsSL -o /tmp/version.json "https://raw.githubusercontent.com/BANANIBOII/studienplaner-updates/main/version.json"
+          cat /tmp/version.json
+          python3 - <<'PY'
+          import hashlib, json
+          d = json.load(open('/tmp/version.json'))
+          data = open('/tmp/studienplaner.apk', 'rb').read()
+          assert d['sha256'] == hashlib.sha256(data).hexdigest(), 'sha256 mismatch'
+          assert d['size'] == len(data), 'size mismatch'
+          assert d['versionCode'] == 48, d['versionCode']
+          assert d['versionName'] == '1.0.0', d['versionName']
+          print('Update-Repo-APK passt zu version.json')
+          PY
+          cp /tmp/studienplaner.apk /tmp/studienplaner-1.0.0.apk
+          gh release upload v1.0.0 /tmp/studienplaner-1.0.0.apk --clobber --repo BANANIBOII/studienplaner-android
+          ASSET=$(curl -fsSL "https://api.github.com/repos/BANANIBOII/studienplaner-android/releases/tags/v1.0.0" | python3 -c "import sys,json; [print(a['size'], a['digest'], a['name']) for a in json.load(sys.stdin)['assets']]")
+          echo "Release-Asset: $ASSET"

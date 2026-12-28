@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -164,8 +165,11 @@ fun ModulesScreen(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+            .weight(1f)
+            .widthIn(max = AppSpacing.wideContent)
+            .fillMaxWidth()
+            .align(Alignment.CenterHorizontally)
+            .verticalScroll(rememberScrollState())
                 .padding(horizontal = AppSpacing.screenHorizontal)
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),

@@ -89,8 +89,8 @@ fun SearchDialog(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .fillMaxWidth()
                     .fillMaxHeight(0.94f),
                 shape = RoundedCornerShape(22.dp),
                 color = card,

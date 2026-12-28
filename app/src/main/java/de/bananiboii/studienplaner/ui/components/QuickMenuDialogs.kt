@@ -67,8 +67,8 @@ fun QuickMenuDialog(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 440.dp),
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = card,
                 border = BorderStroke(1.dp, line),
@@ -195,8 +195,8 @@ fun QuickReminderDialog(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 440.dp),
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = card,
                 border = BorderStroke(1.dp, line),

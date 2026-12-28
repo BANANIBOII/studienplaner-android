@@ -415,8 +415,8 @@ fun WeekNoteDialog(
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth(),
             ) {
                 val maxHeight = maxHeight
                 Surface(

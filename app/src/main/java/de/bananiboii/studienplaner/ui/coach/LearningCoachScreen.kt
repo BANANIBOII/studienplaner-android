@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -107,8 +108,11 @@ fun LearningCoachScreen(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
+            .weight(1f)
+            .widthIn(max = AppSpacing.wideContent)
+            .fillMaxWidth()
+            .align(Alignment.CenterHorizontally)
+            .verticalScroll(scrollState)
                 .padding(horizontal = AppSpacing.screenHorizontal)
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),

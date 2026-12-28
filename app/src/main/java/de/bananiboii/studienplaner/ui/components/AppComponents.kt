@@ -43,6 +43,10 @@ object AppSpacing {
     val rowHorizontal = 14.dp
     val rowVertical = 12.dp
     val buttonHeight = 48.dp
+    /** Breite, in der Inhalte auf breiten Fenstern (Tablet quer) mittig laufen. */
+    val wideContent = 920.dp
+    /** Schmale Inhaltsbreite für Formulare und Anmeldung. */
+    val narrowContent = 560.dp
 }
 
 /** Einheitliche Karte: gleiche Form, gleiche Farbe, gleiche Breite. */

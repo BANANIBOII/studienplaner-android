@@ -13,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -442,7 +443,10 @@ fun CalendarScreen(
                 onRetry = onRefresh,
             )
 
-            if (!filtering) {
+            val wideLandscape = LocalConfiguration.current.screenWidthDp >= 840
+            val calendarScroll = rememberScrollState()
+            val calendarPane: @Composable () -> Unit = {
+                if (!filtering) {
                 // Breite des Kalenders wie `.cal-left` (`--calw`, auf schmalen Fenstern höchstens 100 %).
                 Column(
                     modifier = Modifier
@@ -562,17 +566,9 @@ fun CalendarScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
+                }
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(entriesScroll)
-                    .padding(horizontal = AppSpacing.screenHorizontal)
-                    .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
-            ) {
+            val entriesContent: @Composable ColumnScope.() -> Unit = {
                 if (filtering) {
                     SearchHitsCard(
                         result = searchResult,
@@ -627,6 +623,44 @@ fun CalendarScreen(
                     moduleNames = moduleNames,
                     onReset = clearSearchFilters,
                 )
+            }
+            if (wideLandscape && !filtering) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.56f)
+                            .fillMaxHeight()
+                            .verticalScroll(calendarScroll)
+                            .padding(start = AppSpacing.screenHorizontal, end = 8.dp, bottom = AppSpacing.contentBottom),
+                    ) {
+                        calendarPane()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.44f)
+                            .fillMaxHeight()
+                            .verticalScroll(entriesScroll)
+                            .padding(start = 8.dp, end = AppSpacing.screenHorizontal, top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
+                    ) {
+                        entriesContent()
+                    }
+                }
+            } else {
+                calendarPane()
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .widthIn(max = AppSpacing.wideContent)
+                        .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
+                        .verticalScroll(entriesScroll)
+                        .padding(horizontal = AppSpacing.screenHorizontal)
+                        .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.section),
+                ) {
+                    entriesContent()
+                }
             }
         }
 
@@ -1211,8 +1245,8 @@ private fun DayPanelDialog(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 440.dp),
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -2150,8 +2184,8 @@ private fun CalendarDisplayDialog(
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 440.dp),
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 color = card,
                 border = BorderStroke(1.dp, line),

@@ -3,6 +3,7 @@ package de.bananiboii.studienplaner.ui.modules
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -128,8 +129,11 @@ fun ModuleEditScreen(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+            .weight(1f)
+            .widthIn(max = AppSpacing.wideContent)
+            .fillMaxWidth()
+            .align(Alignment.CenterHorizontally)
+            .verticalScroll(rememberScrollState())
                 .padding(horizontal = AppSpacing.screenHorizontal)
                 .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.section),

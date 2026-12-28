@@ -1,6 +1,7 @@
 package de.bananiboii.studienplaner.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -90,7 +92,9 @@ fun LoginScreen(
             Column(
                 modifier = Modifier
                     .weight(1f)
+                    .widthIn(max = AppSpacing.narrowContent)
                     .fillMaxWidth()
+                    .align(Alignment.CenterHorizontally)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = AppSpacing.screenHorizontal)
                     .padding(top = AppSpacing.contentTop, bottom = AppSpacing.contentBottom),
